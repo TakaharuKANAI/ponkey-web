@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOUND SET</title>
+<meta name="theme-color" content="#0e0f12">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SOUND SET">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<script>if('serviceWorker'in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  /* SOUND SET: P1-P7 の音源とルーパーを PC 側に持つ。イヤホンで聴く用。ニュートラル・ダーク (DRAWING と同じ骨格) */
+  :root{--bg:#0e0f12;--line:#272a30;--txt:#cbced4;--dim:#7d828a;--teal:#6fb0b8;--red:#d0604f}
+  *{box-sizing:border-box;border-radius:0}
+  body{font-family:'Inter',-apple-system,sans-serif;margin:0;background:var(--bg);color:var(--txt);font-size:13px;font-weight:300;letter-spacing:.01em;-webkit-font-smoothing:antialiased;min-height:100vh}
+  header,.bar{border-bottom:1px solid var(--line);padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+  h1{font-size:19px;margin:0 6px 0 0;font-weight:400;letter-spacing:.08em}
+  button,select{font:inherit;font-weight:400;font-size:12.5px;padding:6px 11px;border:1px solid var(--line);background:#121418;color:var(--txt);cursor:pointer}
+  button:hover{border-color:#4a505a} button:disabled{opacity:.35;cursor:default}
+  button.primary,button.on{border-color:var(--teal);color:var(--teal)} button.on{background:rgba(111,176,184,.12)}
+  button.rec.on{border-color:var(--red);color:#fff;background:var(--red)}
+  :focus-visible{outline:1px solid var(--teal);outline-offset:1px}
+  .pill{font-size:11px;padding:3px 10px;border:1px solid var(--red);color:var(--red)} .pill.ok{border-color:var(--teal);color:var(--teal)}
+  .hint{font-size:11px;color:var(--dim)} .grp{display:flex;gap:6px;align-items:center} .val{display:inline-block;min-width:36px;color:var(--txt);font-variant-numeric:tabular-nums}
+  .seg{display:flex} .seg button{margin-left:-1px;padding:6px 9px}
+  input[type=range]{accent-color:var(--teal);width:96px;vertical-align:middle}
+  main{display:flex;flex-wrap:wrap;gap:18px;padding:14px;align-items:flex-start}
+  #pads{flex:0 1 380px;min-width:260px;aspect-ratio:1;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;touch-action:none;user-select:none;-webkit-user-select:none}
+  .pad{position:relative;border:1px solid var(--line);background:#121418;cursor:pointer;overflow:hidden;min-height:0}
+  .pad i{position:absolute;inset:0;background:var(--c);opacity:.07;transition:opacity .22s}
+  .pad.hit i{opacity:.85;transition:none}
+  .pad b{position:absolute;left:8px;top:6px;font-weight:400;font-size:12px} .pad s{position:absolute;right:8px;bottom:5px;font-size:10px;color:var(--dim);text-decoration:none}
+  #parts{flex:1 1 480px;min-width:0;display:flex;flex-direction:column;gap:5px}
+  .part{border:1px solid var(--line);border-left:3px solid var(--c);padding:6px 9px;display:grid;grid-template-columns:92px 1fr auto;gap:8px;align-items:center;cursor:pointer}
+  .part.sel{background:#171a1f;border-color:#4a505a;border-left-color:var(--c)}
+  .part .nm{white-space:nowrap} .part .nm em{font-style:normal;color:var(--dim);font-size:11px;margin-right:6px}
+  .part .ctl{display:flex;flex-wrap:wrap;gap:5px;align-items:center;justify-content:flex-end}
+  .part .ctl button{padding:4px 8px;font-size:11.5px} .part select{padding:4px 6px;font-size:12px;width:140px}
+  .part input[type=range]{width:64px} canvas{width:100%;height:26px;display:block;background:#121418}
+  #msg{padding:0 14px 14px;min-height:1.6em} #msg b{font-weight:500;color:var(--txt)}
+  details{padding:0 14px 20px;max-width:820px} summary{cursor:pointer;color:var(--dim);font-size:12px} details p{line-height:1.8;margin:8px 0}
+  @media(max-width:1150px){.part{grid-template-columns:1fr auto}.part .cv{grid-column:1/-1;order:3}}
+</style>
+</head>
+<body>
+<header>
+  <a href="index.html" style="font-size:12px;color:var(--dim);text-decoration:none" title="アプリ一覧へ">‹</a>
+  <h1>SOUND SET</h1><span class="hint">2026-12-02a</span>
+  <button class="primary" id="btnConnect">接続</button><span id="conn" class="pill">未接続</span>
+  <button id="btnClaim" hidden>アプリで弾く</button>
+  <button id="btnPlay" title="スペースキー / 本体の Fn">▶ 再生</button>
+  <span class="grp hint">BPM <input type="range" id="bpm" min="60" max="187"><span class="val" id="bpmV"></span></span>
+  <button id="btnClick" title="録音中と、音の無いときの再生中に鳴る拍の音">クリック</button>
+  <span class="grp hint">音量 <input type="range" id="master" min="0" max="120"></span>
+  <button id="btnSol" title="ループの音に合わせて本体の鍵も動かす">鍵も動く</button>
+</header>
+<div class="bar">
+  <span class="grp hint">クオンタイズ <span class="seg" id="quant"></span></span>
+  <button id="btnWait" title="ON: 録音中に早めに押した音も拍に合わせて鳴る / OFF: 押した瞬間に鳴る (ループでは合わせて鳴る)">録音中も拍に合わせて鳴らす</button>
+  <span class="grp hint">スイング <input type="range" id="swing" min="50" max="75" step="1"><span class="val" id="swingV"></span><span class="seg" id="swU"></span></span>
+  <span class="grp hint">キー <select id="key"></select><select id="scale"></select></span>
+  <span class="grp hint" title="録音がいつも遅れて入るなら右へ">録音のずれ補正 <input type="range" id="lat" min="-60" max="200" step="5"><span class="val" id="latV"></span></span>
+</div>
+<main><div id="pads"></div><div id="parts"></div></main>
+<div id="msg" class="hint" aria-live="polite">画面のパッドか PC のキー（1234 / QWER / ASDF / ZXCV）でも弾けます</div>
+<details><summary>使い方</summary>
+  <p><b>本体</b>: P1〜P7 を押すとパート選択。<b>P を長押ししている間が録音</b>で、離すとループになります。空のパートは最初の録音が長さを決め、2回目からは重ね録りです。<b>Fn</b> = 再生/停止、<b>Fn + P</b> = そのパートを消す（「戻す」で復活）、<b>Fn + 上の段の4鍵</b> = 音色。<b>Fn を2秒</b>押すと本体がふだんの動きに戻ります。</p>
+  <p><b>PC</b>: スペース = 再生/停止、Enter = 録音の開始/終了、矢印の上下 = パート。</p>
+  <p>クオンタイズとスイングは再生のときにかけるので、録ったあとでも自由に変えられ、「なし」にすると弾いたままに戻ります。イヤホンは有線がおすすめです（Bluetooth は音が遅れます）。</p>
+</details>
+<script src="./ponkey.js"></script>
+<script src="./sound-set-engine.js"></script>
+<script>
+// ============================================================ しくみ
+// 本体は claim (grid + partKeys) して「鍵と光」だけの役になり、音源・ルーパー・時計はこのページが持つ。
+// 本体のループを聞いて丸める方式にしなかった理由: 本体の録音は 1/64 のままで、DUMP は1小節目しか読めず、
+// 遅れて届いた音は前へ戻せない。アプリが中身を持てば、次の周から正確な位置へ先回りして予約できる。
+//
+// 時間は「まっすぐな tick」(1拍96) で持つ。録音は弾いたままの tick を保存し、
+//   鳴らす時刻 = warp( quantize(tick) )   ← クオンタイズ → スイングの順。どちらも再生時だけの処理
+// 録音するときは逆に、押した時刻 → unwarp → まっすぐな tick (スイングで聴いて合わせた音がまっすぐに入る)。
+//
+// ⚠ ファーム (PT2 v4.6.39 / PT3 v5.0.08) はパートキーを claim 中でも長押し検出だけ動いていて、本体の録音が始まる。
+//   CC_RECORDING_MODE=0 (録音停止) を返して止める。※1-6 を送ると上書き録音になり本体のデータが消えるので絶対に送らない。
+const $ = id => document.getElementById(id), T = SoundSetTime, { BAR, QUANT } = T;
+const CC_RECORDING = 0x53, CC_SAM_MUTE = 0x55, CC_PLAY = 0x40;
+const LOOK = .13, LONG = 400, SOL_LEAD = .035, BLE_LAT = .02;
+const PARTS = Ponkey.PARTS, JA = PARTS.map(p => p.ja), COL = PARTS.map(p => p.rgb);
+const PCN = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'], WHITE = [0,2,4,5,7,9,11];
+const SCALES = [['白鍵',null],['メジャーペンタ',[0,2,4,7,9]],['マイナーペンタ',[0,3,5,7,10]],['琉球',[0,4,5,7,11]],['都節',[0,1,5,7,8]],['メジャー',[0,2,4,5,7,9,11]],['ドリアン',[0,2,3,5,7,9,10]],['ブルース',[0,3,5,6,7,10]],['ホールトーン',[0,2,4,6,8,10]],['半音階',[0,1,2,3,4,5,6,7,8,9,10,11]]];
+const KEYS = ['Digit1','Digit2','Digit3','Digit4','KeyQ','KeyW','KeyE','KeyR','KeyA','KeyS','KeyD','KeyF','KeyZ','KeyX','KeyC','KeyV'];
+const KEYLB = ['1','2','3','4','Q','W','E','R','A','S','D','F','Z','X','C','V'];
+const LS = 'ponkey_soundset_v01';
+let S = { bpm: 100, quant: '16', wait: true, swing: 50, swU: 24, key: 0, scale: 0, lat: 0, master: 80, click: true, sol: true, part: 1,
+  voice: [0,0,0,0,0,0,0], vol: [90,90,85,95,80,80,80], mute: [0,0,0,0,0,0,0], oct: [0,0,0,0,0,0,0], loops: [null,null,null,null,null,null,null] };
+try { const o = JSON.parse(localStorage.getItem(LS) || localStorage.getItem('ponkey_phones_v01') /* 旧名 PHONES のときの保存 */ || '{}'); Object.assign(S, o); } catch (_) {}
+let saveT = 0; function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (_) {} }, 400); }
+// loops[p] = {o: 先頭の tick (時計の上の位置), len, notes:[{t,d,k,v}]}
+const undo = PARTS.map(() => []);
+const msg = t => { $('msg').innerHTML = t; };
+
+// ============================================================ 音
+let ac = null, en = null;
+function audio() {
+  if (!ac) {
+    ac = new AudioContext({ latencyHint: 'interactive' }); en = new SoundSetEngine(ac);
+    for (let p = 0; p < 7; p++) { en.setVoice(p, S.voice[p]); applyVol(p); }
+    en.master.gain.value = S.master / 100; en.setTempo(S.bpm); warm();
+  }
+  if (ac.state !== 'running') ac.resume();
+  return ac;
+}
+function applyVol(p) { if (en) en.setVol(p, Math.pow(S.vol[p] / 100, 1.6)); }
+function pitch(p, k) {
+  const r = (3 - (k >> 2)) * 4 + (k & 3), iv = SCALES[S.scale][1];
+  let n = iv ? 48 + S.key + Math.floor(r / iv.length) * 12 + iv[r % iv.length] : 48 + S.key + Math.floor(r / 7) * 12 + WHITE[r % 7];
+  if (p === 3) n -= 24; else n += PARTS[p].shift;
+  return Math.max(12, Math.min(112, n + 12 * S.oct[p]));
+}
+function sound(p, k, vel, t, dur) { return p === 0 ? en.drum(k, vel, t) : en.play(p, pitch(p, k), vel, t, dur); }
+// 作り置き: 選択中のパート → 残りの順に、1音ずつ手の空いた時に作る
+let warmId = 0;
+function warm() {
+  if (!en) return; const id = ++warmId, q = [];
+  for (const p of [S.part, 0, 1, 2, 3, 4, 5, 6].filter((x, i, a) => a.indexOf(x) === i)) for (let k = 0; k < 16; k++) {
+    if (p === 0) for (let r = 0; r < 3; r++) q.push([0, k, r]); else q.push([p, pitch(p, k)]);
+  }
+  (function step() { if (id !== warmId || !q.length) return; const [p, a, r] = q.shift(); if (p === 0) en.drumBuf(S.voice[0], a, r); else en.melBuf(p, S.voice[p], a); setTimeout(step, 4); })();
+}
+
+// ============================================================ 時計
+const C = { on: false, t0: 0, k0: 0, from: 0 };      // k0 = t0 のときの (跳ねた) tick
+const tps = () => S.bpm * 96 / 60;
+const sw = () => S.quant === '8t' || S.quant === '16t' ? .5 : S.swing / 100;
+const rawAt = t => C.k0 + (t - C.t0) * tps();
+const tickAt = t => T.unwarp(rawAt(t), S.swU, sw());
+const timeOf = k => C.t0 + (T.warp(k, S.swU, sw()) - C.k0) / tps();
+const qz = k => T.quantize(k, QUANT[S.quant]);
+const outLat = () => ac ? (ac.outputLatency || ac.baseLatency || 0) : 0;
+function startClock(t) {
+  audio(); C.on = true; C.t0 = t; C.k0 = 0; C.from = 0;
+  // 全パートを同じだけずらす (いちばん長いループの頭から始まり、パートどうしの重なり方は変わらない)
+  const ref = S.loops.reduce((a, l) => l && (!a || l.len > a.len) ? l : a, null), r = ref ? ref.o : 0;
+  S.loops.forEach(l => { if (l) { l.o = mod(l.o - r, l.len); l.notes.forEach(n => n.skip = null); } }); ui();
+}
+function stopClock() {
+  if (rec) endRec(); C.on = false; hits = []; if (en) en.panic(); held.clear(); solT.forEach(clearTimeout); solT.clear(); if (pk) tx(() => pk.solAllOff()); ui();
+}
+function togglePlay() { if (C.on) stopClock(); else { audio(); startClock(ac.currentTime + .06); } }
+function retime(fn) {                                   // テンポ・スイングを変えても今の位置が飛ばないように
+  if (!C.on) { fn(); return; }
+  const now = ac.currentTime, k = tickAt(now); fn(); C.t0 = now; C.k0 = T.warp(k, S.swU, sw());
+}
+let hits = [];                                          // 画面と LED に出す予定 {t,p,k}
+function emit(p, n, at) {
+  sound(p, n.k, n.v, at, Math.max(.06, n.d / tps()));
+  hits.push({ t: at + outLat(), p, k: n.k }); solAt(n.k, n.v, at);
+}
+function schedule() {
+  if (!C.on || !ac) return;
+  const now = ac.currentTime; let to = tickAt(now + LOOK);
+  if (timeOf(C.from) < now - .1) C.from = tickAt(now);  // 長く止まっていた (スリープ等) ぶんは鳴らさず飛ばす
+  if (to <= C.from) return;
+  for (let p = 0; p < 7; p++) {
+    const l = S.loops[p]; if (!l || S.mute[p]) continue;
+    for (const n of l.notes) {
+      const b = l.o + qz(n.t);
+      for (let m = Math.ceil((C.from - b) / l.len), k; (k = b + m * l.len) < to; m++) {
+        if (n.skip != null && Math.abs(n.skip - k) < 1) { n.skip = null; continue; }   // いま弾いた本人が鳴らした回
+        emit(p, n, timeOf(k));
+      }
+    }
+  }
+  if (S.click && (rec || !S.loops.some(Boolean))) for (let k = Math.ceil(C.from / 96) * 96; k < to; k += 96) en.click(timeOf(k), k % BAR === 0);
+  C.from = to;
+}
+// 裏のタブでも間引かれないよう Worker から刻む
+try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),25)']))); w.onmessage = schedule; } catch (_) { setInterval(schedule, 25); }
+
+// ============================================================ 弾く・録る
+let rec = null;                                         // {p, over, notes, t0}
+const held = new Map();                                 // 入力id → {p,k,v,n}
+function press(id, k, perfT, extra) {
+  audio(); if (held.has(id)) release(id, perfT);
+  const p = S.part, now = ac.currentTime, vel = .85;
+  let at = now, n = null;
+  if (rec && rec.p === p) {
+    // heard = 押した本人が聴いていた時刻。時計を動かす1音目も同じ物差しで置く (混ぜると2音目から遅れ分だけ早くずれる)
+    const heard = now - (performance.now() - perfT) / 1000 - outLat() - (extra || 0) - S.lat / 1000, fresh = !C.on;
+    if (fresh) { startClock(heard); C.from = tickAt(now); }
+    const raw = fresh ? 0 : Math.max(0, tickAt(heard)), q = qz(raw);
+    if (S.wait && q > raw) at = Math.max(now, timeOf(q));
+    n = { t: raw, d: 24, k, v: vel, abs: raw };
+    if (rec.over) { const l = S.loops[p]; n.t = mod(raw - l.o, l.len); n.skip = l.o + qz(n.t) + Math.round((q - l.o - qz(n.t)) / l.len) * l.len; l.notes.push(n); }
+    rec.notes.push(n);
+  }
+  const v = sound(p, k, vel, at, null);
+  held.set(id, { p, k, v, n, at }); hits.push({ t: at, p, k });
+}
+const mod = (a, b) => ((a % b) + b) % b;
+function release(id, perfT, extra) {
+  const h = held.get(id); if (!h) return; held.delete(id); const now = ac.currentTime;
+  h.v.off(Math.max(now, h.at + .07));
+  if (h.n && C.on) { const heard = now - (performance.now() - perfT) / 1000 - outLat() - (extra || 0) - S.lat / 1000; h.n.d = Math.max(10, tickAt(heard) - h.n.abs); save(); }
+}
+function startRec(p) {
+  audio(); if (rec) endRec(); selPart(p);
+  undo[p].push(S.loops[p] ? JSON.stringify(S.loops[p]) : null); if (undo[p].length > 20) undo[p].shift();
+  rec = { p, over: !!S.loops[p], notes: [] };
+  if (rec.over && !C.on) startClock(ac.currentTime + .06);
+  msg(`<b>${JA[p]}</b> を録音中${rec.over ? '（重ね録り）' : C.on ? '' : ' — 最初の音から始まります'}`); ui();
+}
+function endRec() {
+  if (!rec) return; const r = rec, p = r.p; rec = null; const now = ac.currentTime;
+  const end = C.on ? tickAt(now) : 0;
+  for (const h of held.values()) if (h.n) h.n.d = Math.max(10, end - h.n.abs);
+  if (!r.notes.length) { undo[p].pop(); msg('何も弾かれなかったので、そのままです'); ui(); return; }
+  if (!r.over) {
+    const first = Math.min(...r.notes.map(n => qz(n.abs))), last = Math.max(...r.notes.map(n => qz(n.abs)));
+    const o = T.takeStart(first), len = T.takeBars(o, Math.max(end, o), last) * BAR;
+    for (const n of r.notes) {
+      n.t = mod(n.abs - o, len); n.d = Math.min(n.d, len);
+      // 長さを丸めたので、まだ鳴っていない先の回を本人が鳴らした回と取り違えないよう位置で覚える
+      n.skip = qz(n.abs) >= C.from - 1 ? qz(n.abs) : null;
+    }
+    const l = { o, len, notes: r.notes }; S.loops[p] = l;
+    // 離すのが少し遅れて次の周の頭をもう過ぎていたら、その分だけすぐ鳴らして追いつく
+    const b = o + len; if (C.on && !S.mute[p] && C.from > b) for (const n of l.notes) { const k = b + qz(n.t) % len; if (k < C.from) { const t = timeOf(k); if (t > now - .12) emit(p, n, Math.max(t, now)); } }
+    msg(`<b>${JA[p]}</b> = ${len / BAR} 小節のループになりました`);
+  } else msg(`<b>${JA[p]}</b> に ${r.notes.length} 音重ねました`);
+  for (const n of r.notes) n.t = Math.round(n.t * 100) / 100;
+  save(); ui();
+}
+function clearPart(p) { if (rec && rec.p === p) endRec(); if (!S.loops[p]) return; undo[p].push(JSON.stringify(S.loops[p])); S.loops[p] = null; msg(`<b>${JA[p]}</b> を消しました（「戻す」で復活）`); save(); ui(); }
+function undoPart(p) { if (rec && rec.p === p) endRec(); if (!undo[p].length) return; const u = undo[p].pop(); S.loops[p] = u ? JSON.parse(u) : null; if (S.loops[p]) S.loops[p].notes.forEach(n => n.skip = null); save(); ui(); }
+function selPart(p) { if (p === S.part) return; S.part = p; save(); ui(); warm(); }
+function setVoice(p, v) { S.voice[p] = v; if (en) en.setVoice(p, v); save(); ui(); warm(); }
+
+// ============================================================ 本体
+let pk = null, claimed = false, inflight = 0, tsOff = Infinity, fn = null, ledLast = '';
+function tx(f) { if (!pk) return; try { const r = f(); if (r && r.then) { inflight++; r.then(() => inflight--, () => inflight--); } } catch (_) {} }
+function setConn() { $('conn').className = 'pill' + (pk ? ' ok' : ''); $('conn').textContent = !pk ? '未接続' : claimed ? '接続中' : '接続中（本体のまま）'; $('btnConnect').textContent = pk ? '切断' : '接続'; $('btnClaim').hidden = !pk || claimed; }
+// 本体の時刻 → PC の時刻。届くまでの最短を基準にして BLE の揺れを除く
+function devTime(ts) { const a = performance.now() - ts; tsOff = a < tsOff || a > tsOff + 2000 ? a : tsOff + .02; return Math.min(performance.now(), ts + tsOff); }
+const canClaim = () => pk && pk.hasFeature('CLAIM') && pk.hasFeature('KEY_EVENTS');
+function doClaim() {
+  if (!canClaim()) { msg('この本体のファームでは鍵を借りられません（v4.5.70 以降が必要）。本体から届く音をそのまま鳴らします'); return; }
+  tx(() => pk.sendCC(CC_PLAY, 0)); tx(() => pk.claim({ grid: true, partKeys: true })); claimed = true; setConn();
+  msg('本体の鍵で弾けます ・ <b>P を長押ししている間が録音</b> ・ Fn = 再生/停止');
+}
+let longT = null, downP = -1;
+function onPart(i, down) {
+  if (!claimed) return;
+  if (i === 7) { if (down) fn = { t: performance.now(), used: false }; else { if (fn && !fn.used && performance.now() - fn.t < 900) togglePlay(); fn = null; } return; }
+  if (i > 6) return;
+  if (down) {
+    if (fn) { fn.used = true; clearPart(i); return; }
+    if (rec) return; selPart(i); downP = i; clearTimeout(longT); longT = setTimeout(() => { if (downP === i) startRec(i); }, LONG);
+  } else { if (downP === i) { clearTimeout(longT); downP = -1; if (rec && rec.p === i) endRec(); } tx(() => pk.sendCC(CC_RECORDING, 0)); }
+}
+function wire(p) {
+  p.on('keydown', e => { if (!claimed) return; const t = devTime(e.ts); if (fn) { fn.used = true; if (e.key < 4) setVoice(S.part, e.key); return; } press('d' + e.key, e.key, t, BLE_LAT); });
+  p.on('keyup', e => { const t = devTime(e.ts); release('d' + e.key, t, BLE_LAT); });
+  p.on('partdown', e => onPart(e.key, true)); p.on('partup', e => onPart(e.key, false));
+  p.on('cc', e => { if (claimed && e.cc === CC_RECORDING) tx(() => p.sendCC(CC_RECORDING, 0)); });
+  p.on('claim', e => { if (claimed && !e.grid && !e.partKeys) { claimed = false; loosen(); setConn(); msg('本体がふだんの動きに戻りました。「アプリで弾く」でまた借りられます'); } });
+  // 鍵を借りていない間は、本体が鳴らした音をそのままこちらの音源で鳴らす (クオンタイズなし)
+  p.on('note', e => {
+    if (claimed || !ac) return; const part = e.ch === Ponkey.DRUM_CH ? 0 : PARTS.findIndex(x => x.part && (x.ch === e.ch || x.chL2 === e.ch)); if (part < 0) return;
+    const id = 'n' + e.ch + '.' + e.note;
+    if (part === 0) { if (e.on) { const k = Ponkey.keyFromNote(9, e.note, kit); if (k != null) { en.drum(k, e.vel / 127, ac.currentTime); hits.push({ t: ac.currentTime, p: 0, k }); } } return; }
+    const h = held.get(id); if (h) { h.v.off(ac.currentTime); held.delete(id); }
+    if (e.on) held.set(id, { p: part, k: -1, v: en.play(part, e.note, e.vel / 127, ac.currentTime, null), at: ac.currentTime });
+  });
+  p.on('cc', e => { if (e.cc === 0x30 && e.val >> 4 === 0) kit = e.val & 7; });
+}
+let kit = 0;
+function loosen() { clearTimeout(longT); downP = -1; fn = null; if (rec) endRec(); for (const id of [...held.keys()]) release(id, performance.now()); }
+$('btnConnect').onclick = async () => {
+  audio();
+  if (pk) { try { pk.disconnect(); } catch (_) {} return; }   // 切断でファームが claim・ミュート・光を全部戻す
+  if (!navigator.bluetooth) { msg('このブラウザでは本体につなげません。PC の Chrome / Edge で開いてください（音は画面から鳴らせます）'); return; }
+  $('btnConnect').disabled = true;
+  try {
+    const p = new Ponkey(); p.on('disconnect', () => { if (pk !== p) return; loosen(); pk = null; claimed = false; inflight = 0; ledLast = ''; setConn(); msg('切断しました'); });
+    wire(p); tsOff = Infinity; await p.connect({ debug: true, keyEvents: true }); pk = p;
+    for (let i = 0; i < 20 && !p.caps.features2; i++) await new Promise(r => setTimeout(r, 100));
+    tx(() => p.sendCC(CC_SAM_MUTE, 127)); doClaim(); setConn();
+  } catch (e) { if (e.name !== 'NotFoundError') msg('接続できませんでした（' + e.name + '）'); }
+  $('btnConnect').disabled = false;
+};
+$('btnClaim').onclick = doClaim;
+addEventListener('pagehide', () => { if (pk) try { pk.sendCC(CC_SAM_MUTE, 0); pk.release(); } catch (_) {} });
+const solT = new Set();
+function solAt(k, v, at) {
+  if (!pk || !claimed || !S.sol || !pk.hasFeature('SOL_API')) return;
+  const id = setTimeout(() => { solT.delete(id); if (pk && inflight < 6) tx(() => pk.solFire(k, Math.round(v * 127))); }, Math.max(0, (at + outLat() - SOL_LEAD - ac.currentTime) * 1000)); solT.add(id);
+}
+const glow = new Float64Array(16);
+function leds() {
+  if (!pk || !claimed || !pk.hasFeature('LED_RGB_FRAME') || inflight > 1) return;
+  const c = COL[S.part], rgb = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)), on = new Set([...held.values()].map(h => h.k)), now = performance.now();
+  const f = Array.from({ length: 16 }, (_, k) => { const b = on.has(k) || now - glow[k] < 110 ? 1 : 0; return b ? rgb : rec ? [26, 0, 0] : rgb.map(x => Math.round(x * .07)); });
+  const s = f.join(); if (s !== ledLast) { ledLast = s; tx(() => pk.ledFrame(f)); }
+}
+setInterval(leds, 60);
+
+// ============================================================ 画面
+const pads = [], rows = [];
+for (let k = 0; k < 16; k++) {
+  const d = document.createElement('div'); d.className = 'pad'; d.innerHTML = `<i></i><b></b><s>${KEYLB[k]}</s>`; $('pads').append(d); pads.push(d);
+  d.onpointerdown = e => { e.preventDefault(); d.setPointerCapture(e.pointerId); press('p' + e.pointerId, k, performance.now()); };
+  d.onpointerup = d.onpointercancel = e => release('p' + e.pointerId, performance.now());
+}
+PARTS.forEach((P, p) => {
+  const d = document.createElement('div'); d.className = 'part'; d.style.setProperty('--c', P.rgb);
+  const names = p ? SoundSetEngine.VOICES[p] : SoundSetEngine.KITS;
+  d.innerHTML = `<div class="nm"><em>P${p + 1}</em>${P.ja}</div><div class="cv"><canvas></canvas></div><div class="ctl">
+    <select aria-label="${P.ja}の音色">${names.map((v, i) => `<option value="${i}">${v.n}</option>`).join('')}</select>
+    ${p ? `<button data-a="dn" title="1オクターブ下">−</button><button data-a="up" title="1オクターブ上">＋</button>` : ''}
+    <input type="range" min="0" max="120" aria-label="${P.ja}の音量"><button data-a="mute">消音</button>
+    <button class="rec" data-a="rec">録音</button><button data-a="undo">戻す</button><button data-a="clear">消す</button></div>`;
+  $('parts').append(d); const q = s => d.querySelector(s), R = { d, sel: q('select'), vol: q('input'), cv: q('canvas'), b: {} };
+  d.querySelectorAll('button').forEach(b => { R.b[b.dataset.a] = b; b.onclick = e => { e.stopPropagation(); ({ mute() { S.mute[p] = S.mute[p] ? 0 : 1; }, rec() { rec && rec.p === p ? endRec() : startRec(p); }, undo() { undoPart(p); }, clear() { clearPart(p); }, dn() { S.oct[p] = Math.max(-2, S.oct[p] - 1); warm(); }, up() { S.oct[p] = Math.min(2, S.oct[p] + 1); warm(); } })[b.dataset.a](); save(); ui(); b.blur(); }; });
+  R.sel.onchange = () => { setVoice(p, +R.sel.value); R.sel.blur(); }; R.vol.oninput = () => { S.vol[p] = +R.vol.value; applyVol(p); save(); };
+  d.onclick = e => { if (!e.target.closest('select,input,button')) selPart(p); }; rows.push(R);
+});
+function seg(id, opts, get, set) { opts.forEach(([v, n]) => { const b = document.createElement('button'); b.textContent = n; b.dataset.v = v; b.onclick = () => { set(v); save(); ui(); b.blur(); }; $(id).append(b); }); segs.push(() => $(id).querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === String(get())))); }
+const segs = [];
+seg('quant', [['off', 'なし'], ['8', '8分'], ['16', '16分'], ['8t', '8分3連'], ['16t', '16分3連']], () => S.quant, v => retime(() => S.quant = v));
+seg('swU', [[24, '16分'], [48, '8分']], () => S.swU, v => retime(() => S.swU = v));
+PCN.forEach((n, i) => $('key').add(new Option(n, i))); SCALES.forEach(([n], i) => $('scale').add(new Option(n, i)));
+$('key').onchange = e => { S.key = +e.target.value; save(); ui(); warm(); e.target.blur(); }; $('scale').onchange = e => { S.scale = +e.target.value; save(); ui(); warm(); e.target.blur(); };
+$('bpm').oninput = e => { retime(() => S.bpm = +e.target.value); if (en) en.setTempo(S.bpm); save(); ui(); };
+$('swing').oninput = e => { retime(() => S.swing = +e.target.value); save(); ui(); };
+$('lat').oninput = e => { S.lat = +e.target.value; save(); ui(); };
+$('master').oninput = e => { S.master = +e.target.value; if (en) en.master.gain.setTargetAtTime(S.master / 100, ac.currentTime, .02); save(); };
+for (const [id, k] of [['btnClick', 'click'], ['btnSol', 'sol'], ['btnWait', 'wait']]) $(id).onclick = e => { S[k] = !S[k]; save(); ui(); e.target.blur(); };
+$('btnPlay').onclick = e => { togglePlay(); e.target.blur(); };
+function ui() {
+  $('btnPlay').textContent = C.on ? '■ 停止' : '▶ 再生'; $('btnPlay').classList.toggle('on', C.on);
+  $('bpm').value = S.bpm; $('bpmV').textContent = S.bpm; $('swing').value = S.swing; $('swingV').textContent = S.swing + '%'; $('lat').value = S.lat; $('latV').textContent = S.lat + 'ms'; $('master').value = S.master; $('key').value = S.key; $('scale').value = S.scale;
+  $('swing').disabled = S.quant === '8t' || S.quant === '16t';
+  for (const [id, k] of [['btnClick', 'click'], ['btnSol', 'sol'], ['btnWait', 'wait']]) $(id).classList.toggle('on', S[k]);
+  $('btnWait').disabled = S.quant === 'off'; segs.forEach(f => f());
+  rows.forEach((R, p) => { R.d.classList.toggle('sel', p === S.part); R.sel.value = S.voice[p]; R.vol.value = S.vol[p]; R.b.mute.classList.toggle('on', !!S.mute[p]); const r = rec && rec.p === p; R.b.rec.classList.toggle('on', !!r); R.b.rec.textContent = r ? '終了' : S.loops[p] ? '重ねる' : '録音'; R.b.undo.disabled = !undo[p].length; R.b.clear.disabled = !S.loops[p]; });
+  pads.forEach((d, k) => { const n = S.part ? pitch(S.part, k) : 0; d.style.setProperty('--c', COL[S.part]); d.querySelector('b').textContent = S.part ? PCN[n % 12] + (Math.floor(n / 12) - 1) : SoundSetEngine.DRUM_NAMES[k]; });
+}
+function draw() {
+  const now = ac ? ac.currentTime : 0;
+  hits = hits.filter(h => { if (h.t > now) return true; if (h.p === S.part) { glow[h.k] = performance.now(); const d = pads[h.k]; if (d) { d.classList.add('hit'); setTimeout(() => d.classList.remove('hit'), 90); } } return false; });
+  rows.forEach((R, p) => {
+    const c = R.cv, w = c.clientWidth * devicePixelRatio | 0, h = 26 * devicePixelRatio | 0; if (!w) return; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext('2d'), l = S.loops[p]; g.clearRect(0, 0, w, h); if (!l) return;
+    g.fillStyle = '#23272e'; const bars = l.len / BAR; for (let i = 0; i < bars * 4; i++) g.fillRect(w * i / bars / 4, 0, i % 4 ? 1 : 2, h);
+    g.fillStyle = COL[p]; g.globalAlpha = S.mute[p] ? .25 : .9;
+    for (const n of l.notes) { const r = p ? (3 - (n.k >> 2)) * 4 + (n.k & 3) : 15 - n.k; g.fillRect(w * mod(T.warp(qz(n.t), S.swU, sw()), l.len) / l.len, h * (15 - r) / 16, Math.max(2, w * Math.min(n.d, p ? 999 : 12) / l.len - 1), h / 14); }
+    g.globalAlpha = 1; if (C.on) { g.fillStyle = '#fff'; g.fillRect(w * mod(rawAt(now - outLat()) - l.o, l.len) / l.len, 0, 2, h); }
+  });
+  requestAnimationFrame(draw);
+}
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || /INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range') return;
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) togglePlay(); return; }
+  if (e.code === 'Enter') { if (e.target.tagName === 'BUTTON') return; e.preventDefault(); if (!e.repeat) rec ? endRec() : startRec(S.part); return; }
+  if (e.target.type !== 'range' && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) { e.preventDefault(); if (!rec) selPart(Math.max(0, Math.min(6, S.part + (e.code === 'ArrowUp' ? -1 : 1)))); return; }
+  const k = KEYS.indexOf(e.code); if (k >= 0) { e.preventDefault(); if (!e.repeat) press('k' + e.code, k, e.timeStamp || performance.now()); }
+});
+addEventListener('keyup', e => release('k' + e.code, performance.now()));
+addEventListener('blur', () => { for (const id of [...held.keys()]) if (id[0] === 'k' || id[0] === 'p') release(id, performance.now()); });
+addEventListener('pointerdown', () => { if (!ac) audio(); }, { once: true });
+ui(); setConn(); requestAnimationFrame(draw);
+</script>
+</body>
+</html>

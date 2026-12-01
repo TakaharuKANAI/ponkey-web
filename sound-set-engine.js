@@ -1,4 +1,4 @@
-/* PHONES の音源 (phones.html 専用)。外部ライブラリ・サンプル素材なし、全部その場で合成する。
+/* SOUND SET の音源 (sound-set.html 専用)。外部ライブラリ・サンプル素材なし、全部その場で合成する。
    - 減衰する音 (ピアノ・弦・ベル・マレット) = 倍音を1本ずつ計算した波形を AudioBuffer に作り置き (cache)
    - 持続する音 (リード・パッド・オルガン) = WebAudio の発振器 + フィルタ + エンベロープ
    - エレピ / FM ベース = FM
@@ -181,7 +181,7 @@ function genDrum(kit, key, rr, sr) {
 }
 
 // ===================================================== エンジン
-class PhonesEngine {
+class SoundSetEngine {
   constructor(ctx) {
     this.ctx = ctx; this.cache = new Map(); this.live = []; this.rr = 0; this.openHat = null;
     const G = v => { const g = ctx.createGain(); g.gain.value = v; return g; };
@@ -318,13 +318,13 @@ class PhonesEngine {
   _track(v) { const now = this.ctx.currentTime; this.live = this.live.filter(x => x.end > now); this.live.push(v); if (this.live.length > 72) this.live.shift().kill(); }
   panic() { this.live.forEach(v => v.kill()); this.live = []; }
 }
-PhonesEngine.VOICES = VOICES; PhonesEngine.KITS = KITS; PhonesEngine.DRUM_NAMES = DRUM_NAMES;
-global.PhonesEngine = PhonesEngine;
+SoundSetEngine.VOICES = VOICES; SoundSetEngine.KITS = KITS; SoundSetEngine.DRUM_NAMES = DRUM_NAMES;
+global.SoundSetEngine = SoundSetEngine;
 
 // ===================================================== ルーパーの時間 (純粋関数。1拍 = 96 tick、1小節 = 384)
 const BAR = 384, S16 = 24;
 const QUANT = { off: 0, '16': 24, '8': 48, '8t': 32, '16t': 16 };
-const PhonesTime = {
+const SoundSetTime = {
   BAR, S16, QUANT,
   quantize: (tick, q) => q ? Math.round(tick / q) * q : tick,
   // まっすぐな tick → 跳ねた tick。unit の裏を sw (0.5-0.75) の位置へ。拍の順番は入れ替わらない
@@ -339,5 +339,5 @@ const PhonesTime = {
     return Math.max(1, Math.min(16, whole + (frac >= BAR * 7 / 8 || (inPart && frac >= BAR / 4) ? 1 : 0)));
   },
 };
-global.PhonesTime = PhonesTime;
+global.SoundSetTime = SoundSetTime;
 })(typeof window !== 'undefined' ? window : globalThis);
