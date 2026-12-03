@@ -3484,12 +3484,16 @@ function processMidiEvent(slot, ts13, status, d1, d2in) {
   const blockToLogic = isOn && !partAllowedToLogic(slot, evPartIndex);
   const muteTag = blockToLogic ? ` 🔇(${anySoloActive() ? "not-solo" : "muted"})` : "";
 
+  // 曲モード (2026-12-04): ステップ (ch1-4) の音は**アプリが自分の時計で鳴らす** (SONG_PLAY)。本体から BLE で届いた
+  //   ステップの音は使わない → Bluetooth の遅れ・揺れ (iPhone で大きい) が音のタイミングに乗らない。FREE (ch5-7) は今までどおり
+  const appPlays = SONG_PLAY.on && slot.legacy?.on && (cmd === 0x90 || cmd === 0x80)
+                && ((channel === DRUM_CH && lgP1) || (legacyCh !== null && legacyCh < 4));
   // 1) 素通し転送
   //    - SCALE 時: 元の ch9 を送らず、書き換えた音を Logic ch1 に送る
   //    - メロディ (P2-P7): スケールリマップ + ch リマップ (PONKEY ch0-5 → Logic ch2-7)
   //    - DRUM モード時 / その他: チャンネルそのままで素通し (ch10 = Logic 標準ドラム)
   let fwdNote = "";
-  const out = slotOut(slot);
+  const out = appPlays ? null : slotOut(slot);
   if (melodyOverride && out) {
     const melNote = transposedNote(slot, melodyOverride.ch, melodyOverride.melodyNote);
     // v1.22: これは ch9 ドラムの SCALE 旋律化 = シーケンサ由来なので待合室(dejTime)を効かせる。
@@ -3886,6 +3890,7 @@ function songClockStart(bpm) {
   }, 5);
   log("sys", `親クロック: ${bpm} BPM (Logic の代わりにアプリが BPM と位相を配ります)`);
   loadMeterStart();
+  songPlayStart();
 }
 
 // 負荷メーター (2026-12-04)。iPhone (Bluefy) でもたつく原因を、その場で数字で切り分ける。
@@ -3910,6 +3915,38 @@ function loadMeterStart() {
   }, 1000);
 }
 
+// 曲のステップの音を鳴らす係 (2026-12-04)。iPhone (Bluefy) では本体から BLE で届く音が遅れ・揺れて、
+// 3 パートでももたついた。曲モードではアプリが楽譜の状態 (lanes[].grid = 本体のキーの ON/OFF が 'step' で届く) と
+// 親クロック (SONG_CLOCK) から、先読み 120ms で時刻指定して鳴らす。本体から届くステップの音は processMidiEvent で捨てる。
+// 本体は BAR_SYNC で同じ拍に合わせてあるので、本体の LED とアプリの音はそろう。「実機なしでテスト」の台も同じ係で鳴らす。
+const SONG_PLAY = { on: false, timer: null, nextN: 0 };
+function songPlayStart() {
+  if (SONG_PLAY.on) return;
+  SONG_PLAY.on = true; SONG_PLAY.nextN = SONG_CLOCK.n + 1;
+  const stepMs = SONG_CLOCK.stepMs;
+  SONG_PLAY.timer = setInterval(() => {
+    const now = performance.now();
+    while (songStepTime(SONG_PLAY.nextN) < now + 120) {
+      const s = SONG_PLAY.nextN % 16, at = songStepTime(SONG_PLAY.nextN);
+      for (const sl of slots) {
+        if (!sl.legacy?.on) continue;
+        const testing = TEST.on && TEST.slots.includes(sl);
+        if (!testing && !sl.connected) continue;
+        const out = slotOut(sl); if (!out) continue;
+        sl.legacy.lanes.forEach((ln, L) => {
+          if (!ln.melody || !ln.grid[s]) return;
+          const n = ln.map[s];
+          out.send([0x90 | L, n, legacyLaneVel(ln, n)], at);
+          out.send([0x80 | L, n, 0], at + stepMs * 0.85);
+        });
+        // 再生ヘッド: テストの台はここで動かす (つないだ台は本体の CC_BAR_SYNC で動く)
+        if (testing) setTimeout(() => { if (TEST.on) { sl.stepHead = s; stepRefreshUI(sl); } }, Math.max(0, at - now));
+      }
+      SONG_PLAY.nextN++;
+    }
+  }, 25);
+}
+
 const TEST = { on: false, timer: null, next: 0, step: 0, slots: [] };
 function testStart() {
   const bpm = SONG_CLOCK.bpm, stepMs = 60000 / bpm / 4;
@@ -3923,29 +3960,11 @@ function testStart() {
     stepRefreshUI(sl);
   }
   songClockStart(bpm);
-  TEST.on = true; TEST.nextN = SONG_CLOCK.n + 1;
-  // 先読み 120ms のスケジューラ。時刻は親クロック (実機の台と同じ拍)。音は時刻指定、画面は鳴る時刻に合わせて更新
-  TEST.timer = setInterval(() => {
-    const now = performance.now();
-    while (songStepTime(TEST.nextN) < now + 120) {
-      const s = TEST.nextN % 16, at = songStepTime(TEST.nextN);
-      for (const sl of TEST.slots) {
-        const out = slotOut(sl); if (!out) continue;
-        sl.legacy.lanes.forEach((ln, L) => {
-          if (!ln.melody || !ln.grid[s]) return;
-          const n = ln.map[s];
-          out.send([0x90 | L, n, legacyLaneVel(ln, n)], at);
-          out.send([0x80 | L, n, 0], at + stepMs * 0.85);
-        });
-        setTimeout(() => { if (TEST.on) { sl.stepHead = s; stepRefreshUI(sl); } }, Math.max(0, at - now));
-      }
-      TEST.nextN++;
-    }
-  }, 25);
+  TEST.on = true;                                   // 音は SONG_PLAY が鳴らす (つないだ台と同じ係・同じ時刻)
   log("sys", `実機なしでテスト: ${TEST.slots.map(sl => `PONKEY${sl.id}`).join(", ") || "(流せる台なし — 全部つながっています)"} を ${bpm} BPM で回します。楽譜のマスをクリックして音を置いてください`);
 }
 function testStop() {
-  clearInterval(TEST.timer); TEST.on = false;
+  TEST.on = false;
   for (const sl of TEST.slots) {
     sl.legacy.on = false;
     sl.legacy.lanes.forEach(ln => ln.grid.fill(false));
