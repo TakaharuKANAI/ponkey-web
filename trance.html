@@ -1315,7 +1315,8 @@ function stepOnReport(slot, e) {
     if (ln.grid[e.step] && !e.on) stepCutTail(slot, e.part, e.step);
     ln.grid[e.step] = e.on;
   }
-  if (!slot.stepSeen) { slot.stepSeen = true; log("sys", `S${slot.id}: ステップ ON/OFF の知らせが届きました (P${e.part + 1} step${e.step + 1} ${e.on ? "ON" : "OFF"})`); }
+  slot.stepSeen = true;
+  log("sys", `S${slot.id} 本体のキー: P${e.part + 1} step${e.step + 1} ${e.on ? "ON" : "OFF"} (押した知らせ)`);
   stepRefreshUI(slot);
 }
 // 本体のいまの中身を読む (STEP にしたパートの画面を合わせるため)
