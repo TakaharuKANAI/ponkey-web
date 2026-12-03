@@ -910,7 +910,9 @@
   .sw input:checked + .sw-track::after { transform:translateX(14px); }
   body.song-mode .score-free.testable { cursor:pointer; }
   /* PONKEY MONKEY (ハブ・INVADERS と同じドット絵)。演奏中 (0615 / テスト) は2拍で1歩あるく */
-  .pmk { position:relative; display:block; margin:0 10px 0 auto; flex:none; }
+  .pmk { position:relative; display:block; margin:0 10px 0 auto; flex:none; opacity:.18; filter:grayscale(1); transition:opacity .4s, filter .4s; }
+  .pmk.live { opacity:1; filter:none; }
+  body.song-mode .slot .slot-info { min-width:64px; }   /* 「PONKEY02」が Disconnect に押されて切れないように */   /* 接続前は背景に溶けている → つながる (かテスト) と色が出る */
   .pmk svg { display:block; height:24px; width:auto; image-rendering:pixelated; }
   .pmk .f2 { position:absolute; left:0; bottom:0; opacity:0; }
   .pmk.walk .f1 { animation:pmkA .923s step-end infinite; }
@@ -3247,6 +3249,7 @@ function updateSlotUI(slot) {
     btn.textContent = "Connect";
   }
   updateConnectedCount();
+  if (typeof scoreRefresh === "function") scoreRefresh(slot);   // PONKEY BAND のモンキー (接続で色が出る)
 }
 
 // v1.1: ファーム v4.5.11 と組: 接続直後に CC_SAM_MUTE=127 を送って PONKEY 本体の
@@ -3727,7 +3730,9 @@ function monkeySvg(id) {
 function scoreRefresh(slot) {
   const pl = SCORE?.players.find(p => p.slot === slot.id); if (!pl) return;
   const lg = slot.legacy, on = !!lg?.on;
-  document.getElementById(`pmk${slot.id}`)?.classList.toggle("walk", on);
+  const pmk = document.getElementById(`pmk${slot.id}`);
+  pmk?.classList.toggle("walk", on);
+  pmk?.classList.toggle("live", on || slot.connected);
   for (const [chS, lane] of Object.entries(pl.lanes)) {
     const ch = +chS; if (!Array.isArray(lane) || ch > 4) continue;
     const grid = on ? lg.lanes[ch - 1].grid : null;
