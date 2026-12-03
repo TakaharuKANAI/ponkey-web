@@ -909,6 +909,8 @@
   .sw input:checked + .sw-track { background:var(--ink); }
   .sw input:checked + .sw-track::after { transform:translateX(14px); }
   body.song-mode .score-free.testable { cursor:pointer; }
+  .slot.testing .score-grid:not(.score-free):not(.empty) .sc { cursor:pointer; }
+  .slot.testing .score-grid:not(.score-free):not(.empty) .sc:hover { box-shadow:0 0 0 2px rgba(255,92,0,.55); }
   /* PONKEY MONKEY (DUET と同じ動き)。接続前 = 溶けたスライム / つながる = モンキー。canvas に描く */
   .pmk { display:block; width:48px; height:52px; margin:-26px 6px -4px auto; flex:none; image-rendering:pixelated; }
   body.song-mode .slot .slot-info { min-width:64px; }   /* 「PONKEY02」が Disconnect に押されて切れないように */
@@ -3802,9 +3804,11 @@ function scoreRefresh(slot) {
 }
 
 // ── 実機なしでテスト (2026-12-03) ───────────────────────────
-// つないでいない台を「楽譜どおり STEP が入った PONKEY」に見立てて、TRANCE と同じ鳴らし方
+// つないでいない台を「STEP の PONKEY」に見立てて、TRANCE と同じ鳴らし方
 // (音程 = 曲の JSON の melodyMap[ステップ]・強さ = legacyLaneVel・長さ = ステップの 85%) で内蔵音源へ送る。
-// BLE の経路 (processMidiEvent・デジッタ) は通らない = 音と楽譜の画面の確かめ用。FREE の箱はタップで鳴る。
+// BLE の経路 (processMidiEvent・デジッタ) は通らない = 音と楽譜の画面の確かめ用。
+// **曲は画面で自分で作る** (ユーザー指示): 入ったときは空 (本番の 0615 と同じく空から足す)、楽譜のマスを
+// クリックするとそのステップが ON/OFF (本体のキーを押すのと同じ)。ON にした瞬間にその音が1回鳴る。FREE の箱はタップで鳴る。
 const TEST = { on: false, timer: null, next: 0, step: 0, slots: [] };
 function testStart() {
   const bpm = 130, stepMs = 60000 / bpm / 4;
@@ -3812,11 +3816,10 @@ function testStart() {
   for (const sl of TEST.slots) {
     const pl = SCORE.players.find(p => p.slot === sl.id);
     sl.legacy.on = true;
-    sl.legacy.lanes.forEach((ln, L) => {
-      const lane = pl.lanes[L + 1];
-      ln.grid = Array.from({ length: 16 }, (_, i) => Array.isArray(lane) && lane.includes(i));
-    });
+    sl.legacy.lanes.forEach(ln => { ln.grid = Array(16).fill(false); });   // 空から
+    document.getElementById(`slot${sl.id}`)?.classList.add("testing");
     document.getElementById(`scFree${sl.id}`)?.classList.add("testable");
+    stepRefreshUI(sl);
   }
   TEST.on = true; TEST.step = 0; TEST.next = performance.now() + 100;
   // 先読み 120ms のスケジューラ (音は時刻指定、画面は鳴る時刻に合わせて更新)
@@ -3837,7 +3840,7 @@ function testStart() {
       TEST.step = (s + 1) % 16; TEST.next += stepMs;
     }
   }, 25);
-  log("sys", `実機なしでテスト: ${TEST.slots.map(sl => `PONKEY${sl.id}`).join(", ") || "(流せる台なし — 全部つながっています)"} を楽譜どおりに流します (${bpm} BPM)`);
+  log("sys", `実機なしでテスト: ${TEST.slots.map(sl => `PONKEY${sl.id}`).join(", ") || "(流せる台なし — 全部つながっています)"} を ${bpm} BPM で回します。楽譜のマスをクリックして音を置いてください`);
 }
 function testStop() {
   clearInterval(TEST.timer); TEST.on = false;
@@ -3845,6 +3848,7 @@ function testStop() {
     sl.legacy.on = false;
     sl.legacy.lanes.forEach(ln => ln.grid.fill(false));
     sl.stepHead = -1;
+    document.getElementById(`slot${sl.id}`)?.classList.remove("testing");
     document.getElementById(`scFree${sl.id}`)?.classList.remove("testable");
     stepRefreshUI(sl);
   }
@@ -3852,6 +3856,19 @@ function testStop() {
   TEST.slots = [];
   log("sys", "実機なしでテスト: 停止");
 }
+// テスト中の台の楽譜のマスをクリック = 本体でそのステップのキーを押したつもり (ON/OFF)
+document.addEventListener("pointerdown", e => {
+  const c = e.target.closest?.(".slot.testing .score-grid:not(.score-free) .sc"); if (!c) return;
+  const [, id, ch, i] = c.id.match(/^sc(\d+)-(\d+)-(\d+)$/).map(Number);
+  const sl = TEST.slots.find(x => x.id === id); const ln = sl?.legacy.lanes[ch - 1]; if (!ln) return;
+  ln.grid[i] = !ln.grid[i];
+  if (ln.grid[i] && ln.melody && inst?.ready) {           // 置いた音を1回きかせる
+    const n = ln.map[i], out = inst.outFor(id);
+    out.send([0x90 | (ch - 1), n, legacyLaneVel(ln, n)], 0);
+    out.send([0x80 | (ch - 1), n, 0], performance.now() + 200);
+  }
+  stepRefreshUI(sl);
+});
 // FREE の箱をタップ = 本体の P5 で弾いたつもり (曲の FREE の音から1つ)
 document.addEventListener("pointerdown", e => {
   const f = e.target.closest?.(".score-free.testable"); if (!f || !inst?.ready) return;
