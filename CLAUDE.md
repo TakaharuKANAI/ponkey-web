@@ -307,16 +307,16 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   Logic の **ch1 のトラックにだけ**流れていて、ch1 の音色はそれを受けた状態の音になっている。
   JSON の台ごとの `mirrorCh1To: [4]` で、その CC を指定の ch にも複製する（別の台の ch1 の役を ch4 に移した
   3台版のため。2026-09-27）。操作用 CC を Logic に流すこと自体の是非は未決（曲の音に関わるので作曲側と相談）。
-- `trance-inst.js` / `songs/<id>/` — TRANCE の**内蔵音源版 = MY FIRST PONKEY**（2026-12-03。ハブの「MY FIRST PONKEY」= `trance.html?song=myfirst`）。
+- `trance-inst.js` / `songs/<id>/` — TRANCE の**内蔵音源版 = PONKEY BAND**（2026-12-03。ハブの「PONKEY BAND」= `trance.html?song=myfirst`。曲は MY FIRST PONKEY）。
   Logic 無しで TRANCE＋Logic と同じ演奏をする。**Logic にはつながない前提**（ユーザー指示）なので、`?song=<id>` のときは
-  `body.song-mode` で MIDI・クロック・Sync・De-jitter の段と Import/Export を隠し、タイトルを曲名（大文字）にする
-  （隠すだけで中身は TRANCE のまま。De-jitter・Auto-Sync は既定どおり ON で動く）。出すのは音量・響きのスライダだけ。
+  `body.song-mode` で MIDI・クロック・Sync・De-jitter の段・Import/Export・「Devices 0/4」を隠し、タイトルを「PONKEY BAND ♩ 曲名」にする
+  （隠すだけで中身は TRANCE のまま。De-jitter・Auto-Sync は既定どおり ON で動く）。出すのは音量・響きのスライダだけ（細い墨の線＋黒丸の自前デザイン。ブラウザ既定の青は使わない）。
   開くと `songs/<id>/song.json`（曲の JSON = 6/15 の4台版 `ch5FREE全台D#ペンタ`）を自動で `applySettings`、**最初のタップ**
   （CONNECT など。ブラウザは操作のあとでないと音を出せない）で `songs/<id>/kit.json` の音を読み、各スロットの出力を
   `slotOut(slot)` で内蔵音源（`TranceInst.outFor(id)` = `send(bytes, atTime)` を持つ偽の MIDIOutput）にする。
   0615 モード・デジッタ・強さ・85% ゲートは TRANCE のまま（出力先だけが違う）。
   **台のカード = 楽譜**（`songs/<id>/score.json`。2026-12-03 にユーザー提供の楽譜画像から書き起こし）: 曲モードでは TRANCE のパート設定・
-  モニタ・0615 パネルを隠し、各台に演奏者名と CH ごとの 4×4（左上 = ステップ1）を出す。薄いオレンジ = 楽譜で打つところ /
+  モニタ・0615 パネルを隠し、各台に PONKEY01〜04 と CH ごとの 4×4（演奏者名は出さない＝ユーザー指示）（左上 = ステップ1）を出す。薄いオレンジ = 楽譜で打つところ /
   濃いオレンジ = 本体でも ON / 灰 = 楽譜に無いのに ON / 黒枠 = 再生位置。楽譜どおりそろった CH には ✓、FREE は弾くと光る。
   段は全員でそろえる（その人に無い CH は行ごと空ける）。本体の ON/OFF は TRANCE の `'step'` イベント（`lg.lanes[L].grid`）を写すだけ。
   楽譜の FREE は PONKEY03 だけだが、PONKEY02 の ch5（TTHK 5）も Logic どおり鳴らす（ユーザー判断）。

@@ -880,9 +880,24 @@
   }
 
   input[type=file] { display: none; }
-  .inst-bar { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:12px; color:var(--muted); }
+  .inst-bar { display:flex; flex-wrap:wrap; gap:8px 22px; align-items:center; }
   .inst-bar[hidden] { display:none; }
-  .inst-bar input[type=range] { width:90px; vertical-align:middle; }
+  .inst-state { font-size:10px; letter-spacing:.06em; color:var(--muted); }
+  .inst-state:empty { display:none; }
+  /* 音量・響き: 細い墨の線 + 黒い丸。左側 (いまの量) だけ墨で塗る (--p は JS が入れる) */
+  .knob { display:inline-flex; align-items:center; gap:10px; font-size:10px; letter-spacing:.12em; color:var(--muted); }
+  .knob input[type=range] { -webkit-appearance:none; appearance:none; width:110px; height:14px; margin:0;
+    background:linear-gradient(var(--ink),var(--ink)) 0 50% / var(--p,50%) 2px no-repeat,
+               linear-gradient(var(--paper-deep),var(--paper-deep)) 0 50% / 100% 2px no-repeat;
+    cursor:pointer; }
+  .knob input[type=range]:focus { outline:none; }
+  .knob input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:12px; height:12px; border-radius:50%;
+    background:var(--ink); border:none; transition:transform .1s; }
+  .knob input[type=range]:active::-webkit-slider-thumb { transform:scale(1.35); }
+  .knob input[type=range]::-moz-range-thumb { width:12px; height:12px; border-radius:50%; background:var(--ink); border:none; }
+  .knob input[type=range]::-moz-range-track { background:transparent; }
+  .brand .song { font-size:15px; font-weight:500; color:var(--muted); letter-spacing:.04em; margin-left:14px; }
+  body.song-mode .devices-head { display:none; }
   /* 曲モード (?song=): Logic につながない前提なので、Logic・MIDI 向けの操作は出さない */
   body.song-mode .preset-actions, body.song-mode .hd-bottom { display:none; }
   /* 曲モードの台のカード = 楽譜 (TRANCE のパート設定・モニタは隠す) */
@@ -917,9 +932,9 @@
         <span class="title">TRANCE</span>
       </div>
       <div class="inst-bar" id="instBar" hidden>
-        <span class="v dim" id="instState">画面をタップすると音が出ます</span>
-        <label>音量 <input type="range" id="instVol" min="0" max="1.5" step="0.01" value="0.9"></label>
-        <label>響き <input type="range" id="instRev" min="0" max="1" step="0.01" value="0.5"></label>
+        <span class="inst-state" id="instState">画面をタップすると音が出ます</span>
+        <label class="knob"><span>音量</span><input type="range" id="instVol" min="0" max="1.5" step="0.01" value="0.9"></label>
+        <label class="knob"><span>響き</span><input type="range" id="instRev" min="0" max="1" step="0.01" value="0.5"></label>
       </div>
       <div class="preset-actions">
         <span id="presetStatus" class="hd-item" style="opacity:0.5"></span>
@@ -3637,7 +3652,7 @@ function buildScore(score) {
   const rows = [...new Set(score.players.flatMap(p => Object.keys(p.lanes).map(Number)))].sort((a, b) => a - b);
   for (const pl of score.players) {
     const slot = slots.find(s => s.id === pl.slot); if (!slot) continue;
-    slot.scoreName = pl.name;
+    slot.scoreName = `PONKEY${String(slot.id).padStart(2, "0")}`;   // 演奏者名は出さない (ユーザー指示)
     const nameEl = document.getElementById(`name${slot.id}`);
     if (nameEl) nameEl.textContent = slot.scoreName;
     const box = document.createElement("div");
@@ -3689,9 +3704,11 @@ function scoreRefresh(slot) {
   inst.onlog = (k, m) => log(k, m);
   try {
     const kitInfo = await (await fetch(base + "kit.json", { cache: "no-cache" })).json();
-    const title = kitInfo.title.toUpperCase();
-    document.querySelector(".brand .title").textContent = title;
-    document.title = title;
+    // アプリ名は PONKEY BAND、曲名はその横に (ユーザー指示 2026-12-03)
+    const brandT = document.querySelector(".brand .title");
+    brandT.textContent = "PONKEY BAND";
+    brandT.insertAdjacentHTML("afterend", `<span class="song">♩ ${kitInfo.title.toUpperCase()}</span>`);
+    document.title = "PONKEY BAND";
     const song = await (await fetch(base + "song.json", { cache: "no-cache" })).json();
     try { buildScore(await (await fetch(base + "score.json", { cache: "no-cache" })).json()); }
     catch (e) { log("warn", `楽譜を読めませんでした: ${e.message}`); }
@@ -3706,12 +3723,18 @@ function scoreRefresh(slot) {
   const start = async () => {
     removeEventListener("pointerdown", start, true);
     state.textContent = "音を読み込み中…";
-    try { await inst.load(base + "kit.json"); state.textContent = "♪"; }
+    try { await inst.load(base + "kit.json"); state.textContent = ""; }
     catch (e) { state.textContent = "音を読めませんでした"; log("warn", `内蔵音源を読めませんでした: ${e.message}`); addEventListener("pointerdown", start, true); }
   };
   addEventListener("pointerdown", start, true);
-  document.getElementById("instVol").oninput = (e) => inst.setVolume(+e.target.value);
-  document.getElementById("instRev").oninput = (e) => inst.setReverb(+e.target.value);
+  const knob = (id, set) => {
+    const el = document.getElementById(id);
+    const paint = () => el.style.setProperty("--p", `${(el.value - el.min) / (el.max - el.min) * 100}%`);
+    el.oninput = () => { paint(); set(+el.value); };
+    paint();
+  };
+  knob("instVol", v => inst.setVolume(v));
+  knob("instRev", v => inst.setReverb(v));
 })();
 </script>
 </body>
