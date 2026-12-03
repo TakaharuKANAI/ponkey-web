@@ -909,6 +909,14 @@
   .sw input:checked + .sw-track { background:var(--ink); }
   .sw input:checked + .sw-track::after { transform:translateX(14px); }
   body.song-mode .score-free.testable { cursor:pointer; }
+  /* PONKEY MONKEY (ハブ・INVADERS と同じドット絵)。演奏中 (0615 / テスト) は2拍で1歩あるく */
+  .pmk { position:relative; display:block; margin:0 10px 0 auto; flex:none; }
+  .pmk svg { display:block; height:24px; width:auto; image-rendering:pixelated; }
+  .pmk .f2 { position:absolute; left:0; bottom:0; opacity:0; }
+  .pmk.walk .f1 { animation:pmkA .923s step-end infinite; }
+  .pmk.walk .f2 { animation:pmkB .923s step-end infinite; }
+  @keyframes pmkA { 0%,49.99% { opacity:1 } 50%,100% { opacity:0 } }
+  @keyframes pmkB { 0%,49.99% { opacity:0 } 50%,100% { opacity:1 } }
   /* 曲モード (?song=): Logic につながない前提なので、Logic・MIDI 向けの操作は出さない */
   body.song-mode .preset-actions, body.song-mode .hd-bottom { display:none; }
   /* 曲モードの台のカード = 楽譜 (TRANCE のパート設定・モニタは隠す) */
@@ -3684,6 +3692,7 @@ function buildScore(score) {
       box.appendChild(row);
     }
     document.getElementById(`slot${slot.id}`)?.appendChild(box);
+    document.getElementById(`btn${slot.id}`)?.insertAdjacentHTML("beforebegin", monkeySvg(slot.id));
   }
   if (inst) inst.onnote = (sl, ch) => {
     if (ch < 5) return;
@@ -3691,9 +3700,33 @@ function buildScore(score) {
     f.classList.add("hit"); clearTimeout(f._t); f._t = setTimeout(() => f.classList.remove("hit"), 120);
   };
 }
+// PONKEY MONKEY: 台ごとの色 = 1 オレンジ / 2 緑 / 3 青 / 4 白 (ユーザー指示)。明るい背景なので輪郭は墨
+const MONKEY_PAL = {
+  1: { K: "#1A1A1A", O: "#ff8800", E: "#2266ff" },
+  2: { K: "#1A1A1A", O: "#00cc44", E: "#ffdd00" },
+  3: { K: "#1A1A1A", O: "#2f6bff", E: "#ffdd00" },
+  4: { K: "#1A1A1A", O: "#ffffff", E: "#2266ff" },
+};
+function monkeySvg(id) {
+  const BODY = ["...KKKKKKKKK...", "..KOOOOOOOOOK..", ".KOOOOOOOOOOOK.", "KOOOOOOOOOOOOOK",
+    "KOKEEKEEKEEKOOK", "KOKEEKEEKEEKOOK", "KOOOOOOOOOOOOOK", "KOOOOOOOOOOOOOK", ".KOOOOOOOOOOOK."];
+  const STAND = ["KOK.KOK.KOK.KOK", "KOK.KOK.KOK.KOK", "KK..KK..KK..KK."];
+  const WIDE  = ["KOKOK.KOK.KOKOK", "OK.KOK.KOK.KOKO", "K...KK..K...K.K"];
+  const pal = MONKEY_PAL[id] || MONKEY_PAL[1];
+  const svg = (rows, cls) => {
+    let out = "";
+    rows.forEach((r, y) => { for (let x = 0; x < r.length;) {
+      const c = pal[r[x]]; if (!c) { x++; continue; }
+      let n = 1; while (x + n < r.length && r[x + n] === r[x]) n++;
+      out += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${c}"/>`; x += n; } });
+    return `<svg class="${cls}" viewBox="0 0 15 ${rows.length}" shape-rendering="crispEdges">${out}</svg>`;
+  };
+  return `<span class="pmk" id="pmk${id}" role="img" aria-label="PONKEY MONKEY">${svg(BODY.concat(STAND), "f1")}${svg(BODY.concat(WIDE), "f2")}</span>`;
+}
 function scoreRefresh(slot) {
   const pl = SCORE?.players.find(p => p.slot === slot.id); if (!pl) return;
   const lg = slot.legacy, on = !!lg?.on;
+  document.getElementById(`pmk${slot.id}`)?.classList.toggle("walk", on);
   for (const [chS, lane] of Object.entries(pl.lanes)) {
     const ch = +chS; if (!Array.isArray(lane) || ch > 4) continue;
     const grid = on ? lg.lanes[ch - 1].grid : null;
