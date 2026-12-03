@@ -27,7 +27,14 @@
     }
 
     // 音を鳴らす前に一度だけ (ユーザー操作の中で呼ぶ: ブラウザが無音の AudioContext を作るため)
-    async load(kitUrl) {
+    load(kitUrl) {
+      // 同時に呼ばれても読むのは1回 (最初のタップとテストのスイッチが重なる)
+      if (this._loading && this._loadingUrl === kitUrl) return this._loading;
+      this._loadingUrl = kitUrl;
+      this._loading = this._load(kitUrl).catch(e => { this._loading = null; throw e; });
+      return this._loading;
+    }
+    async _load(kitUrl) {
       if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
       if (this.ctx.state === "suspended") { try { await this.ctx.resume(); } catch {} }
       if (this.ready && this.kitUrl === kitUrl) return;

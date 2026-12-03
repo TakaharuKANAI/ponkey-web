@@ -898,6 +898,17 @@
   .knob input[type=range]::-moz-range-track { background:transparent; }
   .brand .song { font-size:15px; font-weight:500; color:var(--muted); letter-spacing:.04em; margin-left:14px; }
   body.song-mode .devices-head { display:none; }
+  body.song-mode .brand .dot { display:none; }
+  /* トグルスイッチ (実機なしでテスト) */
+  .sw { display:inline-flex; align-items:center; gap:8px; margin-left:auto; cursor:pointer; font-size:11px; color:var(--ink); }
+  .sw[hidden] { display:none; }
+  .sw input { position:absolute; opacity:0; pointer-events:none; }
+  .sw-track { position:relative; width:30px; height:16px; border-radius:8px; background:var(--paper-deep); transition:background .15s; }
+  .sw-track::after { content:""; position:absolute; left:2px; top:2px; width:12px; height:12px; border-radius:50%;
+    background:#fff; transition:transform .15s; }
+  .sw input:checked + .sw-track { background:var(--ink); }
+  .sw input:checked + .sw-track::after { transform:translateX(14px); }
+  body.song-mode .score-free.testable { cursor:pointer; }
   /* 曲モード (?song=): Logic につながない前提なので、Logic・MIDI 向けの操作は出さない */
   body.song-mode .preset-actions, body.song-mode .hd-bottom { display:none; }
   /* 曲モードの台のカード = 楽譜 (TRANCE のパート設定・モニタは隠す) */
@@ -1013,6 +1024,9 @@
     <div class="log-actions">
       <button id="logClear">クリア</button>
       <button id="logCopy">コピー</button>
+      <label class="sw" id="testSw" hidden title="PONKEY をつながずに、楽譜どおり本体が鳴らしたつもりで曲を流す (つないでいる台は流さない)">
+        <input type="checkbox" id="testChk"><span class="sw-track"></span><span>実機なしでテスト</span>
+      </label>
     </div>
   </details>
 
@@ -3694,11 +3708,81 @@ function scoreRefresh(slot) {
     document.getElementById(`scGrid${slot.id}-${ch}`)?.parentElement.classList.toggle("done", same && lane.length > 0);
   }
 }
+
+// ── 実機なしでテスト (2026-12-03) ───────────────────────────
+// つないでいない台を「楽譜どおり STEP が入った PONKEY」に見立てて、TRANCE と同じ鳴らし方
+// (音程 = 曲の JSON の melodyMap[ステップ]・強さ = legacyLaneVel・長さ = ステップの 85%) で内蔵音源へ送る。
+// BLE の経路 (processMidiEvent・デジッタ) は通らない = 音と楽譜の画面の確かめ用。FREE の箱はタップで鳴る。
+const TEST = { on: false, timer: null, next: 0, step: 0, slots: [] };
+function testStart() {
+  const bpm = 130, stepMs = 60000 / bpm / 4;
+  TEST.slots = slots.filter(sl => !sl.connected && sl.legacy && SCORE?.players.some(p => p.slot === sl.id));
+  for (const sl of TEST.slots) {
+    const pl = SCORE.players.find(p => p.slot === sl.id);
+    sl.legacy.on = true;
+    sl.legacy.lanes.forEach((ln, L) => {
+      const lane = pl.lanes[L + 1];
+      ln.grid = Array.from({ length: 16 }, (_, i) => Array.isArray(lane) && lane.includes(i));
+    });
+    document.getElementById(`scFree${sl.id}`)?.classList.add("testable");
+  }
+  TEST.on = true; TEST.step = 0; TEST.next = performance.now() + 100;
+  // 先読み 120ms のスケジューラ (音は時刻指定、画面は鳴る時刻に合わせて更新)
+  TEST.timer = setInterval(() => {
+    const now = performance.now();
+    while (TEST.next < now + 120) {
+      const s = TEST.step, at = TEST.next;
+      for (const sl of TEST.slots) {
+        const out = slotOut(sl); if (!out) continue;
+        sl.legacy.lanes.forEach((ln, L) => {
+          if (!ln.melody || !ln.grid[s]) return;
+          const n = ln.map[s];
+          out.send([0x90 | L, n, legacyLaneVel(ln, n)], at);
+          out.send([0x80 | L, n, 0], at + stepMs * 0.85);
+        });
+        setTimeout(() => { if (TEST.on) { sl.stepHead = s; stepRefreshUI(sl); } }, Math.max(0, at - now));
+      }
+      TEST.step = (s + 1) % 16; TEST.next += stepMs;
+    }
+  }, 25);
+  log("sys", `実機なしでテスト: ${TEST.slots.map(sl => `PONKEY${sl.id}`).join(", ") || "(流せる台なし — 全部つながっています)"} を楽譜どおりに流します (${bpm} BPM)`);
+}
+function testStop() {
+  clearInterval(TEST.timer); TEST.on = false;
+  for (const sl of TEST.slots) {
+    sl.legacy.on = false;
+    sl.legacy.lanes.forEach(ln => ln.grid.fill(false));
+    sl.stepHead = -1;
+    document.getElementById(`scFree${sl.id}`)?.classList.remove("testable");
+    stepRefreshUI(sl);
+  }
+  inst?.panic();
+  TEST.slots = [];
+  log("sys", "実機なしでテスト: 停止");
+}
+// FREE の箱をタップ = 本体の P5 で弾いたつもり (曲の FREE の音から1つ)
+document.addEventListener("pointerdown", e => {
+  const f = e.target.closest?.(".score-free.testable"); if (!f || !inst?.ready) return;
+  const id = +f.id.replace("scFree", "");
+  const notes = [...new Set(inst.tracks.get(`${id}:5`)?.samples.map(x => x.note) || [])];
+  if (!notes.length) return;
+  const n = notes[Math.floor(Math.random() * notes.length)];
+  const out = inst.outFor(id);
+  out.send([0x94, n, 100], 0);
+  setTimeout(() => out.send([0x84, n, 0], 0), 400);
+});
 (async () => {
   const songId = new URLSearchParams(location.search).get("song");
   if (!songId || !/^[a-z0-9_-]+$/i.test(songId)) return;
   const base = `songs/${songId}/`;
   document.body.classList.add("song-mode");
+  document.getElementById("testSw").hidden = false;
+  document.getElementById("testChk").onchange = async (e) => {
+    if (e.target.checked) {
+      if (!inst.ready) { try { await inst.load(base + "kit.json"); } catch {} }
+      testStart();
+    } else testStop();
+  };
   document.getElementById("instBar").hidden = false;
   inst = new TranceInst();
   inst.onlog = (k, m) => log(k, m);
