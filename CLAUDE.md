@@ -355,6 +355,8 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   本体は CC_BAR_SYNC → そのステップの音 の順に送る (1 台の中は順番が保たれる)。楽譜 ON の音は捨てる (アプリが鳴らした)、
   OFF なのに来た音は楽譜を ON にして今回だけそのまま鳴らす、ON なのに来なかったら次の CC_BAR_SYNC で OFF
   (`songMirrorStepEnd`)。NoteOff は捨てない。曲モードでは CC 84/82 をログに書かない。**iPhone で未確認。**
+  **OFF にしても 1 小節鳴る**（同日・Mac）: 録った音は余韻込みで最長 1.9 秒 (=130 BPM の 1 小節)。ステップを OFF にした瞬間
+  (`stepOnReport` / 楽譜の写しで OFF / テストのクリック) に `stepCutTail` → `inst.cut(slot, ch, note)` でその音の余韻を 80ms で消す。
   モンキーの canvas は 20fps・隠れた台は描かない。
   **接続の目印**（`bandLedOn`）: つないだら本体の演奏キー 1（左上 = 鍵 0）を台の色で光らせる（1 オレンジ / 2 黄緑 / 3 青 / 4 白。`BAND_LED`、
   LED_RGB_FRAME）。その台でステップを1つ ON にするか、その台の音が鳴ったら消す（ユーザー指示「演奏が始まったら消える」）。

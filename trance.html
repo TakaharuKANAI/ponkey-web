@@ -1310,7 +1310,11 @@ function stepOnReport(slot, e) {
   if (e.part > 6 || e.step > 15) return;
   slot.stepGrid[e.part][e.step] = e.on;
   const lg = slot.legacy;
-  if (lg?.on && e.part <= 3) lg.lanes[e.part].grid[e.step] = e.on;
+  if (lg?.on && e.part <= 3) {
+    const ln = lg.lanes[e.part];
+    if (ln.grid[e.step] && !e.on) stepCutTail(slot, e.part, e.step);
+    ln.grid[e.step] = e.on;
+  }
   if (!slot.stepSeen) { slot.stepSeen = true; log("sys", `S${slot.id}: ステップ ON/OFF の知らせが届きました (P${e.part + 1} step${e.step + 1} ${e.on ? "ON" : "OFF"})`); }
   stepRefreshUI(slot);
 }
@@ -3935,6 +3939,11 @@ function loadMeterStart() {
   }, 1000);
 }
 
+// ステップを OFF にしたら、鳴っているそのステップの音の余韻を消す (内蔵音源のときだけ。Logic は Logic 側の余韻)
+function stepCutTail(slot, L, step) {
+  const ln = slot.legacy?.lanes[L]; if (!ln?.melody || !inst?.ready || !instOn) return;
+  inst.cut(slot.id, L + 1, ln.map[step]);
+}
 // 楽譜の写し: 本体が次のステップへ進んだ = 前のステップで鳴らす音は出そろった。ON なのに鳴らなかったレーンは OFF
 function songMirrorStepEnd(slot) {
   const st = slot.currentStep;
@@ -3942,7 +3951,7 @@ function songMirrorStepEnd(slot) {
   const heard = slot.mirrorHeard || new Set();
   let changed = false;
   slot.legacy.lanes.forEach((ln, L) => {
-    if (ln.melody && ln.grid[st] && !heard.has(L)) { ln.grid[st] = false; changed = true; }
+    if (ln.melody && ln.grid[st] && !heard.has(L)) { ln.grid[st] = false; changed = true; stepCutTail(slot, L, st); }
   });
   heard.clear();
   if (changed) stepRefreshUI(slot);
@@ -4015,6 +4024,7 @@ document.addEventListener("pointerdown", e => {
   const [, id, ch, i] = c.id.match(/^sc(\d+)-(\d+)-(\d+)$/).map(Number);
   const sl = TEST.slots.find(x => x.id === id); const ln = sl?.legacy.lanes[ch - 1]; if (!ln) return;
   ln.grid[i] = !ln.grid[i];
+  if (!ln.grid[i]) stepCutTail(sl, ch - 1, i);
   if (ln.grid[i] && ln.melody && inst?.ready) {           // 置いた音を1回きかせる
     const n = ln.map[i], out = inst.outFor(id);
     out.send([0x90 | (ch - 1), n, legacyLaneVel(ln, n)], 0);

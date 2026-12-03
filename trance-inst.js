@@ -260,6 +260,19 @@
       }
     }
 
+    // ステップを OFF にしたとき、そのステップの音の余韻を短く消す (2026-12-04)。録った音は余韻込みで最長 1.9 秒
+    // (130 BPM の 1 小節ぶん) あるので、そのままだと「OFF にしてから音が消えるまで 1 小節遅い」と聞こえる
+    cut(slotId, ch, note, fade = 0.08) {
+      const tr = this.tracks.get(`${slotId}:${ch}`); if (!tr || !this.ready) return;
+      const l = tr.voices.get(note); if (!l) return;
+      const t = this.ctx.currentTime;
+      for (const v of l) {
+        v.g.gain.cancelScheduledValues(t);
+        v.g.gain.setTargetAtTime(0, t, fade / 3);
+        try { v.src.stop(t + fade * 2); } catch {}
+      }
+    }
+
     // 試聴: そのトラックが持っている音を順に鳴らす
     audition(key) {
       const tr = this.tracks.get(key); if (!tr || !this.ready) return;
