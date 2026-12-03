@@ -3700,12 +3700,13 @@ function buildScore(score) {
     f.classList.add("hit"); clearTimeout(f._t); f._t = setTimeout(() => f.classList.remove("hit"), 120);
   };
 }
-// PONKEY MONKEY: 台ごとの色 = 1 オレンジ / 2 緑 / 3 青 / 4 白 (ユーザー指示)。明るい背景なので輪郭は墨
+// PONKEY MONKEY: 台ごとの色 = 1 オレンジ / 2 緑 / 3 青 / 4 白 (ユーザー指示)。
+// 輪郭 (K) は描かない (ハブのオレンジと同じ。墨の輪郭は「いらない」とユーザー指示 2026-12-03)
 const MONKEY_PAL = {
-  1: { K: "#1A1A1A", O: "#ff8800", E: "#2266ff" },
-  2: { K: "#1A1A1A", O: "#00cc44", E: "#ffdd00" },
-  3: { K: "#1A1A1A", O: "#2f6bff", E: "#ffdd00" },
-  4: { K: "#1A1A1A", O: "#ffffff", E: "#2266ff" },
+  1: { O: "#ff8800", E: "#2266ff" },
+  2: { O: "#00cc44", E: "#ffdd00" },
+  3: { O: "#2f6bff", E: "#ffdd00" },
+  4: { O: "#ffffff", E: "#2266ff" },
 };
 function monkeySvg(id) {
   const BODY = ["...KKKKKKKKK...", "..KOOOOOOOOOK..", ".KOOOOOOOOOOOK.", "KOOOOOOOOOOOOOK",
