@@ -3306,7 +3306,7 @@ async function connectSlot(slot) {
       if (slot.pk !== pk) return;
       if (slot.legacy?.on) return;                    // もう 0615 に入っている (FREE の P5-P7 を STEP にしない)
       // 曲の JSON が読んであれば、つないだら自動で 0615 に入る
-      if (slot.legacy) { await legacyEnter(slot); return; }
+      if (slot.legacy) { await legacyEnter(slot); if (typeof bandLedOn === "function") bandLedOn(slot); return; }
       const ok = stepSupported(slot);
       log("sys", `スロット${slot.id}: ファーム ${pk.caps?.version || "不明"} / パートごとの STEP ${ok ? "使えます → P1-P4 を STEP" : "使えません (v4.6.38 以降が必要)"}`);
       if (!ok) return;
@@ -3670,6 +3670,11 @@ let SCORE = null;
 function buildScore(score) {
   SCORE = score;
   const rows = [...new Set(score.players.flatMap(p => Object.keys(p.lanes).map(Number)))].sort((a, b) => a - b);
+  // 楽譜に出てこない台 (3台構成の PONKEY4) はカードごと隠す
+  for (const sl of slots) if (!score.players.some(p => p.slot === sl.id)) {
+    const el = document.getElementById(`slot${sl.id}`); if (el) el.style.display = "none";
+  }
+  document.getElementById("slots").style.gridTemplateColumns = `repeat(${score.players.length}, 1fr)`;
   for (const pl of score.players) {
     const slot = slots.find(s => s.id === pl.slot); if (!slot) continue;
     slot.scoreName = `PONKEY${String(slot.id).padStart(2, "0")}`;   // 演奏者名は出さない (ユーザー指示)
@@ -3693,7 +3698,8 @@ function buildScore(score) {
     document.getElementById(`btn${slot.id}`)?.insertAdjacentHTML("beforebegin", monkeySvg(slot.id));
   }
   if (inst) inst.onnote = (sl, ch) => {
-    MONKEY.hit(sl);                               // 鳴った台のモンキーがジャンプ (DUET と同じ)
+    MONKEY.hit(sl);
+    const so = slots.find(x => x.id === sl); if (so?.bandLed) bandLedOff(so);                               // 鳴った台のモンキーがジャンプ (DUET と同じ)
     if (ch < 5) return;
     const f = document.getElementById(`scFree${sl}`); if (!f) return;
     f.classList.add("hit"); clearTimeout(f._t); f._t = setTimeout(() => f.classList.remove("hit"), 120);
@@ -3784,7 +3790,22 @@ const MONKEY = (() => {
   };
 })();
 function monkeySvg(id) { MONKEY.start(); return MONKEY.html(id); }
+// 接続したら本体の演奏キー 1 (左上 = 鍵 0) を台の色で光らせる = 「あなたは PONKEY n」の目印 (ユーザー指示)。
+// 演奏が始まったら消す: その台でステップを1つでも ON にしたとき / その台の音が鳴ったとき。
+// 本体の LED に重ねる光 (LED_RGB_FRAME。DUET と同じ窓口)。旧ファームは光らせない。
+const BAND_LED = { 1: [255, 90, 0], 2: [140, 255, 0], 3: [0, 70, 255], 4: [255, 255, 255] };   // オレンジ / 黄緑 / 青 / 白
+function bandLedOn(slot) {
+  const c = BAND_LED[slot.id]; if (!c || !slot.pk?.hasFeature?.("LED_RGB_FRAME")) return;
+  slot.bandLed = true;
+  slot.pk.ledSet(0, ...c).catch(() => {});
+}
+function bandLedOff(slot) {
+  if (!slot.bandLed) return;
+  slot.bandLed = false;
+  slot.pk?.ledClear().catch(() => {});
+}
 function scoreRefresh(slot) {
+  if (slot.bandLed && slot.legacy?.lanes.some(ln => ln.grid.some(Boolean))) bandLedOff(slot);
   const pl = SCORE?.players.find(p => p.slot === slot.id); if (!pl) return;
   const lg = slot.legacy, on = !!lg?.on;
   MONKEY.setLive(slot.id, on || slot.connected);
@@ -3940,9 +3961,9 @@ document.addEventListener("pointerdown", e => {
     const kitInfo = await (await fetch(base + "kit.json", { cache: "no-cache" })).json();
     // アプリ名は PONKEY BAND、曲名はその横に (ユーザー指示 2026-12-03)
     const brandT = document.querySelector(".brand .title");
-    brandT.textContent = "PONKEY BAND";
+    brandT.textContent = kitInfo.app || "PONKEY BAND";
     brandT.insertAdjacentHTML("afterend", `<span class="song">♩ ${kitInfo.title.toUpperCase()}</span>`);
-    document.title = "PONKEY BAND";
+    document.title = kitInfo.app || "PONKEY BAND";
     const song = await (await fetch(base + "song.json", { cache: "no-cache" })).json();
     try { buildScore(await (await fetch(base + "score.json", { cache: "no-cache" })).json()); }
     catch (e) { log("warn", `楽譜を読めませんでした: ${e.message}`); }
