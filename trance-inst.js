@@ -23,6 +23,7 @@
       this.ready = false;
       this.onlog = () => {};
       this.onnote = () => {};    // (slotId, ch1, note, vel) 画面で光らせる用
+      this.onstate = () => {};   // AudioContext の状態 ('running' 以外 = 音が止まっている)
       this._outs = new Map();
     }
 
@@ -35,8 +36,18 @@
       return this._loading;
     }
     async _load(kitUrl) {
-      if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
-      if (this.ctx.state === "suspended") { try { await this.ctx.resume(); } catch {} }
+      if (!this.ctx) {
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+        // iOS (Safari / Bluefy などの WKWebView): イヤホン・有線の抜き差しや電話などで出口が変わると
+        // AudioContext が 'interrupted' / 'suspended' になって黙る。戻せるときは自分で戻し、画面にも知らせる
+        this.ctx.onstatechange = () => {
+          const st = this.ctx.state;
+          if (st !== "running" && st !== "closed") this.ctx.resume().catch(() => {});
+          this.onstate(st);
+        };
+        navigator.mediaDevices?.addEventListener?.("devicechange", () => this.ctx.resume().catch(() => {}));
+      }
+      this.unlock();
       if (this.ready && this.kitUrl === kitUrl) return;
       this.kitUrl = kitUrl;
       this.base = kitUrl.replace(/[^/]*$/, "");
@@ -51,6 +62,23 @@
       await Promise.all(jobs);
       this.ready = true;
       this.onlog("sys", `内蔵音源: ${this.kit.title} を読みました (${this.tracks.size} トラック / ${jobs.length} 音)`);
+    }
+
+    // ユーザー操作の中で呼ぶ (タップのたびに呼んでよい)。iOS で音を出すための3つ:
+    //  ① navigator.audioSession.type = 'playback' (iOS 17+ の WebKit): 消音スイッチの影響を受けない「再生」扱いにする
+    //  ② 無音の <audio> をループ再生: ①が無い古い iOS でも、ページの音の扱いが「再生」に切り替わる
+    //     (Web Audio だけだと「周囲の音」扱いで、消音スイッチ・出口の切り替えで黙ることがある)
+    //  ③ 止まっていれば resume (iOS は操作の中でないと再開できない)
+    unlock() {
+      if (!this.ctx) return;
+      try { if (navigator.audioSession && navigator.audioSession.type !== "playback") navigator.audioSession.type = "playback"; } catch {}
+      if (!this._tag) {
+        const a = document.createElement("audio");
+        a.src = silentWavUrl(); a.loop = true; a.playsInline = true; a.setAttribute("playsinline", ""); a.preload = "auto";
+        this._tag = a;
+      }
+      if (this._tag.paused) this._tag.play().catch(() => {});
+      if (this.ctx.state !== "running") this.ctx.resume().catch(() => {});
     }
 
     _buildBus() {
@@ -203,6 +231,20 @@
     panic() {
       for (const tr of this.tracks.values()) for (const l of tr.voices.values()) for (const v of l) { try { v.src.stop(); } catch {} }
     }
+  }
+
+  // 0.5 秒の無音 WAV (8kHz モノラル 8bit) を data URL で
+  let _silent = null;
+  function silentWavUrl() {
+    if (_silent) return _silent;
+    const n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+    const w = (o, str) => { for (let i = 0; i < str.length; i++) b[o + i] = str.charCodeAt(i); };
+    w(0, "RIFF"); v.setUint32(4, 36 + n, true); w(8, "WAVE"); w(12, "fmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+    v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, "data"); v.setUint32(40, n, true);
+    b.fill(128, 44);                                     // 8bit の無音 = 128
+    let bin = ""; for (const x of b) bin += String.fromCharCode(x);
+    return (_silent = "data:audio/wav;base64," + btoa(bin));
   }
 
   // AAC は頭に無音の詰め物が付くので、鳴り始めの手前 2ms まで詰める (遅れて聞こえないように)

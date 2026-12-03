@@ -333,6 +333,11 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   色は台ごとに 1 オレンジ（しっぽ）/ 2 緑（アンテナ）/ 3 青 / 4 白（ユーザー指示）。輪郭は描かない（ユーザー指示）。
   接続前 = 体の色の**溶けたスライム**がゆらゆら（DUET の未接続と同じ）、つながる（かテスト中）= モンキーがまばたき・足踏み、
   その台の音が鳴る（`inst.onnote`）とジャンプ。
+  **iOS（Safari / Bluefy）の音**（2026-12-04。Bluefy で有線イヤホンにすると音が出ないと報告）: `TranceInst.unlock()` を
+  タップのたび（pointerdown / touchend / click。iOS はタッチの pointerdown を操作と数えないことがある）に呼ぶ —
+  `navigator.audioSession.type='playback'`（iOS 17+）＋無音 WAV の `<audio>` ループ（古い iOS でも「再生」扱いにして消音スイッチ・
+  出口の切り替えで黙らないように）＋止まっていれば `resume`。出口が変わって `interrupted`/`suspended` になったら自分で resume を試み、
+  画面に「音が止まっています — 画面をタップ」を出す。⚠ 実機の iPhone では未確認。
   **接続の目印**（`bandLedOn`）: つないだら本体の演奏キー 1（左上 = 鍵 0）を台の色で光らせる（1 オレンジ / 2 黄緑 / 3 青 / 4 白。`BAND_LED`、
   LED_RGB_FRAME）。その台でステップを1つ ON にするか、その台の音が鳴ったら消す（ユーザー指示「演奏が始まったら消える」）。
   **PONKEY BAND 3**（`?song=myfirst3`、2026-12-03）= 3台構成。4台版から PONKEY4 の CH1→PONKEY1 CH4 / CH2→PONKEY2 CH4 /

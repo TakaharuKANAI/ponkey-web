@@ -3976,13 +3976,23 @@ document.addEventListener("pointerdown", e => {
   }
   // ブラウザは操作のあとでないと音を出せないので、最初のタップ (CONNECT など) で音を読む
   const state = document.getElementById("instState");
-  const start = async () => {
-    removeEventListener("pointerdown", start, true);
+  // iOS はタッチの pointerdown を「操作」と数えないことがあるので touchend / click でも受ける。
+  // 読み込んだあとも、タップのたびに unlock (止まった音の再開・iOS の再生扱いの維持)
+  let loading = false;
+  const gesture = async () => {
+    if (inst.ready || loading) { inst.unlock(); return; }
+    loading = true;
     state.textContent = "音を読み込み中…";
-    try { await inst.load(base + "kit.json"); state.textContent = ""; }
-    catch (e) { state.textContent = "音を読めませんでした"; log("warn", `内蔵音源を読めませんでした: ${e.message}`); addEventListener("pointerdown", start, true); }
+    try { await inst.load(base + "kit.json"); state.textContent = inst.ctx.state === "running" ? "" : "音が止まっています — 画面をタップ"; }
+    catch (e) { state.textContent = "音を読めませんでした"; log("warn", `内蔵音源を読めませんでした: ${e.message}`); }
+    loading = false;
   };
-  addEventListener("pointerdown", start, true);
+  for (const ev of ["pointerdown", "touchend", "click"]) addEventListener(ev, gesture, true);
+  inst.onstate = st => {
+    if (!inst.ready) return;
+    state.textContent = st === "running" ? "" : "音が止まっています — 画面をタップ";
+    if (st !== "running") log("warn", `内蔵音源: 音の出口が止まりました (${st})。イヤホン・有線の抜き差しなど。画面をタップすると戻ります`);
+  };
   const knob = (id, set) => {
     const el = document.getElementById(id);
     const paint = () => el.style.setProperty("--p", `${(el.value - el.min) / (el.max - el.min) * 100}%`);
