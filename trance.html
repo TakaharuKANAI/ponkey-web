@@ -1310,6 +1310,7 @@ function stepOnReport(slot, e) {
   slot.stepGrid[e.part][e.step] = e.on;
   const lg = slot.legacy;
   if (lg?.on && e.part <= 3) lg.lanes[e.part].grid[e.step] = e.on;
+  if (!slot.stepSeen) { slot.stepSeen = true; log("sys", `S${slot.id}: ステップ ON/OFF の知らせが届きました (P${e.part + 1} step${e.step + 1} ${e.on ? "ON" : "OFF"})`); }
   stepRefreshUI(slot);
 }
 // 本体のいまの中身を読む (STEP にしたパートの画面を合わせるため)
@@ -3303,6 +3304,7 @@ async function connectSlot(slot) {
     await pk.connect({ debug: true });
     slot.pk = pk;
     slot.connected = true;
+    slot.appPlayOff = false; slot.appPlayMiss = 0; slot.stepSeen = false;
     // 通知は SYSTEM (caps/claim) だけ残す。SONG は STEP の取り込み中だけ一時的に開ける
     pk.unsubscribeCat(DBG_CAT_SONG).catch(()=>{});
     pk.unsubscribeCat(DBG_CAT_MODE).catch(()=>{});
@@ -3486,8 +3488,16 @@ function processMidiEvent(slot, ts13, status, d1, d2in) {
 
   // 曲モード (2026-12-04): ステップ (ch1-4) の音は**アプリが自分の時計で鳴らす** (SONG_PLAY)。本体から BLE で届いた
   //   ステップの音は使わない → Bluetooth の遅れ・揺れ (iPhone で大きい) が音のタイミングに乗らない。FREE (ch5-7) は今までどおり
-  const appPlays = SONG_PLAY.on && slot.legacy?.on && (cmd === 0x90 || cmd === 0x80)
-                && ((channel === DRUM_CH && lgP1) || (legacyCh !== null && legacyCh < 4));
+  //   安全策: アプリが覚えている楽譜にそのレーンの ON が 1 つも無いのに本体が鳴らしてきた = ON/OFF の知らせ ('step') が
+  //   届いていない。その台はアプリで鳴らさず、本体から届いた音で鳴らす (今までどおり。音が消えないように)
+  const stepLane = (channel === DRUM_CH && lgP1) ? 0 : (legacyCh !== null && legacyCh < 4) ? legacyCh : -1;
+  if (SONG_PLAY.on && slot.legacy?.on && isOn && stepLane >= 0 && !slot.appPlayOff
+      && !slot.legacy.lanes[stepLane].grid.some(Boolean)
+      && ++slot.appPlayMiss >= 3) {                     // 押した瞬間の行き違いで 1-2 回はあり得るので 3 回で判断
+    slot.appPlayOff = true;
+    log("warn", `S${slot.id}: 本体のステップ ON/OFF がアプリに届いていません → この台は本体から届く音で鳴らします (もたつきが残ります)`);
+  }
+  const appPlays = SONG_PLAY.on && slot.legacy?.on && !slot.appPlayOff && (cmd === 0x90 || cmd === 0x80) && stepLane >= 0;
   // 1) 素通し転送
   //    - SCALE 時: 元の ch9 を送らず、書き換えた音を Logic ch1 に送る
   //    - メロディ (P2-P7): スケールリマップ + ch リマップ (PONKEY ch0-5 → Logic ch2-7)
@@ -3931,7 +3941,7 @@ function songPlayStart() {
       for (const sl of slots) {
         if (!sl.legacy?.on) continue;
         const testing = TEST.on && TEST.slots.includes(sl);
-        if (!testing && !sl.connected) continue;
+        if (!testing && (!sl.connected || sl.appPlayOff)) continue;
         const out = slotOut(sl); if (!out) continue;
         sl.legacy.lanes.forEach((ln, L) => {
           if (!ln.melody || !ln.grid[s]) return;
