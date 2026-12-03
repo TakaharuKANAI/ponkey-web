@@ -1885,17 +1885,24 @@ const logCountEl = document.getElementById("logCount");
 let logLines = [];
 const MAX_LOG = 300;
 
+let logRenderTimer = null;
+const logDetails = document.querySelector("details.debug");
+logDetails?.addEventListener("toggle", () => renderLog());
 function log(kind, text) {
   const stamp = new Date().toLocaleTimeString("ja-JP", { hour12:false });
   const line = `${stamp} ${text}`;
   logLines.push({ kind, line });
   if (logLines.length > MAX_LOG) logLines = logLines.slice(-MAX_LOG);
-  renderLog();
+  // 2026-12-04: 1件ごとに 300 行を作り直していたので、本体3〜4台の MIDI (毎ステップの位置通知+ノート) で
+  //   1秒に数十回になり、スマホでは描画に追われて音とクロックがどんどんもたついた。書き直しは 0.3 秒に1回にまとめる
+  if (!logRenderTimer) logRenderTimer = setTimeout(renderLog, 300);
 }
 function renderLog() {
+  logRenderTimer = null;
+  logCountEl.textContent = `${logLines.length} 件`;
+  if (logDetails && !logDetails.open) return;       // 畳んでいる間は描かない
   logEl.innerHTML = logLines.map(l => `<div class="line ${l.kind}">${l.line}</div>`).join("");
   logEl.scrollTop = logEl.scrollHeight;
-  logCountEl.textContent = `${logLines.length} 件`;
 }
 document.getElementById("logClear").addEventListener("click", () => { logLines = []; renderLog(); });
 document.getElementById("logCopy").addEventListener("click", async () => {
@@ -3781,7 +3788,15 @@ const MONKEY = (() => {
       ctx.fillStyle = k === "s" ? "#b9bab3" : col.O; ctx.fillRect(ox + (7 + dx) * S, oy + dy * S, S, S); }
   }
   let running = false;
-  function loop(ts) { for (const id of [1, 2, 3, 4]) draw(id, ts); requestAnimationFrame(loop); }
+  // ドット絵なので 1 秒 20 コマで足りる (スマホで毎フレーム 4 枚描くのを避ける)。隠れている台は描かない
+  let lastDraw = 0;
+  function loop(ts) {
+    if (ts - lastDraw >= 50) {
+      lastDraw = ts;
+      for (const id of [1, 2, 3, 4]) if (document.getElementById(`slot${id}`)?.style.display !== "none") draw(id, ts);
+    }
+    requestAnimationFrame(loop);
+  }
   return {
     html: id => `<canvas class="pmk" id="pmk${id}" role="img" aria-label="PONKEY MONKEY"></canvas>`,
     start() { if (!running) { running = true; requestAnimationFrame(loop); } },
@@ -3947,6 +3962,7 @@ document.addEventListener("pointerdown", e => {
   if (!songId || !/^[a-z0-9_-]+$/i.test(songId)) return;
   const base = `songs/${songId}/`;
   document.body.classList.add("song-mode");
+  document.querySelector("details.debug")?.removeAttribute("open");   // 曲モードはログを畳んでおく (開けば見られる)
   document.getElementById("testSw").hidden = false;
   document.getElementById("testChk").onchange = async (e) => {
     if (e.target.checked) {
