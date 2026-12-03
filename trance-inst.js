@@ -1,0 +1,219 @@
+/* TRANCE 内蔵音源 (2026-12-03)
+   Logic の代わりにブラウザの中で鳴らす出力先。trance.html の各スロットは Web MIDI の出力 (IAC PONKEYn) へ
+   out.send([status, d1, d2], atTime) で送っている。その out をこれに差し替えるだけで、TRANCE の 0615 モードの
+   仕組み (曲の JSON・STEP・FREE・デジッタ) をそのまま使って音が鳴る。
+
+   音は曲ごとのキット (songs/<id>/kit.json):
+     tracks["台:ch"] = { name, db, pan, samples:[{note, vel, file}] }
+   = Logic のトラック1本ぶん。台 = スロット番号 (PONKEY1-4)、ch = 1始まりの MIDI ch。
+   Logic で受け皿の無い 台:ch は鳴らない (Logic と同じ)。
+   サンプルは Logic の「トラックを書き出し」なのでインサートのエフェクトは入っていて、フェーダー・パン・
+   センド (バス3=ホール3.9秒 / バス4=ルーム0.4秒)・マスターのリミッターは入っていない → ここで足す。
+*/
+(function () {
+  const RELEASE = 0.25;        // NoteOff で消すときのフェード (秒)。曲のステップは NoteOff を待たずに鳴り切る
+
+  class TranceInst {
+    constructor() {
+      this.ctx = null;
+      this.kit = null;
+      this.base = "";
+      this.tracks = new Map();   // "台:ch" → { gain, pan, samples:[{note, vel, buf}], voices:Map(note→[voice]) }
+      this.master = null;
+      this.ready = false;
+      this.onlog = () => {};
+      this.onnote = () => {};    // (slotId, ch1, note, vel) 画面で光らせる用
+      this._outs = new Map();
+    }
+
+    // 音を鳴らす前に一度だけ (ユーザー操作の中で呼ぶ: ブラウザが無音の AudioContext を作るため)
+    async load(kitUrl) {
+      if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+      if (this.ctx.state === "suspended") { try { await this.ctx.resume(); } catch {} }
+      if (this.ready && this.kitUrl === kitUrl) return;
+      this.kitUrl = kitUrl;
+      this.base = kitUrl.replace(/[^/]*$/, "");
+      this.kit = await (await fetch(kitUrl, { cache: "no-cache" })).json();
+      this._buildBus();
+      const jobs = [];
+      for (const [key, t] of Object.entries(this.kit.tracks)) {
+        const tr = this._makeTrack(t, +key.split(":")[1]);
+        this.tracks.set(key, tr);
+        for (const s of t.samples) jobs.push(this._loadSample(s.file).then(buf => tr.samples.push({ note: s.note, vel: s.vel, buf })));
+      }
+      await Promise.all(jobs);
+      this.ready = true;
+      this.onlog("sys", `内蔵音源: ${this.kit.title} を読みました (${this.tracks.size} トラック / ${jobs.length} 音)`);
+    }
+
+    _buildBus() {
+      const c = this.ctx;
+      this.master = c.createGain();
+      this.master.gain.value = 0.9;
+      // マスターのリミッター (Logic の Limiter の代わり)
+      const lim = c.createDynamicsCompressor();
+      lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
+      this.master.connect(lim).connect(c.destination);
+      // バス3 / バス4 の代わり。Space Designer の IR は持ち出せないので、同じ長さで減衰するノイズで作る
+      this.hall = this._reverb(3.9, 0.02);
+      this.room = this._reverb(0.4, 0.004);
+      this.hallSend = c.createGain(); this.roomSend = c.createGain();
+      this.hallSend.connect(this.hall).connect(this.master);
+      this.roomSend.connect(this.room).connect(this.master);
+      this.setReverb(0.5);
+    }
+
+    _reverb(rt60, predelay) {
+      const c = this.ctx, sr = c.sampleRate;
+      const len = Math.ceil(sr * (rt60 + predelay));
+      const ir = c.createBuffer(2, len, sr);
+      const pre = Math.floor(sr * predelay);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = pre; i < len; i++) {
+          const t = (i - pre) / sr;
+          d[i] = (Math.random() * 2 - 1) * Math.pow(10, -3 * t / rt60);   // RT60 で -60dB
+        }
+      }
+      const conv = c.createConvolver();
+      conv.buffer = ir;
+      return conv;
+    }
+
+    _makeTrack(t, ch) {
+      const c = this.ctx;
+      const gain = c.createGain();
+      gain.gain.value = Math.pow(10, t.db / 20);
+      const pan = c.createStereoPanner();
+      pan.pan.value = Math.max(-1, Math.min(1, t.pan / 64));     // Logic のパンは -64..+63
+      gain.connect(pan);
+      pan.connect(this.master);
+      pan.connect(this.hallSend);
+      pan.connect(this.roomSend);
+      return { name: t.name, ch, gain, pan, samples: [], voices: new Map() };
+    }
+
+    async _loadSample(file) {
+      const ab = await (await fetch(this.base + file)).arrayBuffer();
+      const buf = await this.ctx.decodeAudioData(ab);
+      return trimHead(this.ctx, buf);
+    }
+
+    // 響き (0-1)。Logic のセンド量は分からないので、0.5 = 耳で合わせた目安
+    setReverb(x) {
+      if (!this.hallSend) return;
+      this.reverb = x;
+      this.hallSend.gain.value = 0.35 * x;
+      this.roomSend.gain.value = 0.5 * x;
+    }
+    setVolume(x) { if (this.master) this.master.gain.value = x; }
+
+    // Web MIDI の MIDIOutput と同じ形 (send(bytes, timestamp))。timestamp は performance.now() 基準 (ms)
+    outFor(slotId) {
+      if (!this._outs.has(slotId)) {
+        this._outs.set(slotId, { name: `内蔵音源 PONKEY${slotId}`, send: (b, at) => this.midi(slotId, b, at) });
+      }
+      return this._outs.get(slotId);
+    }
+
+    midi(slotId, bytes, at) {
+      if (!this.ready || !bytes || bytes.length < 1) return;
+      const st = bytes[0] & 0xF0, ch = (bytes[0] & 0x0F) + 1;
+      const tr = this.tracks.get(`${slotId}:${ch}`);
+      const when = this._when(at);
+      if (st === 0x90 && bytes[2] > 0) {
+        if (tr) { this._noteOn(tr, bytes[1], bytes[2], when); this.onnote(slotId, ch, bytes[1], bytes[2]); }
+      } else if (st === 0x80 || st === 0x90) {
+        if (tr) this._noteOff(tr, bytes[1], when);
+      } else if (st === 0xB0 && (bytes[1] === 120 || bytes[1] === 123)) {
+        if (tr) for (const n of [...tr.voices.keys()]) this._noteOff(tr, n, when);
+      }
+      // ほかの CC (本体の操作用 CC64/65/84 など) は使わない。Logic の ch1 のトラックが CC で何を変えていたかは未確認
+    }
+
+    _when(at) {
+      const now = this.ctx.currentTime;
+      if (!at) return now;
+      return Math.max(now, now + (at - performance.now()) / 1000);
+    }
+
+    _pick(tr, note, vel) {
+      // 同じ音程があればそれ (強さが近いもの)。無ければいちばん近い音程を移調して使う
+      let best = null, bd = 1e9;
+      for (const s of tr.samples) {
+        const d = Math.abs(s.note - note) * 1000 + Math.abs(s.vel - vel);
+        if (d < bd) { bd = d; best = s; }
+      }
+      return best;
+    }
+
+    _noteOn(tr, note, vel, when) {
+      const s = this._pick(tr, note, vel);
+      if (!s) return;
+      const c = this.ctx;
+      const src = c.createBufferSource();
+      src.buffer = s.buf;
+      if (s.note !== note) src.playbackRate.value = Math.pow(2, (note - s.note) / 12);
+      const g = c.createGain();
+      g.gain.value = vel / s.vel;          // 録った強さとの比で音量だけ合わせる
+      src.connect(g).connect(tr.gain);
+      src.start(when);
+      const v = { src, g };
+      const list = tr.voices.get(note) || [];
+      list.push(v); tr.voices.set(note, list);
+      src.onended = () => {
+        const l = tr.voices.get(note); if (!l) return;
+        const i = l.indexOf(v); if (i >= 0) l.splice(i, 1);
+        if (!l.length) tr.voices.delete(note);
+      };
+    }
+
+    // 曲のステップ (ch1-4) は TRANCE が「ステップの 85%」で NoteOff を送ってくる。録った音もその長さで
+    // 鳴らして余韻ごと録ってあるので、NoteOff では切らない。手で弾く FREE (ch5-7) だけ離したら消す
+    _noteOff(tr, note, when) {
+      if (tr.ch < 5) return;
+      const l = tr.voices.get(note); if (!l) return;
+      for (const v of l) {
+        const t = Math.max(when, this.ctx.currentTime);
+        v.g.gain.setTargetAtTime(0, t, RELEASE / 4);
+        try { v.src.stop(t + RELEASE * 2); } catch {}
+      }
+    }
+
+    // 試聴: そのトラックが持っている音を順に鳴らす
+    audition(key) {
+      const tr = this.tracks.get(key); if (!tr || !this.ready) return;
+      const notes = [...new Set(tr.samples.map(s => s.note))].sort((a, b) => a - b);
+      const step = +key.split(":")[1] >= 5 ? 0.35 : 0.25;
+      const [slot, ch] = key.split(":").map(Number);
+      notes.forEach((n, i) => {
+        const at = performance.now() + 30 + i * step * 1000;
+        this.midi(slot, [0x90 | (ch - 1), n, 100], at);
+        this.midi(slot, [0x80 | (ch - 1), n, 0], at + step * 900);
+      });
+    }
+
+    panic() {
+      for (const tr of this.tracks.values()) for (const l of tr.voices.values()) for (const v of l) { try { v.src.stop(); } catch {} }
+    }
+  }
+
+  // AAC は頭に無音の詰め物が付くので、鳴り始めの手前 2ms まで詰める (遅れて聞こえないように)
+  function trimHead(ctx, buf) {
+    let peak = 0;
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i])); }
+    const th = peak * 0.01;
+    let first = buf.length;
+    for (let c = 0; c < buf.numberOfChannels; c++) {
+      const d = buf.getChannelData(c);
+      for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > th) { first = Math.min(first, i); break; }
+    }
+    first = Math.max(0, first - Math.floor(ctx.sampleRate * 0.002));
+    if (first <= 0 || first >= buf.length) return buf;
+    const out = ctx.createBuffer(buf.numberOfChannels, buf.length - first, buf.sampleRate);
+    for (let c = 0; c < buf.numberOfChannels; c++) out.copyToChannel(buf.getChannelData(c).subarray(first), c);
+    return out;
+  }
+
+  window.TranceInst = TranceInst;
+})();

@@ -880,6 +880,16 @@
   }
 
   input[type=file] { display: none; }
+  .inst-bar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; padding:8px 12px; margin:6px 0 2px;
+    border:1px solid var(--border); border-radius:10px; font-size:12px; color:var(--muted); background:var(--paper-soft); }
+  .inst-bar[hidden] { display:none; }
+  .inst-bar .inst-title { color:var(--ink); font-weight:600; letter-spacing:.04em; }
+  .inst-bar input[type=range] { width:90px; vertical-align:middle; }
+  .inst-tracks { display:flex; flex-wrap:wrap; gap:4px; }
+  .inst-tracks button { font-size:11px; padding:2px 7px; border-radius:6px; border:1px solid var(--border);
+    background:transparent; color:inherit; cursor:pointer; transition:background .08s; }
+  .inst-tracks button.hit { background:var(--ink); color:var(--paper); }
+  .inst-tracks button:disabled { opacity:.4; cursor:default; }
 </style>
 </head>
 <body>
@@ -897,6 +907,14 @@
         <button class="hd-action" id="loadPresetBtn">Import</button>
         <button class="hd-action" id="savePresetBtn">Export</button>
       </div>
+    </div>
+    <div class="inst-bar" id="instBar" hidden>
+      <span class="inst-title" id="instTitle">♪</span>
+      <button class="hd-action" id="instStartBtn">🔊 音を出す</button>
+      <label class="inst-sw"><input type="checkbox" id="instOnChk" checked> 内蔵音源で鳴らす <span style="opacity:.6">(外すと Logic へ)</span></label>
+      <label>音量 <input type="range" id="instVol" min="0" max="1.5" step="0.01" value="0.9"></label>
+      <label>響き <input type="range" id="instRev" min="0" max="1" step="0.01" value="0.5"></label>
+      <span class="inst-tracks" id="instTracks"></span>
     </div>
     <div class="hd-bottom">
       <span class="hd-item">
@@ -979,6 +997,7 @@
 
 <!-- BLE 層は ponkey.js (v4.5.73 プロトコル) 経由 -->
 <script src="./ponkey.js"></script>
+<script src="./trance-inst.js"></script>
 <script>
 // ════════════════════════════════════════════════════════
 // PONKEY Bridge  v1.7
@@ -2613,6 +2632,11 @@ dejitterBuf.addEventListener("change", () => {
   }
 });
 
+// 2026-12-03: 内蔵音源 (trance-inst.js) が有効なら Logic の代わりにそこへ出す
+function slotOut(slot) {
+  if (inst && inst.ready && instOn) return inst.outFor(slot.id);
+  return (slot.outputId && midiAccess) ? midiAccess.outputs.get(slot.outputId) : null;
+}
 function getMidiOutputs() {
   if (!midiAccess) return [];
   return [...midiAccess.outputs.values()];
@@ -3283,7 +3307,7 @@ function fullNoteOffSweep(out, atTime) {
   }
 }
 function panicSlot(slot) {
-  const out = (slot.outputId && midiAccess) ? midiAccess.outputs.get(slot.outputId) : null;
+  const out = slotOut(slot);
   if (!out) return;
   const now = performance.now();
   allNotesOffForOutput(out, 0);                               // 即時: CC120/123 + サステインOFF
@@ -3410,7 +3434,7 @@ function processMidiEvent(slot, ts13, status, d1, d2in) {
   //    - メロディ (P2-P7): スケールリマップ + ch リマップ (PONKEY ch0-5 → Logic ch2-7)
   //    - DRUM モード時 / その他: チャンネルそのままで素通し (ch10 = Logic 標準ドラム)
   let fwdNote = "";
-  const out = (slot.outputId && midiAccess) ? midiAccess.outputs.get(slot.outputId) : null;
+  const out = slotOut(slot);
   if (melodyOverride && out) {
     const melNote = transposedNote(slot, melodyOverride.ch, melodyOverride.melodyNote);
     // v1.22: これは ch9 ドラムの SCALE 旋律化 = シーケンサ由来なので待合室(dejTime)を効かせる。
@@ -3581,6 +3605,71 @@ log("sys", "Translator v2.0 起動 (ファーム v4.6 のパート構成に対�
 log("sys", "シミュレータ: パッドはどのパートでも押した瞬間に鳴る (P1=16打楽器 / P2-P7=音階)。shift+P2-P7 で 1bar ループ録音");
 log("sys", "STEP: 本体をステップシーケンサにする (グリッドを借りて16打楽器×16ステップ。パッドでレーン選択、Fn 2秒長押しで本体側から解除)");
 log("sys", "1) Web MIDI 許可 → 2) PONKEY 接続 → 3) IAC ポート割当 → 4) (任意) 各種設定 → 5) (任意) プリセットを .json で保存");
+</script>
+<script>
+// ── 内蔵音源 (2026-12-03) ─────────────────────────────────
+// trance.html?song=myfirst で開くと、曲の JSON (songs/<id>/song.json) を自動で読み、
+// Logic の代わりに songs/<id>/kit.json の音 (Logic から録った一音ずつ) で鳴らす。
+// 本体とのつなぎ方・0615 モードの動きは TRANCE そのまま。出力先だけが違う。
+var inst = null, instOn = true;
+(async () => {
+  const songId = new URLSearchParams(location.search).get("song");
+  if (!songId || !/^[a-z0-9_-]+$/i.test(songId)) return;
+  const base = `songs/${songId}/`;
+  const bar = document.getElementById("instBar");
+  bar.hidden = false;
+  inst = new TranceInst();
+  inst.onlog = (k, m) => log(k, m);
+  let kitInfo = null;
+  try {
+    kitInfo = await (await fetch(base + "kit.json", { cache: "no-cache" })).json();
+    document.getElementById("instTitle").textContent = `♪ ${kitInfo.title}`;
+    document.querySelector(".brand .title").textContent = `TRANCE · ${kitInfo.title}`;
+    document.title = `TRANCE · ${kitInfo.title}`;
+    const song = await (await fetch(base + "song.json", { cache: "no-cache" })).json();
+    applySettings(song);
+    log("sys", `曲「${kitInfo.title}」の JSON を読みました。PONKEY をつなぐと 0615 モードに入ります`);
+  } catch (e) {
+    log("warn", `曲 ${songId} を読めませんでした: ${e.message}`);
+    return;
+  }
+  // トラックの試聴ボタン (Logic のトラック名のまま)。鳴るたびに光る
+  const tracksEl = document.getElementById("instTracks");
+  const btnOf = {};
+  for (const [key, t] of Object.entries(kitInfo.tracks)) {
+    const b = document.createElement("button");
+    const [sl, ch] = key.split(":");
+    b.textContent = t.name;
+    b.title = `PONKEY${sl} ch${ch} を試聴`;
+    b.disabled = true;
+    b.onclick = () => inst.audition(key);
+    tracksEl.appendChild(b);
+    btnOf[key] = b;
+  }
+  inst.onnote = (sl, ch) => {
+    const b = btnOf[`${sl}:${ch}`]; if (!b) return;
+    b.classList.add("hit"); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove("hit"), 90);
+  };
+  const startBtn = document.getElementById("instStartBtn");
+  startBtn.onclick = async () => {
+    startBtn.disabled = true; startBtn.textContent = "読み込み中…";
+    try {
+      await inst.load(base + "kit.json");
+      startBtn.textContent = "🔊 音が出ます";
+      Object.values(btnOf).forEach(b => b.disabled = false);
+    } catch (e) {
+      startBtn.disabled = false; startBtn.textContent = "🔊 音を出す";
+      log("warn", `内蔵音源を読めませんでした: ${e.message}`);
+    }
+  };
+  document.getElementById("instOnChk").onchange = (e) => {
+    instOn = e.target.checked;
+    if (!instOn) inst.panic();
+    log("sys", instOn ? "出力: 内蔵音源" : "出力: Logic (IAC PONKEY1-4)");
+  };
+  document.getElementById("instVol").oninput = (e) => inst.setVolume(+e.target.value);
+  document.getElementById("instRev").oninput = (e) => inst.setReverb(+e.target.value);
+})();
 </script>
 </body>
 </html>

@@ -12,13 +12,13 @@
    ・DUET / DUET 2 の AI モデル (models/melody_rnn, 約14MB) は下の cache-first で、初回に読んだときにキャッシュされる
      (CORE に入れるとインストールのたびに全員が14MB 落とすので入れない)
 */
-const CACHE = 'ponkey-v57';
+const CACHE = 'ponkey-v58';
 const CORE = [
   './', './index.html',
   './ponkey.js',                       // 全アプリ共通の BLE クライアント
   './lesson.html',
   './sync.html', './sequence.html', './loops.html', './groove.html', './groove-engine.js',
-  './invaders.html', './trance.html', './mood.html', './drawing.html', './scale.html', './dialogue.html', './duet.html', './duet2.html', './echo.html',
+  './invaders.html', './trance.html', './trance-inst.js', './mood.html', './drawing.html', './scale.html', './dialogue.html', './duet.html', './duet2.html', './echo.html',
   './mirror.html', './step.html', './jam.html', './dance.html', './harmony.html', './wave.html', './sound-set.html', './sound-set-engine.js',
   './songbook.html', './songbook.js',
   './ponkey-sound-guide.html',
@@ -62,9 +62,9 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // 自前の JS/CSS は network-first。cache-first だと ponkey.js を更新しても
+  // 自前の JS/CSS/JSON は network-first。JSON は曲データ (songs/*/song.json・kit.json) を直したとき古いのが残らないように。cache-first だと ponkey.js を更新しても
   // CACHE バージョンを上げるまで利用者に古い版が配られ続ける (実際に起きた)
-  if (url.origin === location.origin && /\.(js|css)$/.test(url.pathname)) {
+  if (url.origin === location.origin && /\.(js|css|json)$/.test(url.pathname)) {
     e.respondWith(
       fetch(fresh(req))
         .then(r => { if (r.ok) { const cp = r.clone(); caches.open(CACHE).then(c => c.put(req, cp)); } return r; })

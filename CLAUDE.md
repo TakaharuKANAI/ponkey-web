@@ -307,6 +307,19 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   Logic の **ch1 のトラックにだけ**流れていて、ch1 の音色はそれを受けた状態の音になっている。
   JSON の台ごとの `mirrorCh1To: [4]` で、その CC を指定の ch にも複製する（別の台の ch1 の役を ch4 に移した
   3台版のため。2026-09-27）。操作用 CC を Logic に流すこと自体の是非は未決（曲の音に関わるので作曲側と相談）。
+- `trance-inst.js` / `songs/<id>/` — TRANCE の**内蔵音源版**（2026-12-03。ハブでは「TRANCE ♪」= `trance.html?song=myfirst`）。
+  Logic 無しで TRANCE＋Logic と同じ演奏をする。`?song=<id>` で開くと `songs/<id>/song.json`（曲の JSON = 6/15 の4台版
+  `ch5FREE全台D#ペンタ`）を自動で `applySettings`、「音を出す」で `songs/<id>/kit.json` の音を読み、各スロットの出力を
+  `slotOut(slot)` で Logic の IAC ポートから内蔵音源（`TranceInst.outFor(id)` = `send(bytes, atTime)` を持つ偽の MIDIOutput）に差し替える。
+  0615 モード・デジッタ・強さ・85% ゲートは TRANCE のまま（出力先だけが違う）。チェックを外すと Logic へ戻る。
+  **kit.json** = `tracks["台:ch"] = {name, db, pan, samples:[{note,vel,file}]}` = Logic のトラック1本。Logic に受け皿の無い 台:ch は鳴らない。
+  音は Logic の `PONKEY_0615ver` で「JSON の音を一音ずつ送って録音 → トラック書き出し → 切り分け」たもの（手順と元 WAV は
+  ponkey-midi `live/20260615_都立大パフォーマンス/sampling/` と `samples/`）。インサートのエフェクトは入っていて、フェーダー・パン
+  （mix.json の値を kit.json に写した）・センド（バス3 ホール3.9秒 / バス4 ルーム0.4秒 → 合成 IR で代用、量は不明なので「響き」スライダ）・
+  マスターのリミッター（DynamicsCompressor で代用）はアプリ側で足す。無い音程は近い音を移調、強さは録った強さとの比で音量だけ。
+  ch1-4（ステップ）は NoteOff で切らず鳴り切らせ、ch5-7（FREE）は離したら 0.25 秒で消す。AAC の頭の無音は読み込み時に詰める。
+  ⚠ 既知: KNI01 ch2 の 69(A4) だけ録れた音が 0.08 秒と短い / TTHK02 ch5 は 3.65 秒で切れている。
+  ⚠ サンプルは Logic 付属音源（Alchemy・ES P・Retro Synth・Sculpture・Drum Synth）の出力。公開リポジトリに置く是非はユーザー判断。
 - `echo.html` — ECHO（その日の演奏を本体から読み出して残す日記＋共有リンク）。
   取り込みは `SONG_CMD_DUMP_SLOT`(0x07, payload 0xFE=中身のある全スロット)。ソングモード不要・副作用なし。
   応答は `DBG_EV_SONG_META` → `DBG_EV_SONG_SLOT_DUMP`（分割・要組み立て）で、スロットは **V2 形式(先頭 0xF2)**。
