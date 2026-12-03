@@ -12,6 +12,13 @@
 */
 (function () {
   const RELEASE = 0.25;        // NoteOff で消すときのフェード (秒)。曲のステップは NoteOff を待たずに鳴り切る
+  // 同時に鳴らす数の上限 (2026-12-04)。ステップの音は録った余韻ごと最後まで鳴らすので、パートが増えるほど
+  // 鳴っている音が積み上がる。iPhone (WebKit) はここで処理が追いつかなくなり、音の時計が遅れて「もたつく」。
+  // 上限を超えたら一番古い音 (= もう余韻の小さい音) を短く消す
+  const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const MAX_VOICES = IS_IOS ? 20 : 48;     // 全体
+  const MAX_TRACK_VOICES = IS_IOS ? 3 : 6; // 1 トラック (= 1 パート) あたり
+  const STEAL_FADE = 0.03;
 
   class TranceInst {
     constructor() {
@@ -25,6 +32,8 @@
       this.onnote = () => {};    // (slotId, ch1, note, vel) 画面で光らせる用
       this.onstate = () => {};   // AudioContext の状態 ('running' 以外 = 音が止まっている)
       this._outs = new Map();
+      this._active = [];         // 鳴っている音 (古い順)。上限を超えたら先頭から消す
+      this.health = { lostMs: 0, voices: 0, peakVoices: 0 };   // 負荷メーター用 (直近の取りこぼし ms・同時発音数)
     }
 
     // 音を鳴らす前に一度だけ (ユーザー操作の中で呼ぶ: ブラウザが無音の AudioContext を作るため)
@@ -37,7 +46,8 @@
     }
     async _load(kitUrl) {
       if (!this.ctx) {
-        this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
+        this.ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: IS_IOS ? "balanced" : "interactive" });
+        // iPhone は出力バッファを少し大きく: 1 回の処理に余裕ができて、重いときに音が途切れ・遅れにくい
         // iOS (Safari / Bluefy などの WKWebView): イヤホン・有線の抜き差しや電話などで出口が変わると
         // AudioContext が 'interrupted' / 'suspended' になって黙る。戻せるときは自分で戻し、画面にも知らせる
         this.ctx.onstatechange = () => {
@@ -48,6 +58,7 @@
         navigator.mediaDevices?.addEventListener?.("devicechange", () => this.ctx.resume().catch(() => {}));
       }
       this.unlock();
+      this._watch();
       if (this.ready && this.kitUrl === kitUrl) return;
       this.kitUrl = kitUrl;
       this.base = kitUrl.replace(/[^/]*$/, "");
@@ -81,6 +92,22 @@
       if (this.ctx.state !== "running") this.ctx.resume().catch(() => {});
     }
 
+    // 音の時計が実時間に追いついているかを 1 秒ごとに見る。処理が間に合わないと currentTime の進みが
+    // 実時間より遅れる (= もたつき)。直近 5 秒の取りこぼし (ms) を health.lostMs に
+    _watch() {
+      if (this._watchTimer) return;
+      let lastC = this.ctx.currentTime, lastW = performance.now(); const hist = [];
+      this._watchTimer = setInterval(() => {
+        const c = this.ctx.currentTime, w = performance.now();
+        const lost = this.ctx.state === "running" ? Math.max(0, (w - lastW) - (c - lastC) * 1000) : 0;
+        lastC = c; lastW = w;
+        hist.push(lost > 15 ? lost : 0); if (hist.length > 5) hist.shift();
+        this.health.lostMs = Math.round(hist.reduce((a, b) => a + b, 0));
+        this.health.voices = this._active.length;
+        this.health.peakVoices = 0;
+      }, 1000);
+    }
+
     _buildBus() {
       const c = this.ctx;
       this.master = c.createGain();
@@ -90,24 +117,27 @@
       lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
       this.master.connect(lim).connect(c.destination);
       // バス3 / バス4 の代わり。Space Designer の IR は持ち出せないので、同じ長さで減衰するノイズで作る
-      this.hall = this._reverb(3.9, 0.02);
-      this.room = this._reverb(0.4, 0.004);
-      this.hallSend = c.createGain(); this.roomSend = c.createGain();
-      this.hallSend.connect(this.hall).connect(this.master);
-      this.roomSend.connect(this.room).connect(this.master);
+      // 2 本の響き (ホール 0.35 : ルーム 0.5 の比) を 1 つの IR に足し合わせて畳み込みを 1 回にする
+      // (2026-12-04。音は同じで、いちばん重い処理が半分になる)
+      this.verb = this._reverb([[3.9, 0.02, 0.35], [0.4, 0.004, 0.5]]);
+      this.verbSend = c.createGain();
+      this.verbSend.connect(this.verb).connect(this.master);
       this.setReverb(0.5);
     }
 
-    _reverb(rt60, predelay) {
+    // parts = [[rt60, predelay, 量], ...] を 1 本の IR に足す
+    _reverb(parts) {
       const c = this.ctx, sr = c.sampleRate;
-      const len = Math.ceil(sr * (rt60 + predelay));
+      const len = Math.max(...parts.map(([rt, pd]) => Math.ceil(sr * (rt + pd))));
       const ir = c.createBuffer(2, len, sr);
-      const pre = Math.floor(sr * predelay);
-      for (let ch = 0; ch < 2; ch++) {
-        const d = ir.getChannelData(ch);
-        for (let i = pre; i < len; i++) {
-          const t = (i - pre) / sr;
-          d[i] = (Math.random() * 2 - 1) * Math.pow(10, -3 * t / rt60);   // RT60 で -60dB
+      for (const [rt60, predelay, amt] of parts) {
+        const pre = Math.floor(sr * predelay), end = Math.ceil(sr * (rt60 + predelay));
+        for (let ch = 0; ch < 2; ch++) {
+          const d = ir.getChannelData(ch);
+          for (let i = pre; i < end; i++) {
+            const t = (i - pre) / sr;
+            d[i] += amt * (Math.random() * 2 - 1) * Math.pow(10, -3 * t / rt60);   // RT60 で -60dB
+          }
         }
       }
       const conv = c.createConvolver();
@@ -123,8 +153,7 @@
       pan.pan.value = Math.max(-1, Math.min(1, t.pan / 64));     // Logic のパンは -64..+63
       gain.connect(pan);
       pan.connect(this.master);
-      pan.connect(this.hallSend);
-      pan.connect(this.roomSend);
+      pan.connect(this.verbSend);
       return { name: t.name, ch, gain, pan, samples: [], voices: new Map() };
     }
 
@@ -136,10 +165,9 @@
 
     // 響き (0-1)。Logic のセンド量は分からないので、0.5 = 耳で合わせた目安
     setReverb(x) {
-      if (!this.hallSend) return;
+      if (!this.verbSend) return;
       this.reverb = x;
-      this.hallSend.gain.value = 0.35 * x;
-      this.roomSend.gain.value = 0.5 * x;
+      this.verbSend.gain.value = x;          // ホール 0.35x・ルーム 0.5x は IR の中の比で持っている
     }
     setVolume(x) { if (this.master) this.master.gain.value = x; }
 
@@ -193,14 +221,31 @@
       g.gain.value = vel / s.vel;          // 録った強さとの比で音量だけ合わせる
       src.connect(g).connect(tr.gain);
       src.start(when);
-      const v = { src, g };
+      const v = { src, g, tr };
       const list = tr.voices.get(note) || [];
       list.push(v); tr.voices.set(note, list);
+      this._active.push(v);
       src.onended = () => {
-        const l = tr.voices.get(note); if (!l) return;
-        const i = l.indexOf(v); if (i >= 0) l.splice(i, 1);
-        if (!l.length) tr.voices.delete(note);
+        const l = tr.voices.get(note);
+        if (l) { const i = l.indexOf(v); if (i >= 0) l.splice(i, 1); if (!l.length) tr.voices.delete(note); }
+        const k = this._active.indexOf(v); if (k >= 0) this._active.splice(k, 1);
+        try { g.disconnect(); } catch {}
       };
+      // 上限: このトラックの古い音 → 全体の古い音 の順に短く消す
+      let n = 0;
+      for (let i = this._active.length - 1; i >= 0; i--) {
+        const a = this._active[i]; if (a.tr !== tr || a.stolen) continue;
+        if (++n > MAX_TRACK_VOICES) this._steal(a, when);
+      }
+      let live = this._active.filter(a => !a.stolen).length;
+      for (const a of this._active) { if (live <= MAX_VOICES) break; if (!a.stolen) { this._steal(a, when); live--; } }
+    }
+
+    _steal(v, when) {
+      v.stolen = true;
+      const t = Math.max(this.ctx.currentTime, Math.min(when, this.ctx.currentTime + 0.5));
+      v.g.gain.setTargetAtTime(0, t, STEAL_FADE / 3);
+      try { v.src.stop(t + STEAL_FADE * 2); } catch {}
     }
 
     // 曲のステップ (ch1-4) は TRANCE が「ステップの 85%」で NoteOff を送ってくる。録った音もその長さで

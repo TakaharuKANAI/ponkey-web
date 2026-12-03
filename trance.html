@@ -1024,6 +1024,7 @@
     <summary>
       <span>🔍 デバッグログ（受信 + 転送）</span>
       <span class="count" id="logCount">0 件</span>
+      <span class="count" id="loadMeter" hidden title="もたつきの切り分け: 音=音源の処理が間に合わなかった時間 (直近5秒) / 画面=拍を出すのが遅れた最大 / BLE=本体からの届きの揺れ / 同時=鳴っている音の数"></span>
     </summary>
     <div class="log" id="log"></div>
     <div class="log-actions">
@@ -3872,6 +3873,7 @@ function songClockStart(bpm) {
     SONG_CLOCK.connected = c;
     while (songStepTime(SONG_CLOCK.n) <= now) {
       const n = SONG_CLOCK.n, step = n % 16;
+      SONG_CLOCK.late = Math.max(SONG_CLOCK.late || 0, now - songStepTime(n));   // 負荷メーター用
       clockState.curStep = step; clockState.pulseCount = n * 6;
       fireStep(n);
       if (SONG_CLOCK.syncAt.includes(n)) {
@@ -3883,6 +3885,29 @@ function songClockStart(bpm) {
     }
   }, 5);
   log("sys", `親クロック: ${bpm} BPM (Logic の代わりにアプリが BPM と位相を配ります)`);
+  loadMeterStart();
+}
+
+// 負荷メーター (2026-12-04)。iPhone (Bluefy) でもたつく原因を、その場で数字で切り分ける。
+//   音   = 音源の処理が間に合わず音の時計が遅れた時間 (直近 5 秒の合計 ms)。ここが増える = 音の処理が重い
+//   画面 = 16 分音符を出すのが予定より遅れた最大 (ms)。ここが増える = JS / 画面の処理が重い
+//   BLE  = 本体から届く MIDI の揺れ (ms)。ここが増える = Bluetooth が詰まっている
+// しきい値を超えた項目は赤くして、ログにも 1 行残す (後でコピーして送ってもらえるように)
+function loadMeterStart() {
+  const el = document.getElementById("loadMeter"); if (!el || el._on) return;
+  el._on = true; el.hidden = false;
+  let lastWarn = 0;
+  setInterval(() => {
+    const h = inst?.health, late = Math.round(SONG_CLOCK.late || 0); SONG_CLOCK.late = 0;
+    const lost = h ? h.lostMs : 0, ble = Math.round(measuredJitterMs), v = h ? h.voices : 0;
+    const bad = [lost > 30 && "音", late > 60 && "画面", ble > 60 && "BLE"].filter(Boolean);
+    el.textContent = `音 ${lost}ms · 画面 ${late}ms · BLE ${ble}ms · 同時 ${v}音`;
+    el.style.color = bad.length ? "#d66" : "";
+    if (bad.length && performance.now() - lastWarn > 5000) {
+      lastWarn = performance.now();
+      log("sys", `負荷: ${bad.join("・")} が重い (音 ${lost}ms / 画面 ${late}ms / BLE ${ble}ms / 同時 ${v}音)`);
+    }
+  }, 1000);
 }
 
 const TEST = { on: false, timer: null, next: 0, step: 0, slots: [] };
