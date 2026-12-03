@@ -885,6 +885,25 @@
   .inst-bar input[type=range] { width:90px; vertical-align:middle; }
   /* 曲モード (?song=): Logic につながない前提なので、Logic・MIDI 向けの操作は出さない */
   body.song-mode .preset-actions, body.song-mode .hd-bottom { display:none; }
+  /* 曲モードの台のカード = 楽譜 (TRANCE のパート設定・モニタは隠す) */
+  body.song-mode .slot .lg-panel, body.song-mode .slot .parts, body.song-mode .slot .slot-monitor { display:none !important; }
+  .score { display:grid; gap:14px; margin-top:12px; }
+  .score-row { display:grid; grid-template-columns:34px 1fr; align-items:center; gap:8px; }
+  .score-row.blank { visibility:hidden; }
+  .score-ch { font-size:12px; font-weight:700; color:var(--ink); letter-spacing:.04em; }
+  .score-grid { position:relative; display:grid; grid-template-columns:repeat(4,1fr); gap:5px; padding:7px;
+    background:var(--paper-deep); border-radius:3px; max-width:170px; aspect-ratio:1; }
+  .score-grid.empty { background:var(--paper-deep); }
+  .score-grid.empty .sc { visibility:hidden; }
+  .score-grid .sc { border-radius:50%; background:#fff; aspect-ratio:1; transition:background .06s, box-shadow .06s; }
+  .score-grid .sc.dot { background:rgba(255,92,0,.28); }            /* 楽譜: ここを打つ */
+  .score-grid .sc.dot.on { background:#FF5C00; }                     /* 本体でも ON = 打てた */
+  .score-grid .sc.on:not(.dot) { background:var(--muted); }         /* 楽譜に無いステップ */
+  .score-grid .sc.head { box-shadow:0 0 0 2px var(--ink); }
+  .score-row.done .score-ch::after { content:" ✓"; color:#FF5C00; }
+  .score-free { display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:600; color:#FF5C00;
+    letter-spacing:.04em; }
+  .score-free.hit { background:#FFD9C2; }
 </style>
 </head>
 <body>
@@ -1747,6 +1766,7 @@ function stepRefreshUI(slot) {
 
 // 0615 モードの画面: ch1-4 を本体と同じ 4×4 で (左上 = ステップ1)。セルの文字 = そのステップで鳴る音
 function legacyRefreshUI(slot) {
+  if (typeof scoreRefresh === "function") scoreRefresh(slot);   // MY FIRST PONKEY の楽譜 (曲モードのみ)
   const lg = slot.legacy;
   const on = !!lg?.on;
   const panel = document.getElementById(`lgPanel${slot.id}`);
@@ -3177,7 +3197,7 @@ function updateSlotUI(slot) {
   if (slot.connected) {
     el.classList.remove("disconnected");
     el.classList.add("connected");
-    name.textContent = slot.pk?.device?.name || `PONKEY ${slot.id}`;
+    name.textContent = slot.scoreName || slot.pk?.device?.name || `PONKEY ${slot.id}`;   // 曲モードは楽譜の名前
     sub.textContent = slot.lastChannel != null
       ? `connected · ch=${slot.lastChannel}`
       : "connected";
@@ -3185,7 +3205,7 @@ function updateSlotUI(slot) {
   } else {
     el.classList.remove("connected", "active");
     el.classList.add("disconnected");
-    name.textContent = `PONKEY ${slot.id}`;
+    name.textContent = slot.scoreName || `PONKEY ${slot.id}`;
     sub.textContent = "disconnected";
     btn.textContent = "Connect";
   }
@@ -3606,6 +3626,59 @@ log("sys", "1) Web MIDI 許可 → 2) PONKEY 接続 → 3) IAC ポート割当 �
 // 段は隠す (中身は TRANCE のまま: デジッタ・Auto-Sync は既定どおり ON で動く)。
 // 本体とのつなぎ方・0615 モードの動きは TRANCE そのまま。出力先だけが違う。
 var inst = null, instOn = true;
+
+// 楽譜 (songs/<id>/score.json)。台のカードに「その人が打つステップ」を 4×4 で出す (左上 = ステップ1)。
+//   薄いオレンジ = 楽譜で打つところ / 濃いオレンジ = 本体でも ON になった / 灰 = 楽譜に無いのに ON /
+//   黒い枠 = いま鳴っているステップ。楽譜どおりそろったレーンには ✓。FREE は弾くと光る。
+//   楽譜の枠だけあって打たない ch (空配列) は空の箱、その人に無い ch は行ごと空けて段をそろえる。
+let SCORE = null;
+function buildScore(score) {
+  SCORE = score;
+  const rows = [...new Set(score.players.flatMap(p => Object.keys(p.lanes).map(Number)))].sort((a, b) => a - b);
+  for (const pl of score.players) {
+    const slot = slots.find(s => s.id === pl.slot); if (!slot) continue;
+    slot.scoreName = pl.name;
+    const nameEl = document.getElementById(`name${slot.id}`);
+    if (nameEl) nameEl.textContent = slot.scoreName;
+    const box = document.createElement("div");
+    box.className = "score";
+    for (const ch of rows) {
+      const lane = pl.lanes[ch];
+      const row = document.createElement("div");
+      row.className = "score-row" + (lane === undefined ? " blank" : "");
+      const grid = lane === "free"
+        ? `<div class="score-grid score-free" id="scFree${slot.id}">FREE</div>`
+        : `<div class="score-grid${lane && lane.length ? "" : " empty"}" id="scGrid${slot.id}-${ch}">` +
+          Array.from({ length: 16 }, (_, i) => `<div class="sc${lane && lane.includes(i) ? " dot" : ""}" id="sc${slot.id}-${ch}-${i}"></div>`).join("") +
+          `</div>`;
+      row.innerHTML = `<span class="score-ch">CH${ch}</span>${grid}`;
+      box.appendChild(row);
+    }
+    document.getElementById(`slot${slot.id}`)?.appendChild(box);
+  }
+  if (inst) inst.onnote = (sl, ch) => {
+    if (ch < 5) return;
+    const f = document.getElementById(`scFree${sl}`); if (!f) return;
+    f.classList.add("hit"); clearTimeout(f._t); f._t = setTimeout(() => f.classList.remove("hit"), 120);
+  };
+}
+function scoreRefresh(slot) {
+  const pl = SCORE?.players.find(p => p.slot === slot.id); if (!pl) return;
+  const lg = slot.legacy, on = !!lg?.on;
+  for (const [chS, lane] of Object.entries(pl.lanes)) {
+    const ch = +chS; if (!Array.isArray(lane) || ch > 4) continue;
+    const grid = on ? lg.lanes[ch - 1].grid : null;
+    let same = !!grid;
+    for (let i = 0; i < 16; i++) {
+      const c = document.getElementById(`sc${slot.id}-${ch}-${i}`); if (!c) continue;
+      const g = !!grid?.[i];
+      c.classList.toggle("on", g);
+      c.classList.toggle("head", on && i === slot.stepHead);
+      if (g !== lane.includes(i)) same = false;
+    }
+    document.getElementById(`scGrid${slot.id}-${ch}`)?.parentElement.classList.toggle("done", same && lane.length > 0);
+  }
+}
 (async () => {
   const songId = new URLSearchParams(location.search).get("song");
   if (!songId || !/^[a-z0-9_-]+$/i.test(songId)) return;
@@ -3620,6 +3693,8 @@ var inst = null, instOn = true;
     document.querySelector(".brand .title").textContent = title;
     document.title = title;
     const song = await (await fetch(base + "song.json", { cache: "no-cache" })).json();
+    try { buildScore(await (await fetch(base + "score.json", { cache: "no-cache" })).json()); }
+    catch (e) { log("warn", `楽譜を読めませんでした: ${e.message}`); }
     applySettings(song);
     log("sys", `曲「${kitInfo.title}」を読みました。PONKEY をつなぐと演奏が始まります`);
   } catch (e) {

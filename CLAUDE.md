@@ -315,6 +315,11 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   （CONNECT など。ブラウザは操作のあとでないと音を出せない）で `songs/<id>/kit.json` の音を読み、各スロットの出力を
   `slotOut(slot)` で内蔵音源（`TranceInst.outFor(id)` = `send(bytes, atTime)` を持つ偽の MIDIOutput）にする。
   0615 モード・デジッタ・強さ・85% ゲートは TRANCE のまま（出力先だけが違う）。
+  **台のカード = 楽譜**（`songs/<id>/score.json`。2026-12-03 にユーザー提供の楽譜画像から書き起こし）: 曲モードでは TRANCE のパート設定・
+  モニタ・0615 パネルを隠し、各台に演奏者名と CH ごとの 4×4（左上 = ステップ1）を出す。薄いオレンジ = 楽譜で打つところ /
+  濃いオレンジ = 本体でも ON / 灰 = 楽譜に無いのに ON / 黒枠 = 再生位置。楽譜どおりそろった CH には ✓、FREE は弾くと光る。
+  段は全員でそろえる（その人に無い CH は行ごと空ける）。本体の ON/OFF は TRANCE の `'step'` イベント（`lg.lanes[L].grid`）を写すだけ。
+  楽譜の FREE は PONKEY03 だけだが、PONKEY02 の ch5（TTHK 5）も Logic どおり鳴らす（ユーザー判断）。
   **kit.json** = `tracks["台:ch"] = {name, db, pan, samples:[{note,vel,file}]}` = Logic のトラック1本。Logic に受け皿の無い 台:ch は鳴らない。
   音は Logic の `PONKEY_0615ver` で「JSON の音を一音ずつ送って録音 → トラック書き出し → 切り分け」たもの（手順と元 WAV は
   ponkey-midi `live/20260615_都立大パフォーマンス/sampling/` と `samples/`）。インサートのエフェクトは入っていて、フェーダー・パン
