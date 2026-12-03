@@ -909,16 +909,9 @@
   .sw input:checked + .sw-track { background:var(--ink); }
   .sw input:checked + .sw-track::after { transform:translateX(14px); }
   body.song-mode .score-free.testable { cursor:pointer; }
-  /* PONKEY MONKEY (ハブ・INVADERS と同じドット絵)。演奏中 (0615 / テスト) は2拍で1歩あるく */
-  .pmk { position:relative; display:block; margin:0 10px 0 auto; flex:none; opacity:.18; filter:grayscale(1); transition:opacity .4s, filter .4s; }
-  .pmk.live { opacity:1; filter:none; }
-  body.song-mode .slot .slot-info { min-width:64px; }   /* 「PONKEY02」が Disconnect に押されて切れないように */   /* 接続前は背景に溶けている → つながる (かテスト) と色が出る */
-  .pmk svg { display:block; height:24px; width:auto; image-rendering:pixelated; }
-  .pmk .f2 { position:absolute; left:0; bottom:0; opacity:0; }
-  .pmk.walk .f1 { animation:pmkA .923s step-end infinite; }
-  .pmk.walk .f2 { animation:pmkB .923s step-end infinite; }
-  @keyframes pmkA { 0%,49.99% { opacity:1 } 50%,100% { opacity:0 } }
-  @keyframes pmkB { 0%,49.99% { opacity:0 } 50%,100% { opacity:1 } }
+  /* PONKEY MONKEY (DUET と同じ動き)。接続前 = 溶けたスライム / つながる = モンキー。canvas に描く */
+  .pmk { display:block; width:48px; height:52px; margin:-26px 6px -4px auto; flex:none; image-rendering:pixelated; }
+  body.song-mode .slot .slot-info { min-width:64px; }   /* 「PONKEY02」が Disconnect に押されて切れないように */
   /* 曲モード (?song=): Logic につながない前提なので、Logic・MIDI 向けの操作は出さない */
   body.song-mode .preset-actions, body.song-mode .hd-bottom { display:none; }
   /* 曲モードの台のカード = 楽譜 (TRANCE のパート設定・モニタは隠す) */
@@ -3698,41 +3691,101 @@ function buildScore(score) {
     document.getElementById(`btn${slot.id}`)?.insertAdjacentHTML("beforebegin", monkeySvg(slot.id));
   }
   if (inst) inst.onnote = (sl, ch) => {
+    MONKEY.hit(sl);                               // 鳴った台のモンキーがジャンプ (DUET と同じ)
     if (ch < 5) return;
     const f = document.getElementById(`scFree${sl}`); if (!f) return;
     f.classList.add("hit"); clearTimeout(f._t); f._t = setTimeout(() => f.classList.remove("hit"), 120);
   };
 }
-// PONKEY MONKEY: 台ごとの色 = 1 オレンジ / 2 緑 / 3 青 / 4 白 (ユーザー指示)。
-// 輪郭 (K) は描かない (ハブのオレンジと同じ。墨の輪郭は「いらない」とユーザー指示 2026-12-03)
-const MONKEY_PAL = {
-  1: { O: "#ff8800", E: "#2266ff" },
-  2: { O: "#00cc44", E: "#ffdd00" },
-  3: { O: "#2f6bff", E: "#ffdd00" },
-  4: { O: "#ffffff", E: "#2266ff" },
-};
-function monkeySvg(id) {
-  const BODY = ["...KKKKKKKKK...", "..KOOOOOOOOOK..", ".KOOOOOOOOOOOK.", "KOOOOOOOOOOOOOK",
-    "KOKEEKEEKEEKOOK", "KOKEEKEEKEEKOOK", "KOOOOOOOOOOOOOK", "KOOOOOOOOOOOOOK", ".KOOOOOOOOOOOK."];
-  const STAND = ["KOK.KOK.KOK.KOK", "KOK.KOK.KOK.KOK", "KK..KK..KK..KK."];
-  const WIDE  = ["KOKOK.KOK.KOKOK", "OK.KOK.KOK.KOKO", "K...KK..K...K.K"];
-  const pal = MONKEY_PAL[id] || MONKEY_PAL[1];
-  const svg = (rows, cls) => {
-    let out = "";
-    rows.forEach((r, y) => { for (let x = 0; x < r.length;) {
-      const c = pal[r[x]]; if (!c) { x++; continue; }
-      let n = 1; while (x + n < r.length && r[x + n] === r[x]) n++;
-      out += `<rect x="${x}" y="${y}" width="${n}" height="1" fill="${c}"/>`; x += n; } });
-    return `<svg class="${cls}" viewBox="0 0 15 ${rows.length}" shape-rendering="crispEdges">${out}</svg>`;
+// PONKEY MONKEY (DUET の Alien Animation を移したもの)。台ごとの色 = 1 オレンジ / 2 緑 / 3 青 / 4 白 (ユーザー指示)。
+//   接続前 = 体の色の「溶けたスライム」がゆらゆら (DUET の未接続と同じ) / つながる (かテスト中) = モンキーが
+//   まばたき・足踏み (idle)、その台の音が鳴るとジャンプ (react)。オレンジはしっぽ、緑はアンテナ (DUET と同じ)。
+//   輪郭 (K) は描かない (ユーザー指示)。1ドット = 2px。
+const MONKEY = (() => {
+  const S = 2, _ = 0, K = 1, O = 2, B = 3;
+  const COL = { 1: { O: "#ff8800", B: "#2266ff" }, 2: { O: "#00cc44", B: "#ffdd00" },
+                3: { O: "#2f6bff", B: "#ffdd00" }, 4: { O: "#ffffff", B: "#2266ff" } };
+  const body = (eT, eB, a, b, c) => [
+    [_,_,_,K,K,K,K,K,K,K,K,K,_,_,_], [_,_,K,O,O,O,O,O,O,O,O,O,K,_,_], [_,K,O,O,O,O,O,O,O,O,O,O,O,K,_],
+    [K,O,O,O,O,O,O,O,O,O,O,O,O,O,K], eT, eB,
+    [K,O,O,O,O,O,O,O,O,O,O,O,O,O,K], [K,O,O,O,O,O,O,O,O,O,O,O,O,O,K], [_,K,O,O,O,O,O,O,O,O,O,O,O,K,_], a, b, c];
+  const eyeOpen = [K,O,K,B,B,K,B,B,K,B,B,K,O,O,K], eyeHalf = [K,O,K,K,K,K,K,K,K,K,K,K,O,O,K];
+  const eyeWide = [K,O,B,B,B,K,B,B,K,B,B,B,B,O,K], eyeWideBot = [K,O,B,B,K,K,B,B,K,K,B,B,B,O,K];
+  const st1 = [K,O,K,_,K,O,K,_,K,O,K,_,K,O,K], st3 = [K,K,_,_,K,K,_,_,K,K,_,_,K,K,_];
+  const wd1 = [K,O,K,O,K,_,K,O,K,_,K,O,K,O,K], wd2 = [O,K,_,K,O,K,_,K,O,K,_,K,O,K,O], wd3 = [K,_,_,_,K,K,_,_,K,_,_,_,K,_,K];
+  const cu1 = [_,_,K,O,K,_,K,O,K,_,K,O,K,_,_], cu2 = [_,_,K,K,_,_,K,K,_,_,K,K,_,_,_], cu3 = Array(15).fill(_);
+  const idle = [
+    { rows: body(eyeOpen, eyeOpen, st1, st1, st3), y: 0, dur: 800 },
+    { rows: body(eyeHalf, eyeOpen, st1, st1, st3), y: 0, dur: 200 },
+    { rows: body(eyeOpen, eyeOpen, st1, st1, st3), y: 0, dur: 600 },
+    { rows: body(eyeOpen, eyeOpen, wd1, wd2, wd3), y: 0, dur: 200 },
+    { rows: body(eyeOpen, eyeOpen, st1, st1, st3), y: 0, dur: 500 }];
+  const react = [
+    { rows: body(eyeWide, eyeWideBot, cu1, cu2, cu3), y: 8, dur: 80 },
+    { rows: body(eyeWide, eyeWideBot, cu1, cu2, cu3), y: -55, dur: 90 },
+    { rows: body(eyeWide, eyeWideBot, wd1, wd2, wd3), y: -105, dur: 110 },
+    { rows: body(eyeOpen, eyeOpen, cu1, cu2, cu3), y: -45, dur: 90 },
+    { rows: body(eyeOpen, eyeOpen, wd1, wd2, wd3), y: 8, dur: 80 },
+    { rows: body(eyeHalf, eyeOpen, st1, st1, st3), y: 0, dur: 120 }];
+  const ant = (s0, s1, s2, bx) => [[s0,-1,"s"],[s1,-2,"s"],[s2,-3,"s"],[bx,-5,"b"],[bx+1,-5,"b"],[bx,-4,"b"],[bx+1,-4,"b"]];
+  const antF = [ant(0,0,0,-1),ant(0,0,1,0),ant(0,-1,-1,-2),ant(0,-1,-2,-2),ant(0,0,-1,-1),ant(0,1,1,1),
+                ant(1,2,2,2),ant(1,2,3,3),ant(0,1,1,1),ant(0,-1,-1,-1),ant(0,0,1,0),ant(0,0,0,-1)];
+  const tailF = [[[0,0],[2,0],[3,-1],[3,-2],[2,-2]],[[0,0],[2,0],[3,-1],[4,-2],[4,-3]],[[0,0],[2,-1],[3,-2],[3,-3],[2,-3]],
+                 [[0,0],[2,-1],[3,-2],[4,-3],[4,-4]],[[0,1],[2,1],[3,0],[3,-1],[2,-1]],[[0,0],[2,-1],[3,-2],[4,-3],[5,-4]]];
+  const st = {};
+  const W = 48, H = 52, GROUND = H - 2;
+  function canvasFor(id) {
+    const c = document.getElementById(`pmk${id}`); if (!c) return null;
+    if (!c._ctx) { const d = devicePixelRatio || 1; c.width = W * d; c.height = H * d; c._ctx = c.getContext("2d"); c._ctx.scale(d, d); }
+    return c._ctx;
+  }
+  function frameOf(m, ts) {
+    if (!m.last) m.last = ts;
+    const f = m.seq[m.fi % m.seq.length];
+    if (ts - m.last >= f.dur) { m.last = ts; m.fi++; if (m.fi >= m.seq.length) { m.seq = idle; m.fi = 0; } }
+    return m.seq[m.fi % m.seq.length];
+  }
+  function draw(id, ts) {
+    const ctx = canvasFor(id); if (!ctx) return;
+    const m = st[id] || (st[id] = { seq: idle, fi: 0, last: 0, live: false });
+    const col = COL[id] || COL[1];
+    ctx.clearRect(0, 0, W, H);
+    if (!m.live) {                                          // 溶けたスライム (DUET の drawBlob)
+      const t = ts * 0.0018 + id * 1.7, cx = W / 2, cy = GROUND - 6;
+      ctx.fillStyle = col.O;
+      for (let gy = -4; gy <= 4; gy++) for (let gx = -10; gx <= 10; gx++) {
+        const a = Math.atan2(gy, gx);
+        const n = 1 + Math.sin(t * 1.3 + a * 2.3) * 0.25 + Math.sin(t * 2.7 + a * 1.1) * 0.14 + Math.sin(t * 0.9 + a * 3.7) * 0.09;
+        const rx = 8 * n, ry = 2 * n;
+        if ((gx / rx) ** 2 + (gy / ry) ** 2 <= 1) ctx.fillRect(Math.round(cx + gx * S - S / 2), Math.round(cy + gy * S - S / 2), S, S);
+      }
+      return;
+    }
+    const f = frameOf(m, ts);
+    const ox = Math.floor((W - 15 * S) / 2) - (id === 1 ? 4 : 0);
+    const oy = GROUND - f.rows.length * S - Math.round(f.y * S / 18);   // DUET と同じ比率 (体の高さの半分ほど跳ぶ)
+    f.rows.forEach((row, ry) => row.forEach((c, rx) => {
+      const fill = c === O ? col.O : c === B ? col.B : null;
+      if (fill) { ctx.fillStyle = fill; ctx.fillRect(ox + rx * S, oy + ry * S, S, S); }
+    }));
+    if (id === 1) { ctx.fillStyle = col.O; for (const [dx, dy] of tailF[m.fi % tailF.length]) ctx.fillRect(ox + (13 + dx) * S, oy + (8 + dy) * S, S, S); }
+    if (id === 2) for (const [dx, dy, k] of antF[Math.floor(ts / 180) % antF.length]) {
+      ctx.fillStyle = k === "s" ? "#b9bab3" : col.O; ctx.fillRect(ox + (7 + dx) * S, oy + dy * S, S, S); }
+  }
+  let running = false;
+  function loop(ts) { for (const id of [1, 2, 3, 4]) draw(id, ts); requestAnimationFrame(loop); }
+  return {
+    html: id => `<canvas class="pmk" id="pmk${id}" role="img" aria-label="PONKEY MONKEY"></canvas>`,
+    start() { if (!running) { running = true; requestAnimationFrame(loop); } },
+    setLive(id, v) { const m = st[id] || (st[id] = { seq: idle, fi: 0, last: 0, live: false }); m.live = v; },
+    hit(id) { const m = st[id]; if (!m?.live || m.seq === react) return; m.seq = react; m.fi = 0; m.last = performance.now(); },
   };
-  return `<span class="pmk" id="pmk${id}" role="img" aria-label="PONKEY MONKEY">${svg(BODY.concat(STAND), "f1")}${svg(BODY.concat(WIDE), "f2")}</span>`;
-}
+})();
+function monkeySvg(id) { MONKEY.start(); return MONKEY.html(id); }
 function scoreRefresh(slot) {
   const pl = SCORE?.players.find(p => p.slot === slot.id); if (!pl) return;
   const lg = slot.legacy, on = !!lg?.on;
-  const pmk = document.getElementById(`pmk${slot.id}`);
-  pmk?.classList.toggle("walk", on);
-  pmk?.classList.toggle("live", on || slot.connected);
+  MONKEY.setLive(slot.id, on || slot.connected);
   for (const [chS, lane] of Object.entries(pl.lanes)) {
     const ch = +chS; if (!Array.isArray(lane) || ch > 4) continue;
     const grid = on ? lg.lanes[ch - 1].grid : null;

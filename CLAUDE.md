@@ -324,8 +324,10 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   130 BPM で TRANCE と同じ鳴らし方（音程 = melodyMap[ステップ]・強さ = `legacyLaneVel`・長さ 85%）で内蔵音源へ送る（`TEST`）。
   BLE の経路（`processMidiEvent`・デジッタ）は通らない＝音と楽譜画面の確認用。テスト中は FREE の箱をタップすると FREE の音が1つ鳴る。
   4台ぶん同時に鳴らすとリミッター手前で 1.3 程度まで出る（リミッターが受けている）。
-  各カードの CONNECT の左に **PONKEY MONKEY**（ハブ・INVADERS と同じドット絵。`monkeySvg`）。色は台ごとに 1 オレンジ / 2 緑 /
-  3 青 / 4 白（ユーザー指示）。輪郭は描かない（ユーザー指示。ハブのオレンジと同じ）。接続前は灰色で背景に溶けていて（ユーザー指示）、つながる（かテスト中）と色が出る。演奏中（0615 に入っている間・テスト中）だけ2拍で1歩あるく。
+  各カードの CONNECT の左に **PONKEY MONKEY**（`MONKEY`。**DUET の Alien Animation を移したもの**、canvas・1ドット2px）。
+  色は台ごとに 1 オレンジ（しっぽ）/ 2 緑（アンテナ）/ 3 青 / 4 白（ユーザー指示）。輪郭は描かない（ユーザー指示）。
+  接続前 = 体の色の**溶けたスライム**がゆらゆら（DUET の未接続と同じ）、つながる（かテスト中）= モンキーがまばたき・足踏み、
+  その台の音が鳴る（`inst.onnote`）とジャンプ。
   **kit.json** = `tracks["台:ch"] = {name, db, pan, samples:[{note,vel,file}]}` = Logic のトラック1本。Logic に受け皿の無い 台:ch は鳴らない。
   音は Logic の `PONKEY_0615ver` で「JSON の音を一音ずつ送って録音 → トラック書き出し → 切り分け」たもの（手順と元 WAV は
   ponkey-midi `live/20260615_都立大パフォーマンス/sampling/` と `samples/`）。インサートのエフェクトは入っていて、フェーダー・パン
