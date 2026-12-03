@@ -3809,9 +3809,49 @@ function scoreRefresh(slot) {
 // BLE の経路 (processMidiEvent・デジッタ) は通らない = 音と楽譜の画面の確かめ用。
 // **曲は画面で自分で作る** (ユーザー指示): 入ったときは空 (本番の 0615 と同じく空から足す)、楽譜のマスを
 // クリックするとそのステップが ON/OFF (本体のキーを押すのと同じ)。ON にした瞬間にその音が1回鳴る。FREE の箱はタップで鳴る。
+// ── 曲モードの親クロック (2026-12-03) ─────────────────────────
+// TRANCE は Logic の MIDI クロック (🕒 Master) を親にして、BPM 配信・位相合わせ (CC_BAR_SYNC)・
+// 毎拍の微調整 (CC_PHASE_NUDGE)・Auto-Sync をしていた。Logic につながない曲モードでは親がいないので、
+// 接続時に BPM が届かず本体は自分の BPM (遅い) で、台どうしもバラバラに走っていた。
+// → アプリ自身を曲の BPM (kit.json の bpm) の親クロックにして、Logic のクロックと同じ処理を回す。
+//   ステップ n の時刻 = t0 + n × 16分音符 (performance.now 基準。タイマーの揺れは積もらない)。
+//   つないだ台には接続時に BPM (connectSlot が clockState.bpm を送る)、その 1 小節後と 3 小節後の頭に CC_BAR_SYNC。
+//   「実機なしでテスト」の台も同じ時刻で鳴らすので、実機とテストの台を混ぜてもそろう。
+const SONG_CLOCK = { on: false, bpm: 130, stepMs: 0, t0: 0, n: 0, timer: null, syncAt: [], connected: 0 };
+const songStepTime = n => SONG_CLOCK.t0 + n * SONG_CLOCK.stepMs;
+function songClockStart(bpm) {
+  if (SONG_CLOCK.on) return;
+  Object.assign(SONG_CLOCK, { on: true, bpm, stepMs: 60000 / bpm / 4, t0: performance.now() + 50, n: 0 });
+  clockState.bpm = bpm;                         // 接続時に connectSlot がこれを本体へ送る (= 本体が再生を始める)
+  clockState.transportRunning = true;
+  clockState.baselineTime = SONG_CLOCK.t0; clockState.baselineStep = 0;
+  SONG_CLOCK.timer = setInterval(() => {
+    const now = performance.now();
+    // 新しくつながった台があれば、次の小節頭とその2小節後に全台の位相をそろえる
+    const c = slots.filter(sl => sl.connected).length;
+    if (c > SONG_CLOCK.connected) {
+      const bar = Math.ceil((SONG_CLOCK.n + 1) / 16) * 16;
+      SONG_CLOCK.syncAt.push(bar + 16, bar + 48);   // 接続直後は 0615 に入る処理 (1.5 秒後) が走るので 1 小節待つ
+    }
+    SONG_CLOCK.connected = c;
+    while (songStepTime(SONG_CLOCK.n) <= now) {
+      const n = SONG_CLOCK.n, step = n % 16;
+      clockState.curStep = step; clockState.pulseCount = n * 6;
+      fireStep(n);
+      if (SONG_CLOCK.syncAt.includes(n)) {
+        SONG_CLOCK.syncAt = SONG_CLOCK.syncAt.filter(x => x !== n);
+        broadcastBarSync(step);
+      } else if (step % 4 === 0 && n > 0) broadcastPhaseNudge(step);   // Logic クロックのときと同じ毎拍の微調整
+      if (step === 0 && n > 0) maybeAutoSync(n);                       // 8 小節ごとにそろえ直す (既定 ON)
+      SONG_CLOCK.n++;
+    }
+  }, 5);
+  log("sys", `親クロック: ${bpm} BPM (Logic の代わりにアプリが BPM と位相を配ります)`);
+}
+
 const TEST = { on: false, timer: null, next: 0, step: 0, slots: [] };
 function testStart() {
-  const bpm = 130, stepMs = 60000 / bpm / 4;
+  const bpm = SONG_CLOCK.bpm, stepMs = 60000 / bpm / 4;
   TEST.slots = slots.filter(sl => !sl.connected && sl.legacy && SCORE?.players.some(p => p.slot === sl.id));
   for (const sl of TEST.slots) {
     const pl = SCORE.players.find(p => p.slot === sl.id);
@@ -3821,12 +3861,13 @@ function testStart() {
     document.getElementById(`scFree${sl.id}`)?.classList.add("testable");
     stepRefreshUI(sl);
   }
-  TEST.on = true; TEST.step = 0; TEST.next = performance.now() + 100;
-  // 先読み 120ms のスケジューラ (音は時刻指定、画面は鳴る時刻に合わせて更新)
+  songClockStart(bpm);
+  TEST.on = true; TEST.nextN = SONG_CLOCK.n + 1;
+  // 先読み 120ms のスケジューラ。時刻は親クロック (実機の台と同じ拍)。音は時刻指定、画面は鳴る時刻に合わせて更新
   TEST.timer = setInterval(() => {
     const now = performance.now();
-    while (TEST.next < now + 120) {
-      const s = TEST.step, at = TEST.next;
+    while (songStepTime(TEST.nextN) < now + 120) {
+      const s = TEST.nextN % 16, at = songStepTime(TEST.nextN);
       for (const sl of TEST.slots) {
         const out = slotOut(sl); if (!out) continue;
         sl.legacy.lanes.forEach((ln, L) => {
@@ -3837,7 +3878,7 @@ function testStart() {
         });
         setTimeout(() => { if (TEST.on) { sl.stepHead = s; stepRefreshUI(sl); } }, Math.max(0, at - now));
       }
-      TEST.step = (s + 1) % 16; TEST.next += stepMs;
+      TEST.nextN++;
     }
   }, 25);
   log("sys", `実機なしでテスト: ${TEST.slots.map(sl => `PONKEY${sl.id}`).join(", ") || "(流せる台なし — 全部つながっています)"} を ${bpm} BPM で回します。楽譜のマスをクリックして音を置いてください`);
@@ -3906,6 +3947,7 @@ document.addEventListener("pointerdown", e => {
     try { buildScore(await (await fetch(base + "score.json", { cache: "no-cache" })).json()); }
     catch (e) { log("warn", `楽譜を読めませんでした: ${e.message}`); }
     applySettings(song);
+    songClockStart(kitInfo.bpm || 130);
     log("sys", `曲「${kitInfo.title}」を読みました。PONKEY をつなぐと演奏が始まります`);
   } catch (e) {
     log("warn", `曲 ${songId} を読めませんでした: ${e.message}`);
