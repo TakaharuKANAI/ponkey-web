@@ -1123,6 +1123,7 @@ const SLOT_COUNT   = 4;
 //   P2-P7 = メロディ6パート。レイヤー0 = ch0-5 / レイヤー1 (凍結レイヤー) = ch6,7,8,10,11,12。
 //   表の正本は ponkey.js の Ponkey.PARTS (ファームのヘッダを写したもの)。
 const CC_BAR_SYNC     = 0x54;  // ファームが現在の再生ステップ (0-15) を流す CC
+const CC_HEARTBEAT_IN = 0x52;  // ファームが毎拍送る生存通知 (値 127)
 const CC_PHASE_NUDGE  = 0x56;  // v1.36: 1小節ごとに少しだけ位相を寄せる(gentle再同期). val=0-15
 const CC_VOICE_SELECT = 0x30;  // ボイス変更通知 (high4=part, low4=voice)。part0 = ドラムのキット番号
 
@@ -3304,7 +3305,7 @@ async function connectSlot(slot) {
     await pk.connect({ debug: true });
     slot.pk = pk;
     slot.connected = true;
-    slot.appPlayOff = false; slot.appPlayMiss = 0; slot.stepSeen = false;
+    slot.stepSeen = false; slot.mirrorHeard = new Set(); slot.currentStep = null;
     // 通知は SYSTEM (caps/claim) だけ残す。SONG は STEP の取り込み中だけ一時的に開ける
     pk.unsubscribeCat(DBG_CAT_SONG).catch(()=>{});
     pk.unsubscribeCat(DBG_CAT_MODE).catch(()=>{});
@@ -3408,6 +3409,7 @@ function processMidiEvent(slot, ts13, status, d1, d2in) {
   // v1.2: 内部用 CC を傍受 (ステップ追跡 + ドラムボイス追跡)
   if (cmd === 0xB0) {
     if (d1 === CC_BAR_SYNC) {
+      songMirrorStepEnd(slot);                    // 曲モード: 前のステップで本体が鳴らさなかった ON を消す
       slot.currentStep = d2 & 0x0F;
       updateStepHighlight(slot);
       if ((slot.legacy?.on || slot.stepOn.some(Boolean)) && slot.stepHead !== slot.currentStep) {
@@ -3486,18 +3488,24 @@ function processMidiEvent(slot, ts13, status, d1, d2in) {
   const blockToLogic = isOn && !partAllowedToLogic(slot, evPartIndex);
   const muteTag = blockToLogic ? ` 🔇(${anySoloActive() ? "not-solo" : "muted"})` : "";
 
-  // 曲モード (2026-12-04): ステップ (ch1-4) の音は**アプリが自分の時計で鳴らす** (SONG_PLAY)。本体から BLE で届いた
-  //   ステップの音は使わない → Bluetooth の遅れ・揺れ (iPhone で大きい) が音のタイミングに乗らない。FREE (ch5-7) は今までどおり
-  //   安全策: アプリが覚えている楽譜にそのレーンの ON が 1 つも無いのに本体が鳴らしてきた = ON/OFF の知らせ ('step') が
-  //   届いていない。その台はアプリで鳴らさず、本体から届いた音で鳴らす (今までどおり。音が消えないように)
+  // 曲モード (2026-12-04): ステップ (ch1-4) の音は**アプリが自分の時計で鳴らす** (SONG_PLAY)。BLE の遅れ・揺れ
+  //   (iPhone + 3 台で 150-220ms 実測) が音のタイミングに乗らない。本体から届くステップの音は「楽譜の写し」に使う:
+  //   本体は毎ステップ CC_BAR_SYNC (位置) → そのステップで鳴らした音、の順に送ってくる (1 台の中では順番が保たれる)。
+  //   ・アプリの楽譜で ON のステップの音 → アプリがもう鳴らしたので捨てる
+  //   ・楽譜で OFF なのに本体が鳴らした → 本体で ON にされた。楽譜を ON にして、今回だけ届いた音で鳴らす (遅れても鳴らす)
+  //   ・楽譜で ON なのに本体が鳴らさなかった → 次の CC_BAR_SYNC で OFF にする (songMirrorStepEnd)
+  //   'step' イベント (キーの ON/OFF の知らせ) が届けばそれも使うが、届かなくてもこれで合う。FREE (ch5-7) は今までどおり
   const stepLane = (channel === DRUM_CH && lgP1) ? 0 : (legacyCh !== null && legacyCh < 4) ? legacyCh : -1;
-  if (SONG_PLAY.on && slot.legacy?.on && isOn && stepLane >= 0 && !slot.appPlayOff
-      && !slot.legacy.lanes[stepLane].grid.some(Boolean)
-      && ++slot.appPlayMiss >= 3) {                     // 押した瞬間の行き違いで 1-2 回はあり得るので 3 回で判断
-    slot.appPlayOff = true;
-    log("warn", `S${slot.id}: 本体のステップ ON/OFF がアプリに届いていません → この台は本体から届く音で鳴らします (もたつきが残ります)`);
+  let appPlays = false;
+  if (SONG_PLAY.on && slot.legacy?.on && slot.connected && stepLane >= 0 && slot.currentStep != null) {
+    const ln = slot.legacy.lanes[stepLane], st = slot.currentStep;
+    if (isOn) {
+      (slot.mirrorHeard ||= new Set()).add(stepLane);
+      if (ln.grid[st]) appPlays = true;
+      else { ln.grid[st] = true; stepRefreshUI(slot); }
+    }
+    // NoteOff は捨てない (内蔵音源のステップは NoteOff を見ない。Logic へ出すときに鳴りっぱなしにしないため)
   }
-  const appPlays = SONG_PLAY.on && slot.legacy?.on && !slot.appPlayOff && (cmd === 0x90 || cmd === 0x80) && stepLane >= 0;
   // 1) 素通し転送
   //    - SCALE 時: 元の ch9 を送らず、書き換えた音を Logic ch1 に送る
   //    - メロディ (P2-P7): スケールリマップ + ch リマップ (PONKEY ch0-5 → Logic ch2-7)
@@ -3601,7 +3609,9 @@ function processMidiEvent(slot, ts13, status, d1, d2in) {
       `S${slot.id} ${kind} ch${channel.toString().padStart(2,' ')} ` +
       `(${partLabel.padEnd(4,' ')}) note=${d1.toString().padStart(3,' ')} ` +
       `vel=${d2.toString().padStart(3,' ')} [${raw}]${keyLabel}${fwdNote}`);
-  } else {
+  } else if (!(SONG_CLOCK.on && cmd === 0xB0 && (d1 === CC_BAR_SYNC || d1 === CC_HEARTBEAT_IN))) {
+    // 曲モードでは毎ステップの位置 (CC 84) と毎拍の生存通知 (CC 82) は書かない (3 台で毎秒 30 行近くになり、
+    // 大事な行が流れて読めない・画面の処理も食う)
     log("sys", `S${slot.id} ${kind} ch${channel} d1=${d1} d2=${d2} [${raw}]${fwdNote}`);
   }
 
@@ -3925,6 +3935,18 @@ function loadMeterStart() {
   }, 1000);
 }
 
+// 楽譜の写し: 本体が次のステップへ進んだ = 前のステップで鳴らす音は出そろった。ON なのに鳴らなかったレーンは OFF
+function songMirrorStepEnd(slot) {
+  const st = slot.currentStep;
+  if (!SONG_PLAY.on || !slot.legacy?.on || !slot.connected || st == null) { slot.mirrorHeard?.clear(); return; }
+  const heard = slot.mirrorHeard || new Set();
+  let changed = false;
+  slot.legacy.lanes.forEach((ln, L) => {
+    if (ln.melody && ln.grid[st] && !heard.has(L)) { ln.grid[st] = false; changed = true; }
+  });
+  heard.clear();
+  if (changed) stepRefreshUI(slot);
+}
 // 曲のステップの音を鳴らす係 (2026-12-04)。iPhone (Bluefy) では本体から BLE で届く音が遅れ・揺れて、
 // 3 パートでももたついた。曲モードではアプリが楽譜の状態 (lanes[].grid = 本体のキーの ON/OFF が 'step' で届く) と
 // 親クロック (SONG_CLOCK) から、先読み 120ms で時刻指定して鳴らす。本体から届くステップの音は processMidiEvent で捨てる。
@@ -3941,7 +3963,7 @@ function songPlayStart() {
       for (const sl of slots) {
         if (!sl.legacy?.on) continue;
         const testing = TEST.on && TEST.slots.includes(sl);
-        if (!testing && (!sl.connected || sl.appPlayOff)) continue;
+        if (!testing && !sl.connected) continue;
         const out = slotOut(sl); if (!out) continue;
         sl.legacy.lanes.forEach((ln, L) => {
           if (!ln.melody || !ln.grid[s]) return;
