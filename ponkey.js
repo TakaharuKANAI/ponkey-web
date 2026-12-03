@@ -193,8 +193,11 @@ class Ponkey {
         await logChar.startNotifications();
         logChar.addEventListener('characteristicvaluechanged',
           ev => this._onDbg(new Uint8Array(ev.target.value.buffer)));
-        // 購読開始 (FW は最初のコマンドで「クライアントが居る」と判断し SYS_CAPS を自己紹介してくる)
-        await this._dbgCmd(DBG_CMD.LOG_DISABLE_ALL);
+        // 購読開始。**FW が「デバッグのクライアントが居る」(debugClientConnected) と判断するのは LOG_ENABLE_ALL を
+        // 受けた時だけ**。それまで本体はデバッグの知らせ (STEP の ON/OFF・SYS_CAPS・スロットの中身…) を全部捨てる。
+        // 前は DISABLE_ALL → ENABLE_CAT だけで、TRANCE の 'step' が一度も届いていなかった (2026-12-04 発見)。
+        // → いったん全部 ON (= 名乗る) してから全部 OFF、要るものだけ ON
+        await this._dbgHello();
         await this._dbgCmd(DBG_CMD.LOG_ENABLE_CAT, [DBG_CAT.SYSTEM]);
         await this._dbgCmd(DBG_CMD.LOG_ENABLE_CAT, [DBG_CAT.SONG]);
         await this._dbgCmd(DBG_CMD.LOG_ENABLE_CAT, [DBG_CAT.MODE]);   // v4.5.72: モードUI通知
@@ -231,6 +234,10 @@ class Ponkey {
         await logChar.startNotifications();
         logChar.addEventListener('characteristicvaluechanged',
           ev => this._onDbg(new Uint8Array(ev.target.value.buffer)));
+        // つなぎ直すと FW は「クライアント無し」に戻っている。名乗り直して、前に購読していたものを開け直す
+        const cats = [...(this._dbgCats || [])];
+        await this._dbgHello();
+        for (const c of cats) await this._dbgCmd(DBG_CMD.LOG_ENABLE_CAT, [c]);
         await this._dbgCmd(DBG_CMD.GET_CAPS);
       } catch (e) { console.warn('ponkey.js: debug reattach failed', e); }
     }
@@ -326,7 +333,16 @@ class Ponkey {
   noteOff(ch, note)           { return this.sendMIDI(0x80 | ch, note & 0x7f, 0); }
   _dbgCmd(cmd, payload = []) {
     if (!this.dbgCmdChar) return Promise.resolve();
+    // 購読中のカテゴリを覚えておく (つなぎ直しで開け直すため)
+    this._dbgCats ||= new Set();
+    if (cmd === DBG_CMD.LOG_ENABLE_CAT) this._dbgCats.add(payload[0]);
+    else if (cmd === DBG_CMD.LOG_DISABLE_CAT) this._dbgCats.delete(payload[0]);
+    else if (cmd === DBG_CMD.LOG_DISABLE_ALL) this._dbgCats.clear();
     return this._write(this.dbgCmdChar, [DBG_CMD_MAGIC, cmd, payload.length, ...payload]);
+  }
+  async _dbgHello() {
+    await this._dbgCmd(DBG_CMD.LOG_ENABLE_ALL);    // FW: debugClientConnected = true + SYS_CAPS を自己紹介
+    await this._dbgCmd(DBG_CMD.LOG_DISABLE_ALL);   // 全カテゴリはうるさいので閉じる (名乗った状態は残る)
   }
   _song(cmd, payload = []) {
     if (!this.dbgCmdChar) throw new Error('ponkey.js: debug service not connected');

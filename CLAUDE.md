@@ -357,6 +357,13 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   (`songMirrorStepEnd`)。NoteOff は捨てない。曲モードでは CC 84/82 をログに書かない。**iPhone で未確認。**
   **OFF にしても 1 小節鳴る**（同日・Mac）: 録った音は余韻込みで最長 1.9 秒 (=130 BPM の 1 小節)。ステップを OFF にした瞬間
   (`stepOnReport` / 楽譜の写しで OFF / テストのクリック) に `stepCutTail` → `inst.cut(slot, ch, note)` でその音の余韻を 80ms で消す。
+  **「ON/OFF が 1 周遅れる」の根本原因（2026-12-04 確定）: `ponkey.js` が FW に名乗っていなかった。** FW は
+  `LOG_ENABLE_ALL` を受けた時だけ `debugClientConnected = true` にし、それまでデバッグの知らせ (KEY の STEP・SYS_CAPS・
+  SONG のスロットの中身…) を**全部捨てる** (PT2/PT3 共通。FW のコメントは「最初のコマンドで」だが実装は ENABLE_ALL だけ)。
+  ponkey.js は DISABLE_ALL → ENABLE_CAT しか送っていなかったので 'step' は一度も届いていなかった (ログで確認)。
+  → `_dbgHello()` = ENABLE_ALL → DISABLE_ALL を接続時とつなぎ直し時に送る。つなぎ直しでは購読中のカテゴリ (`_dbgCats`) を開け直す。
+  **ponkey.js は全アプリ共通なので、ほかのアプリにも今まで来なかったデバッグの知らせが届き始める。**
+  `ponkey-midi/devtools/ponkey.js` も同じ書き方 (未修正)。
   モンキーの canvas は 20fps・隠れた台は描かない。
   **接続の目印**（`bandLedOn`）: つないだら本体の演奏キー 1（左上 = 鍵 0）を台の色で光らせる（1 オレンジ / 2 黄緑 / 3 青 / 4 白。`BAND_LED`、
   LED_RGB_FRAME）。その台でステップを1つ ON にするか、その台の音が鳴ったら消す（ユーザー指示「演奏が始まったら消える」）。
