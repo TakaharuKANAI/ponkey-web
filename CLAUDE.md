@@ -307,11 +307,14 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   Logic の **ch1 のトラックにだけ**流れていて、ch1 の音色はそれを受けた状態の音になっている。
   JSON の台ごとの `mirrorCh1To: [4]` で、その CC を指定の ch にも複製する（別の台の ch1 の役を ch4 に移した
   3台版のため。2026-09-27）。操作用 CC を Logic に流すこと自体の是非は未決（曲の音に関わるので作曲側と相談）。
-- `trance-inst.js` / `songs/<id>/` — TRANCE の**内蔵音源版**（2026-12-03。ハブでは「TRANCE ♪」= `trance.html?song=myfirst`）。
-  Logic 無しで TRANCE＋Logic と同じ演奏をする。`?song=<id>` で開くと `songs/<id>/song.json`（曲の JSON = 6/15 の4台版
-  `ch5FREE全台D#ペンタ`）を自動で `applySettings`、「音を出す」で `songs/<id>/kit.json` の音を読み、各スロットの出力を
-  `slotOut(slot)` で Logic の IAC ポートから内蔵音源（`TranceInst.outFor(id)` = `send(bytes, atTime)` を持つ偽の MIDIOutput）に差し替える。
-  0615 モード・デジッタ・強さ・85% ゲートは TRANCE のまま（出力先だけが違う）。チェックを外すと Logic へ戻る。
+- `trance-inst.js` / `songs/<id>/` — TRANCE の**内蔵音源版 = MY FIRST PONKEY**（2026-12-03。ハブの「MY FIRST PONKEY」= `trance.html?song=myfirst`）。
+  Logic 無しで TRANCE＋Logic と同じ演奏をする。**Logic にはつながない前提**（ユーザー指示）なので、`?song=<id>` のときは
+  `body.song-mode` で MIDI・クロック・Sync・De-jitter の段と Import/Export を隠し、タイトルを曲名（大文字）にする
+  （隠すだけで中身は TRANCE のまま。De-jitter・Auto-Sync は既定どおり ON で動く）。出すのは音量・響きのスライダだけ。
+  開くと `songs/<id>/song.json`（曲の JSON = 6/15 の4台版 `ch5FREE全台D#ペンタ`）を自動で `applySettings`、**最初のタップ**
+  （CONNECT など。ブラウザは操作のあとでないと音を出せない）で `songs/<id>/kit.json` の音を読み、各スロットの出力を
+  `slotOut(slot)` で内蔵音源（`TranceInst.outFor(id)` = `send(bytes, atTime)` を持つ偽の MIDIOutput）にする。
+  0615 モード・デジッタ・強さ・85% ゲートは TRANCE のまま（出力先だけが違う）。
   **kit.json** = `tracks["台:ch"] = {name, db, pan, samples:[{note,vel,file}]}` = Logic のトラック1本。Logic に受け皿の無い 台:ch は鳴らない。
   音は Logic の `PONKEY_0615ver` で「JSON の音を一音ずつ送って録音 → トラック書き出し → 切り分け」たもの（手順と元 WAV は
   ponkey-midi `live/20260615_都立大パフォーマンス/sampling/` と `samples/`）。インサートのエフェクトは入っていて、フェーダー・パン

@@ -880,16 +880,11 @@
   }
 
   input[type=file] { display: none; }
-  .inst-bar { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; padding:8px 12px; margin:6px 0 2px;
-    border:1px solid var(--border); border-radius:10px; font-size:12px; color:var(--muted); background:var(--paper-soft); }
+  .inst-bar { display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; font-size:12px; color:var(--muted); }
   .inst-bar[hidden] { display:none; }
-  .inst-bar .inst-title { color:var(--ink); font-weight:600; letter-spacing:.04em; }
   .inst-bar input[type=range] { width:90px; vertical-align:middle; }
-  .inst-tracks { display:flex; flex-wrap:wrap; gap:4px; }
-  .inst-tracks button { font-size:11px; padding:2px 7px; border-radius:6px; border:1px solid var(--border);
-    background:transparent; color:inherit; cursor:pointer; transition:background .08s; }
-  .inst-tracks button.hit { background:var(--ink); color:var(--paper); }
-  .inst-tracks button:disabled { opacity:.4; cursor:default; }
+  /* 曲モード (?song=): Logic につながない前提なので、Logic・MIDI 向けの操作は出さない */
+  body.song-mode .preset-actions, body.song-mode .hd-bottom { display:none; }
 </style>
 </head>
 <body>
@@ -902,19 +897,16 @@
         <span class="dot"></span>
         <span class="title">TRANCE</span>
       </div>
+      <div class="inst-bar" id="instBar" hidden>
+        <span class="v dim" id="instState">画面をタップすると音が出ます</span>
+        <label>音量 <input type="range" id="instVol" min="0" max="1.5" step="0.01" value="0.9"></label>
+        <label>響き <input type="range" id="instRev" min="0" max="1" step="0.01" value="0.5"></label>
+      </div>
       <div class="preset-actions">
         <span id="presetStatus" class="hd-item" style="opacity:0.5"></span>
         <button class="hd-action" id="loadPresetBtn">Import</button>
         <button class="hd-action" id="savePresetBtn">Export</button>
       </div>
-    </div>
-    <div class="inst-bar" id="instBar" hidden>
-      <span class="inst-title" id="instTitle">♪</span>
-      <button class="hd-action" id="instStartBtn">🔊 音を出す</button>
-      <label class="inst-sw"><input type="checkbox" id="instOnChk" checked> 内蔵音源で鳴らす <span style="opacity:.6">(外すと Logic へ)</span></label>
-      <label>音量 <input type="range" id="instVol" min="0" max="1.5" step="0.01" value="0.9"></label>
-      <label>響き <input type="range" id="instRev" min="0" max="1" step="0.01" value="0.5"></label>
-      <span class="inst-tracks" id="instTracks"></span>
     </div>
     <div class="hd-bottom">
       <span class="hd-item">
@@ -3608,65 +3600,41 @@ log("sys", "1) Web MIDI 許可 → 2) PONKEY 接続 → 3) IAC ポート割当 �
 </script>
 <script>
 // ── 内蔵音源 (2026-12-03) ─────────────────────────────────
-// trance.html?song=myfirst で開くと、曲の JSON (songs/<id>/song.json) を自動で読み、
-// Logic の代わりに songs/<id>/kit.json の音 (Logic から録った一音ずつ) で鳴らす。
+// trance.html?song=myfirst で開くと「その曲を弾くアプリ」になる (ハブの MY FIRST PONKEY)。
+// 曲の JSON (songs/<id>/song.json) を自動で読み、Logic の代わりに songs/<id>/kit.json の音
+// (Logic から録った一音ずつ) で鳴らす。Logic にはつながない前提なので、MIDI・Import/Export の
+// 段は隠す (中身は TRANCE のまま: デジッタ・Auto-Sync は既定どおり ON で動く)。
 // 本体とのつなぎ方・0615 モードの動きは TRANCE そのまま。出力先だけが違う。
 var inst = null, instOn = true;
 (async () => {
   const songId = new URLSearchParams(location.search).get("song");
   if (!songId || !/^[a-z0-9_-]+$/i.test(songId)) return;
   const base = `songs/${songId}/`;
-  const bar = document.getElementById("instBar");
-  bar.hidden = false;
+  document.body.classList.add("song-mode");
+  document.getElementById("instBar").hidden = false;
   inst = new TranceInst();
   inst.onlog = (k, m) => log(k, m);
-  let kitInfo = null;
   try {
-    kitInfo = await (await fetch(base + "kit.json", { cache: "no-cache" })).json();
-    document.getElementById("instTitle").textContent = `♪ ${kitInfo.title}`;
-    document.querySelector(".brand .title").textContent = `TRANCE · ${kitInfo.title}`;
-    document.title = `TRANCE · ${kitInfo.title}`;
+    const kitInfo = await (await fetch(base + "kit.json", { cache: "no-cache" })).json();
+    const title = kitInfo.title.toUpperCase();
+    document.querySelector(".brand .title").textContent = title;
+    document.title = title;
     const song = await (await fetch(base + "song.json", { cache: "no-cache" })).json();
     applySettings(song);
-    log("sys", `曲「${kitInfo.title}」の JSON を読みました。PONKEY をつなぐと 0615 モードに入ります`);
+    log("sys", `曲「${kitInfo.title}」を読みました。PONKEY をつなぐと演奏が始まります`);
   } catch (e) {
     log("warn", `曲 ${songId} を読めませんでした: ${e.message}`);
     return;
   }
-  // トラックの試聴ボタン (Logic のトラック名のまま)。鳴るたびに光る
-  const tracksEl = document.getElementById("instTracks");
-  const btnOf = {};
-  for (const [key, t] of Object.entries(kitInfo.tracks)) {
-    const b = document.createElement("button");
-    const [sl, ch] = key.split(":");
-    b.textContent = t.name;
-    b.title = `PONKEY${sl} ch${ch} を試聴`;
-    b.disabled = true;
-    b.onclick = () => inst.audition(key);
-    tracksEl.appendChild(b);
-    btnOf[key] = b;
-  }
-  inst.onnote = (sl, ch) => {
-    const b = btnOf[`${sl}:${ch}`]; if (!b) return;
-    b.classList.add("hit"); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove("hit"), 90);
+  // ブラウザは操作のあとでないと音を出せないので、最初のタップ (CONNECT など) で音を読む
+  const state = document.getElementById("instState");
+  const start = async () => {
+    removeEventListener("pointerdown", start, true);
+    state.textContent = "音を読み込み中…";
+    try { await inst.load(base + "kit.json"); state.textContent = "♪"; }
+    catch (e) { state.textContent = "音を読めませんでした"; log("warn", `内蔵音源を読めませんでした: ${e.message}`); addEventListener("pointerdown", start, true); }
   };
-  const startBtn = document.getElementById("instStartBtn");
-  startBtn.onclick = async () => {
-    startBtn.disabled = true; startBtn.textContent = "読み込み中…";
-    try {
-      await inst.load(base + "kit.json");
-      startBtn.textContent = "🔊 音が出ます";
-      Object.values(btnOf).forEach(b => b.disabled = false);
-    } catch (e) {
-      startBtn.disabled = false; startBtn.textContent = "🔊 音を出す";
-      log("warn", `内蔵音源を読めませんでした: ${e.message}`);
-    }
-  };
-  document.getElementById("instOnChk").onchange = (e) => {
-    instOn = e.target.checked;
-    if (!instOn) inst.panic();
-    log("sys", instOn ? "出力: 内蔵音源" : "出力: Logic (IAC PONKEY1-4)");
-  };
+  addEventListener("pointerdown", start, true);
   document.getElementById("instVol").oninput = (e) => inst.setVolume(+e.target.value);
   document.getElementById("instRev").oninput = (e) => inst.setReverb(+e.target.value);
 })();
