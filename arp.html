@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>ARPEGGIO</title>
-<meta name="theme-color" content="#0b0c10">
+<meta name="theme-color" content="#0e0f12">
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -12,72 +12,78 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <script>if('serviceWorker'in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
-  /* ═══════════ ARPEGGIO: 16 鍵 × 6 パート = 96 個のアルペジエータ。ダーク ═══════════ */
-  :root{--bg:#0b0c10;--panel:#13151b;--line:#262a33;--txt:#e4e7ec;--dim:#7a818d;--pc:#30ff00}
-  *{box-sizing:border-box}
-  html,body{margin:0;background:var(--bg);color:var(--txt);
-    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
-  body{max-width:1200px;margin:0 auto;padding:14px 16px 28px;overscroll-behavior:none}
-  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
-  header .back{color:var(--dim);text-decoration:none;font-size:20px;line-height:1}
+  /* ═══════════ ARPEGGIO: 16 鍵 × 6 パート = 96 個のアルペジエータ。
+     配色は SOUND SET / DRAWING などダーク系アプリの共通トーン (地 #0e0f12・アクセント teal)。
+     パートの色 (--pc) は「パートの印」だけに使い、ボタンや見出しの色には使わない ═══════════ */
+  :root{--bg:#0e0f12;--panel:#15171b;--line:#272a30;--txt:#cbced4;--dim:#6b6f76;--teal:#6fb0b8;--red:#c96a5e;--pc:#6fb0b8}
+  *{box-sizing:border-box;border-radius:0}
+  html,body{margin:0;background:var(--bg);color:var(--txt)}
+  body{font-family:'Inter',-apple-system,sans-serif;font-size:13px;font-weight:300;letter-spacing:.01em;
+    -webkit-font-smoothing:antialiased;max-width:1200px;margin:0 auto;padding:10px 14px 28px;overscroll-behavior:none}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+  header .back{color:var(--dim);text-decoration:none;font-size:18px;line-height:1}
   header .back:hover{color:var(--txt)}
-  h1{margin:0;font-size:20px;font-weight:800;letter-spacing:.14em}
-  h1 span{color:var(--pc);transition:color .2s}
-  .pill{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:4px 10px}
-  .pill.ok{color:#7fe08a;border-color:#2c5a33}
-  button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--txt);
-    border-radius:10px;padding:8px 14px;cursor:pointer}
-  button:hover{border-color:#4a505c}
-  button.on{background:var(--pc);border-color:var(--pc);color:#000;font-weight:700}
-  button.go{border-color:var(--pc);color:var(--pc)}
+  h1{margin:0;font-size:19px;font-weight:400;letter-spacing:.08em}
+  .pill{font-size:11px;padding:3px 10px;border:1px solid var(--red);color:var(--red)}
+  .pill.ok{border-color:var(--teal);color:var(--teal)}
+  button{font:inherit;font-weight:400;font-size:12.5px;border:1px solid var(--line);background:#121418;color:var(--txt);
+    padding:6px 11px;cursor:pointer}
+  button:hover{border-color:#4a505a}
+  button.on,button.go{border-color:var(--teal);color:var(--teal)}
+  button.on{background:rgba(111,176,184,.12)}
+  :focus-visible{outline:1px solid var(--teal);outline-offset:1px}
 
   .wrap{display:grid;grid-template-columns:auto minmax(240px,320px);gap:22px;align-items:start;justify-content:center}
-  /* パート選択 (P2-P7) */
-  .parts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-  .parts button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:86px;padding:8px 12px;
-    border-left:5px solid var(--c)}
-  .parts button b{font-size:13px;letter-spacing:.08em}
+  /* パート選択 (P2-P7)。パートの色は左の線だけ (SOUND SET の .part と同じ) */
+  .parts{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .parts button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:84px;padding:6px 10px;
+    border-left:3px solid var(--c)}
+  .parts button b{font-size:12.5px;font-weight:400;letter-spacing:.06em}
   .parts button small{font-size:11px;color:var(--dim)}
-  .parts button.sel{background:color-mix(in srgb,var(--c) 22%,var(--panel));border-color:var(--c)}
-  .parts button .dot{width:7px;height:7px;border-radius:50%;background:var(--c);display:inline-block;margin-left:4px;opacity:0}
+  .parts button.sel{background:#171a1f;border-color:#4a505a;border-left-color:var(--c)}
+  .parts button .dot{width:6px;height:6px;border-radius:50%;background:var(--c);display:inline-block;margin-left:5px;opacity:0;vertical-align:middle}
   .parts button.live .dot{opacity:1;animation:blink .5s steps(2) infinite}
   @keyframes blink{50%{opacity:.25}}
 
   /* 4×4 の盤面 = 本体の 16 鍵 (左上 = 鍵0) */
-  #board{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;aspect-ratio:1;
-    height:min(70vh,calc(100vw - 32px),640px);touch-action:manipulation;user-select:none;-webkit-user-select:none}
-  .cell{position:relative;border-radius:12px;background:var(--panel);border:1px solid var(--line);cursor:pointer;overflow:hidden;
-    transition:background .25s,border-color .25s}
-  .cell svg{position:absolute;inset:14% 10% 26% 10%;width:80%;height:60%;overflow:visible}
-  .cell svg polyline{fill:none;stroke:var(--pc);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;opacity:.5;vector-effect:non-scaling-stroke}
-  .cell svg circle{fill:var(--pc);opacity:.75}
-  .cell svg circle.now{opacity:1;r:4.2}
-  .cell .nm{position:absolute;left:9px;bottom:7px;font-size:12px;color:var(--dim);font-weight:700}
-  .cell .kb{position:absolute;right:9px;bottom:7px;font-size:11px;color:#4a505c}
-  .cell .ar{position:absolute;left:9px;top:7px;font-size:10px;color:#5a616d;letter-spacing:.04em}
-  /* このキーのアルペジオが走っている */
-  .cell.run{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 12%,var(--panel))}
-  .cell.run svg polyline{opacity:.95}
+  #board{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;aspect-ratio:1;
+    height:min(70vh,calc(100vw - 28px),640px);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  .cell{position:relative;background:#121418;border:1px solid var(--line);cursor:pointer;overflow:hidden}
+  .cell::before{content:'';position:absolute;inset:0;background:var(--hc,var(--pc));opacity:0;transition:opacity .22s}
+  .cell svg{position:absolute;inset:16% 12% 26% 12%;width:76%;height:58%;overflow:visible}
+  .cell svg polyline{fill:none;stroke:var(--pc);stroke-width:1.2;stroke-linejoin:round;opacity:.35;vector-effect:non-scaling-stroke}
+  .cell svg circle{fill:var(--pc);opacity:.55}
+  .cell svg circle.now{opacity:1;r:4}
+  .cell .nm{position:absolute;left:8px;bottom:6px;font-size:12px;font-weight:400}
+  .cell .kb{position:absolute;right:8px;bottom:5px;font-size:10px;color:var(--dim)}
+  .cell .ar{position:absolute;left:8px;top:6px;font-size:10px;color:var(--dim)}
+  /* このキーのアルペジオが走っている (SOUND SET の .pad と同じ、うすい色の面) */
+  .cell.run{border-color:#4a505a}
+  .cell.run::before{opacity:.08;background:var(--pc)}
+  .cell.run svg polyline{opacity:.85}
   /* いま鳴った音の鍵 (= 本体で動いた鍵) */
-  .cell.hit{background:color-mix(in srgb,var(--hc) 70%,var(--panel));transition:none}
-  .cell.hit .nm{color:#000}
+  .cell.hit::before{opacity:.85;background:var(--hc);transition:none}
+  .cell.hit .nm{color:#0e0f12}
 
-  .side{display:flex;flex-direction:column;gap:16px}
-  .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
-  .box h3{margin:0 0 10px;font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.1em}
+  .side{display:flex;flex-direction:column;gap:14px}
+  .box{border:1px solid var(--line);padding:12px 14px}
+  .box h3{margin:0 0 10px;font-size:11px;color:var(--dim);font-weight:400;letter-spacing:.1em}
   .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .bpm{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;min-width:64px}
-  input[type=range]{flex:1;accent-color:var(--pc)}
-  .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-  .seg button{border:0;border-radius:0;background:transparent}
-  .seg button.on{background:var(--pc)}
-  #msg{font-size:12.5px;color:var(--dim);line-height:1.8}
-  #msg b{color:var(--txt)}
-  .strip{display:grid;grid-template-columns:repeat(16,1fr);gap:3px;margin-top:10px}
-  .strip i{height:5px;border-radius:2px;background:#1c1f26}
-  .strip i.b{background:#272b34}
-  .strip i.on{background:var(--pc)}
+  .bpm{font-size:26px;font-weight:300;font-variant-numeric:tabular-nums;min-width:60px}
+  input[type=range]{flex:1;accent-color:var(--teal)}
+  input[type=checkbox]{accent-color:var(--teal)}
+  .seg{display:flex}
+  .seg button{margin-left:-1px}
+  #msg{font-size:12px;color:var(--dim);line-height:1.8}
+  #msg b{color:var(--txt);font-weight:500}
+  .strip{display:grid;grid-template-columns:repeat(16,1fr);gap:3px;margin-top:8px}
+  .strip i{height:4px;background:#1a1d22}
+  .strip i.b{background:#262a31}
+  .strip i.on{background:var(--teal)}
 
   @media (max-width:860px){
     .wrap{grid-template-columns:1fr}
@@ -88,7 +94,7 @@
 <body>
   <header>
     <a class="back" href="index.html">‹</a>
-    <h1>ARP<span>EGGIO</span></h1>
+    <h1>ARPEGGIO</h1>
     <span style="flex:1"></span>
     <span class="pill" id="conn">未接続</span>
     <button class="go" id="btnConnect">本体につなぐ</button>
