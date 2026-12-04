@@ -82,6 +82,16 @@
   .cell.ct{background:#151d21;box-shadow:inset 0 0 0 1px rgba(90,214,200,.16)}
   .cell.ct .kn{color:var(--teal);opacity:.75}
   #board.pulse{box-shadow:inset 0 0 0 2px rgba(90,214,200,.55)}
+  /* デカいモンキー (後半): 2×2 マスの上に 1 匹ぶんの絵を重ねる。クリックは下のマスが受ける */
+  #big{position:absolute;z-index:3;pointer-events:none;display:none}
+  #big.show{display:block}
+  #big svg{position:absolute;left:12%;top:14%;width:76%;height:72%;shape-rendering:crispEdges;filter:drop-shadow(0 0 10px rgba(255,136,0,.35))}
+  #big svg.urgent{animation:bl .44s steps(2) infinite}
+  /* 叩いた 1/4 は欠ける */
+  #big .q{position:absolute;width:50%;height:50%;background:rgba(0,0,0,.8);display:none}
+  #big .q.gone{display:block;box-shadow:inset 0 0 14px rgba(232,80,63,.55)}
+  #big .q0{left:0;top:0} #big .q1{left:50%;top:0} #big .q2{left:0;top:50%} #big .q3{left:50%;top:50%}
+  .cell.bigc{background:#171310;border-color:#3a2a1a}
   /* 得点ポップ */
   .pop{position:absolute;left:50%;top:34%;transform:translateX(-50%);font-size:8px;color:var(--yellow);
     pointer-events:none;z-index:6;white-space:nowrap;animation:pop .75s steps(12) forwards;text-shadow:1px 1px 0 #000}
@@ -159,6 +169,7 @@
     <div class="screen" id="screen">
       <div id="board">
         <div id="banner"></div>
+        <div id="big"></div>
         <div id="attractMsg" class="blink">▶ PRESS START</div>
         <div id="over">
           <span class="t blink">GAME OVER</span>
@@ -267,6 +278,10 @@ let playing=false, attract=true, score=0, lives=3, kills=0, combo=0, level=1;
 let cells=[], invaders=new Array(16).fill(null);   // invaders[k]={age}
 let beatCount=0, lastBeatAt=0, nextBeat=0, frame=0;
 let bonus=null;                    // {k} 最上段を1拍ずつ横断する AI モンキー (ボーナス)
+// デカいモンキー (LEVEL 4 から): 2×2 マスを占める。4 マス全部を叩くと倒れる。6 小節で逃げる (残機 -1)
+//   {tl, cells:[左上,右上,左下,右下], hit:[4], age}。最上段 (AI モンキーの通り道) には出さない
+let big=null;
+const BIG_LEVEL=4, BIG_LIFE=6;
 let attractCol=0, attractRow=0;
 let best=0; try{best=+localStorage.getItem('ponkey_inv_best')||0;}catch(e){}
 function log(m){const e=document.getElementById('log');e.innerHTML+=`&gt; ${m}<br>`;e.scrollTop=e.scrollHeight;}
@@ -342,10 +357,11 @@ function onBeat(now){
   if(metroOn)click(beatCount%4===1);
   frame^=1;                                    // 本家インベーダー同様、拍ごとに2コマで歩く
   for(let k=0;k<16;k++)if(invaders[k])drawCell(k);
+  drawBig();
   starBurst();
   const bd=document.getElementById('board');
   bd.classList.add('pulse');setTimeout(()=>bd.classList.remove('pulse'),90);
-  if(playing){spawnTick();bonusTick();}
+  if(playing){spawnTick();bonusTick();bigTick();}
   else if(attract)attractStep();
 }
 function onBar(){
@@ -355,6 +371,7 @@ function onBar(){
   for(let k=0;k<16;k++){const v=invaders[k];if(!v)continue;
     v.age++;
     if(v.age>=4)escape(k);else drawCell(k);}
+  if(big&&playing){big.age++;if(big.age>=BIG_LIFE)bigEscape();else drawBig();}
 }
 function updateChordView(){
   document.getElementById('chordv').textContent=chordName(chord());
@@ -369,13 +386,65 @@ function spawnTick(){
   if(alive>=cap)return;
   const p=Math.min(.22+level*.08,.8);
   if(Math.random()>p)return;
-  const empty=[];for(let k=0;k<16;k++)if(!invaders[k]&&!(bonus&&bonus.k===k))empty.push(k);
+  const empty=[];for(let k=0;k<16;k++)if(!invaders[k]&&!(bonus&&bonus.k===k)&&!(big&&big.cells.includes(k)))empty.push(k);
   if(!empty.length)return;
   // 大半はいまのコードのコードトーン上に湧かせる。出た順に倒すだけで進行に乗る。
   const ct=chordCells(), pool=empty.filter(k=>ct.includes(k));
   const src=(pool.length&&Math.random()<.82)?pool:empty;
   const k=src[Math.floor(Math.random()*src.length)];
   invaders[k]={age:0};drawCell(k);
+}
+// デカいモンキー: 空いている 2×2 (2〜4 段目) に出る
+function bigTick(){
+  if(big||level<BIG_LEVEL||Math.random()>.07)return;
+  const cand=[];
+  for(let r=1;r<=2;r++)for(let c=0;c<=2;c++){const tl=r*4+c, cs=[tl,tl+1,tl+4,tl+5];
+    if(cs.every(k=>!invaders[k]))cand.push(cs);}
+  if(!cand.length)return;
+  const cs=cand[Math.floor(Math.random()*cand.length)];
+  big={tl:cs[0],cells:cs,hit:[false,false,false,false],age:0};
+  cs.forEach(drawCell);drawBig();bigAppearSound();shake();
+  banner('BIG MONKEY!');log('BIG MONKEY');
+}
+function drawBig(){
+  const el=document.getElementById('big');
+  if(!big){el.className='';el.innerHTML='';return;}
+  const a=cells[big.tl], b=cells[big.tl+5];
+  el.style.left=a.offsetLeft+'px';el.style.top=a.offsetTop+'px';
+  el.style.width=(b.offsetLeft+b.offsetWidth-a.offsetLeft)+'px';
+  el.style.height=(b.offsetTop+b.offsetHeight-a.offsetTop)+'px';
+  const ai=Math.min(3,Math.floor(big.age*4/BIG_LIFE));
+  el.innerHTML=sprite(monkeyRows(ai>=2?EYE_PANIC:EYE_CALM,frame?LEG_WIDE:LEG_STAND),palOrange(ai),ai>=3?'urgent':'')+
+    big.hit.map((h,i)=>`<i class="q q${i}${h?' gone':''}"></i>`).join('');
+  el.className='show';
+}
+addEventListener('resize',()=>drawBig());
+function bigHit(k){
+  const i=big.cells.indexOf(k), c=cells[k];
+  if(big.hit[i]){ghost(k);return;}                      // もう欠けたところ: ゴーストノートだけ
+  const now=performance.now(), beatMs=60000/bpm;
+  const off=Math.min(now-lastBeatAt,Math.max(0,lastBeatAt+beatMs-now)), groove=off<90;
+  big.hit[i]=true;combo++;
+  const pts=150*(1+Math.floor(combo/8))*(groove?2:1);score+=pts;
+  shot(k,groove,combo);
+  c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),110);
+  popup(k,(groove?'GROOVE +':'+')+pts,groove?'var(--yellow)':'var(--orange)');
+  if(big.hit.every(Boolean))bigKill();else{drawBig();updateHud();}
+}
+function bigKill(){
+  const cs=big.cells;big=null;drawBig();
+  const pts=1500+300*level;score+=pts;kills++;
+  cs.forEach(k=>{drawCell(k);explode(k);});
+  bigFanfare();shake();starBurst();
+  banner('+'+pts);msg('<span class="groove">BIG MONKEY +'+pts+'</span>');
+  if(kills%10===0){level++;log('LEVEL '+level);}
+  updateHud();log('BIG MONKEY DOWN');
+}
+function bigEscape(){
+  const cs=big.cells;big=null;drawBig();cs.forEach(drawCell);
+  lives--;combo=0;drop(cellNote(cs[2]));updateHud();shake();
+  msg('<span class="miss">BIG MONKEY ESCAPED!</span>');
+  if(lives<=0)gameOver();
 }
 // AI モンキー (緑): 最上段 (鍵1〜4) を1拍ずつ右へ横断。撃つと大量ボーナス。
 function bonusTick(){
@@ -397,6 +466,7 @@ function hit(k){
     aiFill(k);popup(k,'AI +'+pts,'var(--green)');
     msg('<span class="bonus">AI MONKEY BONUS +'+pts+'</span>');updateHud();return;
   }
+  if(big&&big.cells.includes(k)){bigHit(k);return;}
   if(invaders[k]){
     const now=performance.now(), beatMs=60000/bpm;
     const off=Math.min(now-lastBeatAt,Math.max(0,lastBeatAt+beatMs-now));
@@ -426,7 +496,7 @@ function escape(k){
   if(lives<=0)gameOver();
 }
 function start(){
-  score=0;lives=3;kills=0;combo=0;level=1;beatCount=0;bonus=null;
+  score=0;lives=3;kills=0;combo=0;level=1;beatCount=0;bonus=null;big=null;drawBig();
   invaders.fill(null);cells.forEach((c,k)=>drawCell(k));
   document.getElementById('over').classList.remove('show');
   document.getElementById('attractMsg').style.display='none';
@@ -444,7 +514,7 @@ function gameOver(){
   document.getElementById('finalBest').textContent='HI '+pad6(best)+'  /  LEVEL '+level;
   document.getElementById('over').classList.add('show');
   document.getElementById('btnStart').classList.add('blink');
-  invaders.fill(null);bonus=null;attract=true;               // 背後でアトラクト再開
+  invaders.fill(null);bonus=null;big=null;drawBig();attract=true;               // 背後でアトラクト再開
   updateHud();log('GAME OVER - '+pad6(score));
 }
 // アトラクト: 誰も遊んでいない間、隊列が行進する
@@ -513,6 +583,9 @@ const BOOM_ROWS=['....O.O....','.O..O.O..O.','..O.OOO.O..','O..O.O.O..O',
                  '..OO...OO..','O..O.O.O..O','..O..O..O..','....O.O....'];
 function drawCell(k){
   let svg='';
+  const underBig=!!(big&&big.cells.includes(k));
+  cells[k].classList.toggle('bigc',underBig);
+  if(underBig){cells[k].innerHTML=`<span class="kn">${noteName(cellNote(k))}</span>`;return;}
   if(bonus&&bonus.k===k)svg=sprite(BONUS_ROWS,PAL_GREEN,'bonus');
   else if(invaders[k]){const a=Math.min(invaders[k].age,3);
     svg=sprite(monkeyRows(a>=2?EYE_PANIC:EYE_CALM,frame?LEG_WIDE:LEG_STAND),palOrange(a),a>=3?'urgent':'');}
@@ -642,6 +715,18 @@ function drop(n){                                    // 逃げられた = 音が
 function aiFill(k){                                  // AI モンキー撃破: コード上を駆け上がる
   const tn=chordTones(chord()),base=60+root;
   for(let i=0;i<4;i++)setTimeout(()=>voice(base+tn[i%3]+(i>=3?12:0),.24,.22,'square',2,true),i*62);
+}
+// デカいモンキー: 出てくるときは低いうなり。倒したら 4 マスの音ではなく「いまのコード」を鳴らす (濁らないように)
+function bigAppearSound(){
+  const r=36+root+chord().d;
+  voice(r,.5,.26,'square',2,false);setTimeout(()=>voice(r-12,.6,.22,'square',1,false),120);
+  noise(.4,.12,'lowpass',300);
+}
+function bigFanfare(){
+  const tn=chordTones(chord()), b=48+root;
+  kick(.8);
+  tn.forEach(x=>voice(b+x,.9,.10,'square',2,true));                       // 和音をどんと
+  [0,1,2,3].forEach(i=>setTimeout(()=>voice(b+12+tn[i%3]+(i===3?12:0),.3,.2,'square',2,true),90+i*70));
 }
 function bonusSound(){voice(72+root+chordTones(chord())[0],.09,.13,'square',1,true);}
 function click(accent){voice(accent?93:88,.045,accent?.26:.16,'square',1,false);}
