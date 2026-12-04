@@ -932,6 +932,9 @@
   .score-grid .sc.on:not(.dot) { background:var(--muted); }         /* 楽譜に無いステップ */
   .score-grid .sc.head { box-shadow:0 0 0 2px var(--ink); }
   .score-row.done .score-ch::after { content:" ✓"; color:#FF5C00; }
+  /* 本体でいま選んでいるパート (= その ch) の箱にオレンジの枠。本体の MODE_UI 通知が正 (2026-12-04) */
+  .score-row.cur .score-grid { box-shadow:0 0 0 3px #FF5C00; }
+  .score-row.cur .score-ch { color:#FF5C00; }
   .score-free { display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:600; color:#FF5C00;
     letter-spacing:.04em; }
   .score-free.hit { background:#FFD9C2; }
@@ -3296,6 +3299,7 @@ async function connectSlot(slot) {
       slot.connected = false;
       slot.pk = null;
       slot.lastChannel = null;
+      slot.curPart = null; scoreCurRefresh(slot);
       updateSlotUI(slot);
       log("sys", `スロット${slot.id}: 切断されました (全ノート停止を送信)`);
     });
@@ -3306,6 +3310,12 @@ async function connectSlot(slot) {
     //   ただしログ通知は絞る (4台同時なので、要らない通知で BLE を埋めない)。KEY は STEP を使う時だけ購読
     pk.on("step",     e => stepOnReport(slot, e));             // 本体が ON/OFF した
     pk.on("partdown", e => { if (slot.legacy?.on) { slot.legacy.sel = e.key; legacyRefreshUI(slot); } });
+    // 本体でいま選んでいるパート (MODE_UI = 変わった時だけ届く。接続直後に1回名乗る)。楽譜のその ch の箱に枠を付ける
+    pk.on("modeui", e => {
+      slot.curPart = e.currentMode === FN_PART ? e.previousMode : e.currentMode;   // Fn (設定) 中は戻り先のパート
+      if (slot.legacy?.on && slot.curPart < 7) { slot.legacy.sel = slot.curPart; legacyRefreshUI(slot); }
+      scoreCurRefresh(slot);
+    });
     pk.on("slotdump", d => stepOnSlotDump(slot, d));
     await pk.connect({ debug: true });
     slot.pk = pk;
@@ -3313,7 +3323,7 @@ async function connectSlot(slot) {
     slot.stepSeen = false; slot.mirrorHeard = new Set(); slot.currentStep = null;
     // 通知は SYSTEM (caps/claim) だけ残す。SONG は STEP の取り込み中だけ一時的に開ける
     pk.unsubscribeCat(DBG_CAT_SONG).catch(()=>{});
-    pk.unsubscribeCat(DBG_CAT_MODE).catch(()=>{});
+    pk.subscribeCat(DBG_CAT_MODE).catch(()=>{});   // MODE_UI (いまのパート) だけ。変わった時だけ 1 パケット
     updateSlotUI(slot);
     log("sys", `スロット${slot.id}: 接続 ${pk.device.name || "(no name)"}`);
     // v2.3: TRANCE につないだら**全パートを STEP にする** (ユーザー指示 2026-09-26。パッドに戻すのは各行の STEP で)。
@@ -3413,6 +3423,8 @@ function processMidiEvent(slot, ts13, status, d1, d2in) {
 
   // v1.2: 内部用 CC を傍受 (ステップ追跡 + ドラムボイス追跡)
   if (cmd === 0xB0) {
+    // 本体でパートキーを押した (CC0-6 = P1-P7 の通知)。楽譜のいまの ch の枠を動かす (MODE_UI が来ない場合の控え)
+    if (channel === 0 && d1 < 7 && d2 > 0 && slot.curPart !== d1) { slot.curPart = d1; scoreCurRefresh(slot); }
     if (d1 === CC_BAR_SYNC) {
       songMirrorStepEnd(slot);                    // 曲モード: 前のステップで本体が鳴らさなかった ON を消す
       slot.currentStep = d2 & 0x0F;
@@ -3723,6 +3735,7 @@ function buildScore(score) {
       const lane = pl.lanes[ch];
       const row = document.createElement("div");
       row.className = "score-row" + (lane === undefined ? " blank" : "");
+      row.id = `scRow${slot.id}-${ch}`;
       const grid = lane === "free"
         ? `<div class="score-grid score-free" id="scFree${slot.id}">FREE</div>`
         : `<div class="score-grid${lane && lane.length ? "" : " empty"}" id="scGrid${slot.id}-${ch}">` +
@@ -3848,6 +3861,12 @@ function bandLedOff(slot) {
   if (!slot.bandLed) return;
   slot.bandLed = false;
   slot.pk?.ledClear().catch(() => {});
+}
+// 楽譜のカード: 本体でいま選んでいるパートの ch (P1-P7 = ch1-7) の箱をオレンジ枠に。つないでいない台は枠なし
+const FN_PART = 7;
+function scoreCurRefresh(slot) {
+  const ch = slot.connected && slot.curPart != null && slot.curPart < FN_PART ? slot.curPart + 1 : 0;
+  document.querySelectorAll(`#slot${slot.id} .score-row`).forEach(r => r.classList.toggle("cur", r.id === `scRow${slot.id}-${ch}`));
 }
 function scoreRefresh(slot) {
   if (slot.bandLed && slot.legacy?.lanes.some(ln => ln.grid.some(Boolean))) bandLedOff(slot);
