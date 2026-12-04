@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>STEP INVADERS 2P</title>
+<meta name="theme-color" content="#07080a">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="INVADERS 2P">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<script>if('serviceWorker'in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  /* ═══════════ STEP INVADERS の 2 人対戦版。見た目は 1P 版 (invaders.html) と同じ筐体 ═══════════ */
+  :root{
+    --bg:#07080a; --cell:#0f1217; --line:#232a34; --txt:#d8dde3; --dim:#5d6570;
+    --teal:#5ad6c8; --green:#7fd15a; --orange:#f0912e; --red:#e8503f; --yellow:#f2d43c;
+    --p1:#5ad6c8; --p2:#ff6fae;
+  }
+  *{box-sizing:border-box;border-radius:0}
+  html{background:var(--bg)}
+  body{font-family:'Press Start 2P',ui-monospace,monospace;margin:0 auto;color:var(--txt);background:transparent;
+    max-width:1500px;padding:12px 14px 24px;overscroll-behavior:none;
+    image-rendering:pixelated;-webkit-font-smoothing:none}
+  body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px);
+    animation:flicker 5s steps(30) infinite}
+  @keyframes flicker{0%,97%{opacity:1}98%{opacity:.86}99%{opacity:1}}
+  #stars{position:fixed;inset:0;z-index:-1;pointer-events:none}
+
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+  header .back{font-size:12px;color:var(--dim);text-decoration:none}
+  header .back:hover{color:var(--teal)}
+  h1{font-size:15px;font-weight:400;letter-spacing:.06em;margin:0;color:var(--teal);
+     text-shadow:2px 0 var(--red),-2px 0 #3a6fd8,0 0 16px rgba(90,214,200,.55)}
+  h1 em{font-style:normal;color:var(--p2)}
+
+  button{font-family:inherit;font-size:9px;letter-spacing:.04em;padding:9px 12px;line-height:1.4;
+    border:2px solid var(--line);background:transparent;color:var(--txt);cursor:pointer;
+    box-shadow:3px 3px 0 #000}
+  button:hover{border-color:var(--teal);color:var(--teal)}
+  button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #000}
+  button.primary{border-color:var(--teal);color:var(--teal)}
+  button.primary:hover{background:var(--teal);color:var(--bg)}
+  button.on{background:var(--teal);border-color:var(--teal);color:var(--bg)}
+  button.p1{border-color:var(--p1);color:var(--p1)}
+  button.p2{border-color:var(--p2);color:var(--p2)}
+  button.p2:hover{background:var(--p2);color:var(--bg)}
+  button.p1:hover{background:var(--p1);color:var(--bg)}
+  select{font-family:inherit;font-size:9px;color:var(--txt);background:#0b0e12;border:2px solid var(--line);
+    padding:5px 4px;box-shadow:2px 2px 0 #000;cursor:pointer;max-width:118px}
+  select:hover{border-color:var(--teal);color:var(--teal)}
+  select option{background:#0b0e12;color:var(--txt)}
+
+  /* ── 筐体: [P1 の画面] [中央パネル] [P2 の画面] ── */
+  .cab{display:grid;grid-template-columns:auto minmax(190px,240px) auto;gap:22px;align-items:start;justify-content:center;position:relative}
+  .side{display:flex;flex-direction:column;gap:8px}
+  .pbar{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;min-height:46px}
+  .pbar .tag{font-size:14px;padding:6px 8px;border:2px solid currentColor;line-height:1}
+  .side.p1 .tag{color:var(--p1)} .side.p2 .tag{color:var(--p2)}
+  .stat .k{font-size:8px;color:var(--dim);letter-spacing:.1em;display:block;margin-bottom:6px}
+  .stat .v{font-size:17px;line-height:1}
+  .side.p1 .score{color:var(--p1);text-shadow:0 0 12px rgba(90,214,200,.4)}
+  .side.p2 .score{color:var(--p2);text-shadow:0 0 12px rgba(255,111,174,.4)}
+  .lives svg{width:16px;height:10px;margin-right:4px;vertical-align:middle}
+  .dev{font-size:8px;color:var(--dim);margin-left:auto}
+  .dev.ok{color:var(--green)}
+  .cwrap{display:flex;align-items:center;gap:8px;min-height:12px}
+  .combo{font-size:9px;color:var(--orange);white-space:nowrap}
+  .cmeter{flex:1;max-width:160px;height:7px;background:#161b22;border:1px solid #232a34}
+  .cmeter i{display:block;height:100%;width:0;background:var(--orange);box-shadow:0 0 8px var(--orange);transition:width .12s}
+
+  .screen{position:relative;border:3px solid #2b333e;border-radius:14px;padding:8px;background:#000;
+    box-shadow:0 0 0 2px #000, 0 0 26px rgba(90,214,200,.10), inset 0 0 44px rgba(90,214,200,.06)}
+  .side.p2 .screen{box-shadow:0 0 0 2px #000, 0 0 26px rgba(255,111,174,.12), inset 0 0 44px rgba(255,111,174,.06)}
+  .screen.shake{animation:shake .22s steps(4)}
+  @keyframes shake{25%{transform:translate(-3px,2px)}50%{transform:translate(3px,-2px)}75%{transform:translate(-2px,-2px)}}
+  .board{position:relative;aspect-ratio:1;height:min(66vh,calc((100vw - 330px) / 2),540px);flex:none;
+    display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(4,1fr);gap:5px;
+    background:#000;touch-action:manipulation;overflow:hidden}
+  .board::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:4;
+    background:radial-gradient(ellipse at 50% 45%,transparent 52%,rgba(0,0,0,.55) 100%)}
+  .cell{position:relative;border:1px solid #1a1f27;background:var(--cell);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;user-select:none;-webkit-user-select:none}
+  .cell .kn{position:absolute;bottom:4px;right:5px;font-size:7px;color:#2f3843}
+  .cell .kb{position:absolute;top:4px;left:5px;font-size:7px;color:#262d37}
+  .cell svg{width:58%;height:58%;display:block;shape-rendering:crispEdges}
+  .cell svg.urgent{animation:bl .44s steps(2) infinite}
+  .cell svg.bonus{filter:drop-shadow(0 0 5px #00cc44)}
+  .cell svg.atk{filter:drop-shadow(0 0 6px var(--p2))}
+  .side.p2 .cell svg.atk{filter:drop-shadow(0 0 6px var(--p1))}
+  .cell.flash{background:var(--teal);box-shadow:0 0 16px var(--teal)}
+  .side.p2 .cell.flash{background:var(--p2);box-shadow:0 0 16px var(--p2)}
+  .cell.bad{background:#3a1512;box-shadow:inset 0 0 12px var(--red)}
+  .cell.ct{background:#151d21;box-shadow:inset 0 0 0 1px rgba(90,214,200,.16)}
+  .cell.ct .kn{color:var(--teal);opacity:.75}
+  .board.pulse{box-shadow:inset 0 0 0 2px rgba(90,214,200,.55)}
+  .pop{position:absolute;left:50%;top:34%;transform:translateX(-50%);font-size:8px;color:var(--yellow);
+    pointer-events:none;z-index:6;white-space:nowrap;animation:pop .75s steps(12) forwards;text-shadow:1px 1px 0 #000}
+  @keyframes pop{to{transform:translate(-50%,-26px);opacity:0}}
+  .banner{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:7;text-align:center;
+    font-size:15px;line-height:1.6;color:var(--yellow);text-shadow:3px 3px 0 #000,0 0 18px rgba(242,212,60,.6);pointer-events:none}
+  .banner.show{display:flex;animation:bpop .9s steps(8) forwards}
+  @keyframes bpop{0%{transform:scale(.6);opacity:0}30%{transform:scale(1);opacity:1}80%{opacity:1}100%{opacity:0}}
+  /* 脱落した側の盤面 */
+  .outmask{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;
+    background:rgba(0,0,0,.74);font-size:14px;color:var(--red);text-shadow:2px 2px 0 #000;letter-spacing:.1em}
+  .outmask.show{display:flex}
+  .strip{display:grid;grid-template-columns:repeat(16,1fr);gap:2px;margin-top:8px}
+  .strip i{height:6px;background:#161b22;border:1px solid #232a34;display:block}
+  .strip i.beat{background:#1d2630;border-color:#2f3a46}
+  .strip i.on{background:var(--teal);box-shadow:0 0 8px var(--teal);border-color:var(--teal)}
+  .strip i.on.beat{background:var(--yellow);box-shadow:0 0 10px var(--yellow);border-color:var(--yellow)}
+
+  /* ── 中央パネル (共通: テンポ・コード・スタート) ── */
+  .mid{display:flex;flex-direction:column;gap:14px;padding-top:56px;min-width:0}
+  .mid .row{display:flex;gap:16px;flex-wrap:wrap}
+  .mid .v.sm{font-size:11px;color:var(--txt)}
+  .wins{font-size:11px;letter-spacing:.06em}
+  .wins .a{color:var(--p1)} .wins .b{color:var(--p2)}
+  #msg{font-size:8.5px;color:var(--dim);line-height:1.9}
+  .ctrl{display:flex;gap:8px;flex-wrap:wrap}
+  .blink{animation:bl 1s steps(2) infinite}
+  @keyframes bl{50%{opacity:.2}}
+
+  /* ── 決着 ── */
+  #over{position:absolute;inset:-6px;background:rgba(0,0,0,.86);display:none;
+    flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:20;text-align:center;padding:12px}
+  #over.show{display:flex}
+  #over .t{font-size:26px;letter-spacing:.1em;text-shadow:3px 3px 0 #000}
+  #over .s{font-size:12px;line-height:2}
+  #over .s .a{color:var(--p1)} #over .s .b{color:var(--p2)}
+
+  #rotate{display:none;font-size:8px;color:var(--orange);margin:0 0 10px;line-height:1.8}
+  /* 狭い画面: 中央パネルを上に、2 つの盤面を横に並べる */
+  @media (max-width:820px), (orientation:portrait){
+    .cab{grid-template-columns:auto auto;grid-template-areas:"mid mid" "a b";gap:12px}
+    .side.p1{grid-area:a} .side.p2{grid-area:b} .mid{grid-area:mid;padding-top:0}
+    .board{height:min(52vh,calc(50vw - 40px),540px);gap:3px}
+    .pbar{gap:10px;min-height:0}
+    .stat .v{font-size:12px}
+    .cell .kb{display:none}
+  }
+  @media (orientation:portrait){ #rotate{display:block} }
+  .console{height:66px;overflow:auto;background:#000;border:2px solid var(--line);padding:8px;
+    font-size:8px;line-height:2;color:var(--green)}
+  h2{font-size:8px;color:var(--dim);letter-spacing:.14em;margin:0 0 8px}
+</style>
+</head>
+<body>
+  <canvas id="stars"></canvas>
+
+  <header>
+    <a class="back" href="index.html">‹</a>
+    <h1>STEP INVADERS <em>2P</em></h1>
+    <span style="flex:1"></span>
+    <button class="p1" id="btnConnect1">＋ P1</button>
+    <button class="p2" id="btnConnect2">＋ P2</button>
+  </header>
+  <div id="rotate">▶ 横向きがおすすめ</div>
+
+  <div class="cab" id="cab">
+    <div class="side p1" id="side0"></div>
+
+    <div class="mid">
+      <div class="wins">WINS <span class="a" id="w0">0</span> - <span class="b" id="w1">0</span></div>
+      <div class="row">
+        <span class="stat"><span class="k">LEVEL</span><span class="v sm" id="level">1</span></span>
+        <span class="stat"><span class="k">BPM</span><span class="v sm" id="bpmv">---</span></span>
+        <span class="stat"><span class="k">CHORD</span><span class="v sm" id="chordv">-</span></span>
+      </div>
+      <div class="row">
+        <span class="stat"><span class="k">KEY</span><select id="rootSel"></select></span>
+        <span class="stat"><span class="k">SCALE</span><select id="scaleSel"></select></span>
+      </div>
+      <div class="ctrl">
+        <button class="primary" id="btnStart">▶ START</button>
+        <button id="btnBand" class="on">♪ BAND</button>
+        <button id="btnMetro">♩ CLICK</button>
+      </div>
+      <div id="msg">2人で同時に、自分の盤面のモンキーを捕まえる。<br>
+        先に3匹逃がした方の負け。<br>
+        8コンボごとに相手へ1匹送りこむ。<br>
+        緑のAIモンキーは早い者勝ち。<br><br>
+        キーボード<br>P1: 1234/QWER/ASDF/ZXCV<br>P2: 7890/UIOP/JKL;/M,./</div>
+    </div>
+
+    <div class="side p2" id="side1"></div>
+
+    <div id="over">
+      <span class="t blink" id="overT">P1 WIN</span>
+      <span class="s" id="overS"></span>
+      <button class="primary" id="btnRetry">RETRY</button>
+    </div>
+  </div>
+
+  <div style="margin-top:40vh">
+    <h2>CONSOLE</h2>
+    <div class="console" id="log"></div>
+  </div>
+
+<!-- BLE 層は ponkey.js 経由。2 台つなげば 1 台目 = P1、2 台目 = P2 -->
+<script src="./ponkey.js"></script>
+<script>
+// ============================================================ 定数 (invaders.html と同じ)
+const CC_PLAY_STOP=0x40, CC_BPM=0x41, CC_BAR_SYNC=0x54;
+
+// ============================================================ 音楽 (invaders.html と同じ写像。2 人とも同じ音の盤面で戦う)
+const SCALES=[
+  {id:'minpenta',name:'マイナーペンタ',iv:[0,3,5,7,10],   minor:true },
+  {id:'majpenta',name:'メジャーペンタ',iv:[0,2,4,7,9],    minor:false},
+  {id:'minor',   name:'マイナー',      iv:[0,2,3,5,7,8,10],minor:true },
+  {id:'major',   name:'メジャー',      iv:[0,2,4,5,7,9,11],minor:false},
+  {id:'dorian',  name:'ドリアン',      iv:[0,2,3,5,7,9,10],minor:true },
+  {id:'okinawa', name:'琉球',          iv:[0,4,5,7,11],    minor:false},
+  {id:'blues',   name:'ブルース',      iv:[0,3,5,6,7,10],  minor:true },
+  {id:'firm',    name:'ファーム既定',  iv:null,            minor:false},
+];
+const SCALE_BY_ID=Object.fromEntries(SCALES.map(s=>[s.id,s]));
+const KEY_NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const LEAD_BASE=60;
+let scaleId='minpenta', root=0;
+try{scaleId=localStorage.getItem('ponkey_inv_scale')||scaleId;
+    root=+localStorage.getItem('ponkey_inv_root')||0;}catch(e){}
+if(!SCALE_BY_ID[scaleId])scaleId='minpenta';
+function cellNote(k){
+  const sc=SCALE_BY_ID[scaleId];
+  if(!sc.iv)return NOTE_TABLE_NORMAL[k];
+  const idx=(3-Math.floor(k/4))*4+(k%4);
+  return LEAD_BASE+root+Math.floor(idx/sc.iv.length)*12+sc.iv[idx%sc.iv.length];
+}
+function noteName(n){return KEY_NAMES[((n%12)+12)%12];}
+const PROG_MINOR=[{d:0,q:'m'},{d:8,q:''},{d:3,q:''},{d:10,q:''}];
+const PROG_MAJOR=[{d:0,q:''},{d:7,q:''},{d:9,q:'m'},{d:5,q:''}];
+let barIdx=0;
+function prog(){return SCALE_BY_ID[scaleId].minor?PROG_MINOR:PROG_MAJOR;}
+function chord(){const p=prog();return p[((barIdx%p.length)+p.length)%p.length];}
+function chordTones(c){return c.q==='m'?[c.d,c.d+3,c.d+7]:[c.d,c.d+4,c.d+7];}
+function chordName(c){return KEY_NAMES[(root+c.d+12)%12]+c.q;}
+function chordPcs(){return chordTones(chord()).map(x=>(root+x+120)%12);}
+function chordCells(){
+  const pcs=chordPcs(), out=[];
+  for(let k=0;k<16;k++)if(pcs.includes(((cellNote(k)%12)+12)%12))out.push(k);
+  return out;
+}
+
+// ============================================================ プレイヤー
+// キーボード: 左手 = P1、右手 = P2。行は盤面の上→下。e.code で引くので JIS 配列でも同じ位置。
+const KEYMAP=[
+  ['Digit1','Digit2','Digit3','Digit4','KeyQ','KeyW','KeyE','KeyR','KeyA','KeyS','KeyD','KeyF','KeyZ','KeyX','KeyC','KeyV'],
+  ['Digit7','Digit8','Digit9','Digit0','KeyU','KeyI','KeyO','KeyP','KeyJ','KeyK','KeyL','Semicolon','KeyM','Comma','Period','Slash'],
+];
+const KEYLABEL=[['1','2','3','4','Q','W','E','R','A','S','D','F','Z','X','C','V'],
+                ['7','8','9','0','U','I','O','P','J','K','L',';','M',',','.','/']];
+const PAN=[-.55,.55];                     // P1 は左、P2 は右から聞こえる
+const players=[0,1].map(i=>({
+  i, dev:null, curKit:0, cells:[], inv:new Array(16).fill(null),
+  score:0, lives:3, combo:0, kills:0, out:false, wins:0, el:{},
+}));
+const opp=p=>players[1-p.i];
+
+// ============================================================ 共通状態
+let bpm=120, ccBpm=null, stepMs=null, lastStepAt=0, prevStep=null;
+let playing=false, attract=true, level=1, barsPlayed=0;
+let beatCount=0, lastBeatAt=0, nextBeat=0, frame=0;
+let bonus=null;                           // AI モンキーは 2 人の盤面に同時に出る。先に撃った方のもの
+let attractCol=0, attractRow=0;
+function log(m){const e=document.getElementById('log');e.innerHTML+=`&gt; ${m}<br>`;e.scrollTop=e.scrollHeight;}
+function pad6(n){return String(n).padStart(6,'0');}
+
+// ============================================================ 盤面を 2 つ組み立てる
+function buildSide(p){
+  const s=document.getElementById('side'+p.i);
+  s.innerHTML=`
+    <div class="pbar">
+      <span class="tag">P${p.i+1}</span>
+      <span class="stat"><span class="k">SCORE</span><span class="v score">000000</span></span>
+      <span class="stat"><span class="k">MONKEYS</span><span class="v lives"></span></span>
+      <span class="dev">TAP / KEY</span>
+    </div>
+    <div class="cwrap"><span class="combo"></span><span class="cmeter"><i></i></span></div>
+    <div class="screen">
+      <div class="board">
+        <div class="banner"></div>
+        <div class="outmask">OUT</div>
+      </div>
+      <div class="strip"></div>
+    </div>`;
+  p.el={side:s,score:s.querySelector('.score'),lives:s.querySelector('.lives'),dev:s.querySelector('.dev'),
+        combo:s.querySelector('.combo'),cmeter:s.querySelector('.cmeter i'),screen:s.querySelector('.screen'),
+        board:s.querySelector('.board'),banner:s.querySelector('.banner'),out:s.querySelector('.outmask'),
+        leds:[]};
+  for(let k=0;k<16;k++){
+    const c=document.createElement('div');c.className='cell';
+    c.addEventListener('pointerdown',e=>{e.preventDefault();hit(p,k);});
+    p.el.board.appendChild(c);p.cells.push(c);
+  }
+  const st=s.querySelector('.strip');
+  for(let i=0;i<16;i++){const e=document.createElement('i');if(i%4===0)e.className='beat';st.appendChild(e);p.el.leds.push(e);}
+}
+players.forEach(buildSide);
+addEventListener('keydown',e=>{
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.target.tagName==='SELECT')return;
+  for(const p of players){const k=KEYMAP[p.i].indexOf(e.code);
+    if(k>=0){e.preventDefault();hit(p,k);return;}}
+  if(e.code==='Space'||e.code==='Enter'){e.preventDefault();if(!playing)start();}
+});
+
+// ============================================================ BLE (1 台目 = P1、2 台目 = P2。クロックは P1 に従う)
+function writeMIDI(dev,s,d1,d2){return dev.sendMIDI(s,d1,d2).catch(()=>{});}
+async function connect(p){ try{
+  if(p.dev){try{p.dev.disconnect();}catch(_){}p.dev=null;renderDev(p);return;}   // もう一度押すと切断
+  log('P'+(p.i+1)+' SCANNING...');
+  const pk=new Ponkey();
+  pk.on('disconnect',()=>{if(p.dev===pk){p.dev=null;renderDev(p);log('P'+(p.i+1)+' DISCONNECTED');}});
+  pk.on('note',ev=>{ if(!ev.on)return;
+    const k=Ponkey.keyFromNote(ev.ch,ev.note,p.curKit); if(k!=null)hit(p,k); });
+  pk.on('cc',ev=>{
+    if(ev.cc===Ponkey.CC.VOICE_SELECT && (ev.val>>4)===0) p.curKit=ev.val&15;
+    if(p.i!==0||ev.ch!==0)return;
+    if(ev.cc===CC_BAR_SYNC)onStep(ev.val);
+    else if(ev.cc===CC_BPM){ccBpm=ev.val+60;bpm=ccBpm;setBpmView();} });
+  await pk.connect({debug:false});
+  p.dev=pk;renderDev(p);
+  log('P'+(p.i+1)+' READY - '+(pk.device.name||'PONKEY'));
+}catch(e){log('ERROR: '+e);} }
+function renderDev(p){
+  p.el.dev.textContent=p.dev?((p.dev.device&&p.dev.device.name)||'PONKEY')+' ✓':'TAP / KEY';
+  p.el.dev.classList.toggle('ok',!!p.dev);
+  const b=document.getElementById('btnConnect'+(p.i+1));
+  b.textContent=p.dev?'✕ P'+(p.i+1):'＋ P'+(p.i+1);
+}
+document.getElementById('btnConnect1').onclick=()=>connect(players[0]);
+document.getElementById('btnConnect2').onclick=()=>connect(players[1]);
+function setBpmView(){
+  document.getElementById('bpmv').textContent=Math.round(bpm);
+  if(delaySend&&bpm>20)delaySend.delayTime.setTargetAtTime(30/bpm,audioCtx.currentTime,.05);
+}
+function onStep(s){
+  const now=performance.now();
+  const bar=(prevStep!=null&&s<prevStep);
+  prevStep=s;
+  handleStep(s,now,bar);
+  if(lastStepAt){const dt=now-lastStepAt;
+    if(dt>40&&dt<2000){stepMs=stepMs==null?dt:stepMs*.8+dt*.2;
+      if(ccBpm==null){bpm=60000/(stepMs*4);setBpmView();}}}
+  lastStepAt=now;
+}
+
+// ============================================================ ゲームクロック (invaders.html と同じ)
+const deviceClockActive=()=>performance.now()-lastStepAt<600;
+let intStep=0;
+setInterval(()=>{
+  if(deviceClockActive())return;
+  const now=performance.now(), sMs=60000/bpm/4;
+  if(!nextBeat||now-nextBeat>600)nextBeat=now;
+  while(now>=nextBeat){
+    handleStep(intStep,nextBeat,intStep===0);
+    intStep=(intStep+1)%16;
+    nextBeat+=sMs;
+  }
+},12);
+function handleStep(s,now,bar){
+  players.forEach(p=>p.el.leds.forEach((e,i)=>e.classList.toggle('on',i===s)));
+  if(bar)onBar();
+  if(s%4===0)onBeat(now);
+  bandStep(s);
+}
+function onBeat(now){
+  lastBeatAt=now;beatCount++;
+  if(metroOn)click(beatCount%4===1);
+  frame^=1;
+  players.forEach(p=>{for(let k=0;k<16;k++)if(p.inv[k])drawCell(p,k);
+    p.el.board.classList.add('pulse');setTimeout(()=>p.el.board.classList.remove('pulse'),90);});
+  starBurst();
+  if(playing){spawnTick();bonusTick();}
+  else if(attract)attractStep();
+}
+function onBar(){
+  barIdx++;
+  updateChordView();
+  if(!playing)return;
+  // 2 人の腕の差で難しさが変わらないよう、レベルは小節数で共通に上がる
+  barsPlayed++;
+  if(barsPlayed%8===0){level++;document.getElementById('level').textContent=level;
+    players.forEach(p=>{if(!p.out)banner(p,'LEVEL '+level);});log('LEVEL '+level);}
+  for(const p of players){ if(p.out)continue;
+    for(let k=0;k<16;k++){const v=p.inv[k];if(!v)continue;
+      v.age++;
+      if(v.age>=4)escape(p,k);else drawCell(p,k);} }
+}
+function updateChordView(){
+  document.getElementById('chordv').textContent=chordName(chord());
+  const ct=chordCells();
+  players.forEach(p=>p.cells.forEach((c,k)=>c.classList.toggle('ct',ct.includes(k))));
+}
+
+// ============================================================ ゲーム本体
+// 湧く位置は 2 人共通 (公平)。片方だけ埋まっていたら、そちらは別の空きへ。
+function spawnTick(){
+  const cap=Math.min(2+level,8), p=Math.min(.22+level*.08,.8);
+  if(Math.random()>p)return;
+  const ct=chordCells(), useCt=Math.random()<.82, r=Math.random();
+  for(const pl of players){
+    if(pl.out||pl.inv.filter(Boolean).length>=cap)continue;
+    const empty=[];for(let k=0;k<16;k++)if(!pl.inv[k]&&!(bonus&&bonus.k===k))empty.push(k);
+    if(!empty.length)continue;
+    const pool=empty.filter(k=>ct.includes(k)), src=(pool.length&&useCt)?pool:empty;
+    const k=src[Math.floor(r*src.length)];
+    pl.inv[k]={age:0};drawCell(pl,k);
+  }
+}
+function bonusTick(){
+  if(bonus){
+    const prev=bonus.k; bonus.k++;
+    players.forEach(p=>drawCell(p,prev));
+    if(bonus.k>3){bonus=null;return;}
+    players.forEach(p=>drawCell(p,bonus.k));bonusSound();return;
+  }
+  if(level>=2&&Math.random()<.04){
+    bonus={k:0};
+    players.forEach(p=>{if(p.inv[0])p.inv[0]=null;drawCell(p,0);});   // 敵と重ならないよう最上段左はあける
+    bonusSound();log('AI MONKEY!');}
+}
+// 相手の盤面へ 1 匹送る。少し育った (目が黄色い) 状態で着弾するので猶予が短い
+function attack(from){
+  const to=opp(from); if(to.out)return;
+  const ct=chordCells(), empty=[];
+  for(let k=0;k<16;k++)if(!to.inv[k]&&!(bonus&&bonus.k===k))empty.push(k);
+  if(!empty.length)return;
+  const pool=empty.filter(k=>ct.includes(k)), src=pool.length?pool:empty;
+  const k=src[Math.floor(Math.random()*src.length)];
+  to.inv[k]={age:1,atk:true};drawCell(to,k);
+  popup(to,k,'ATTACK!',from.i?'var(--p2)':'var(--p1)');
+  attackSound(from);
+  log('P'+(from.i+1)+' → P'+(to.i+1)+' ATTACK');
+}
+function hit(p,k){
+  if(!playing||p.out)return;
+  const c=p.cells[k];
+  if(bonus&&bonus.k===k){
+    const pts=500+250*level;p.score+=pts;p.combo++;
+    bonus=null;players.forEach(q=>drawCell(q,k));explode(p,k);
+    flash(c);aiFill(p);popup(p,k,'AI +'+pts,'var(--green)');
+    msg(`<span style="color:var(--green)">P${p.i+1} AI MONKEY +${pts}</span>`);
+    afterHit(p);return;
+  }
+  if(p.inv[k]){
+    const now=performance.now(), beatMs=60000/bpm;
+    const off=Math.min(now-lastBeatAt,Math.max(0,lastBeatAt+beatMs-now));
+    const groove=off<90;
+    p.combo++;p.kills++;
+    const mult=1+Math.floor(p.combo/8);
+    const pts=100*mult*(groove?2:1);
+    p.score+=pts;
+    p.inv[k]=null;explode(p,k);flash(c);
+    shot(p,k,groove,p.combo);
+    popup(p,k,(groove?'GROOVE +':'+')+pts,groove?'var(--yellow)':(p.i?'var(--p2)':'var(--p1)'));
+    if(p.combo%8===0)attack(p);
+    afterHit(p);
+  }else{
+    p.combo=0;ghost(p,k);updateHud();
+    c.classList.add('bad');setTimeout(()=>c.classList.remove('bad'),110);
+  }
+}
+function afterHit(p){updateHud();checkLead();}
+function flash(c){c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),110);}
+function escape(p,k){
+  const n=cellNote(k);
+  p.inv[k]=null;drawCell(p,k);
+  p.lives--;p.combo=0;drop(p,n);updateHud();shake(p);
+  if(p.lives<=0){
+    p.out=true;p.inv.fill(null);for(let q=0;q<16;q++)drawCell(p,q);
+    p.el.out.classList.add('show');log('P'+(p.i+1)+' OUT');
+    const o=opp(p);
+    if(o.out)finish();
+    else{msg(`P${p.i+1} OUT!<br>P${o.i+1} は ${pad6(p.score)} を超えれば勝ち`);checkLead();}
+  }
+}
+// 片方が脱落したあと、残った方が点数で上回った瞬間に決着
+function checkLead(){
+  if(!playing)return;
+  const [a,b]=players;
+  if(a.out&&!b.out&&b.score>a.score)finish();
+  else if(b.out&&!a.out&&a.score>b.score)finish();
+}
+function finish(){
+  playing=false;
+  const [a,b]=players;
+  let w=null;
+  if(a.out&&!b.out)w=b; else if(b.out&&!a.out)w=a;
+  else w=a.score===b.score?null:(a.score>b.score?a:b);
+  if(w)w.wins++;
+  const t=document.getElementById('overT');
+  t.textContent=w?'P'+(w.i+1)+' WIN!':'DRAW';
+  t.style.color=w?(w.i?'var(--p2)':'var(--p1)'):'var(--yellow)';
+  document.getElementById('overS').innerHTML=
+    `<span class="a">P1 ${pad6(a.score)}</span><br><span class="b">P2 ${pad6(b.score)}</span><br>LEVEL ${level}`;
+  document.getElementById('over').classList.add('show');
+  document.getElementById('w0').textContent=a.wins;document.getElementById('w1').textContent=b.wins;
+  document.getElementById('btnStart').classList.add('blink');
+  bonus=null;attract=true;
+  players.forEach(p=>{p.inv.fill(null);p.el.out.classList.remove('show');});
+  if(w)winFanfare();
+  updateHud();log(w?'P'+(w.i+1)+' WIN':'DRAW');
+}
+function start(){
+  players.forEach(p=>{p.score=0;p.lives=3;p.kills=0;p.combo=0;p.out=false;p.inv.fill(null);
+    p.el.out.classList.remove('show');for(let k=0;k<16;k++)drawCell(p,k);banner(p,'READY?');});
+  level=1;barsPlayed=0;beatCount=0;bonus=null;
+  document.getElementById('level').textContent=level;
+  document.getElementById('over').classList.remove('show');
+  document.getElementById('btnStart').classList.remove('blink');
+  playing=true;attract=false;nextBeat=performance.now();
+  barIdx=-1;intStep=0;
+  ensureAudio();updateHud();updateChordView();msg('');
+  if(players[0].dev)writeMIDI(players[0].dev,0xB0,CC_PLAY_STOP,1);
+  log('GAME START');
+}
+function attractStep(){
+  attractCol=(attractCol+1)%4;
+  if(attractCol===0)attractRow=(attractRow+1)%4;
+  players.forEach(p=>{
+    p.inv.fill(null);
+    // P2 側は左右反転して行進 (向かい合う感じ)
+    for(let r=0;r<2;r++)for(let c=0;c<3;c++){
+      const col=(c+attractCol)%4, cc=p.i?3-col:col;
+      p.inv[((r+attractRow)%4)*4+cc]={age:r};}
+    for(let k=0;k<16;k++)drawCell(p,k);
+  });
+}
+
+function updateHud(){
+  for(const p of players){
+    p.el.score.textContent=pad6(p.score);
+    p.el.combo.textContent=p.combo>1?p.combo+' COMBO ×'+(1+Math.floor(p.combo/8)):'';
+    p.el.cmeter.style.width=(p.combo%8)/8*100+'%';
+    p.el.lives.innerHTML=LIFE.repeat(Math.max(0,p.lives))||'<span style="color:#5d6570">-</span>';
+  }
+}
+let msgTimer=null;
+const MSG_IDLE=document.getElementById('msg').innerHTML;
+function msg(h){const e=document.getElementById('msg');e.innerHTML=h;
+  clearTimeout(msgTimer);if(h)msgTimer=setTimeout(()=>{e.innerHTML=playing?'':MSG_IDLE;},1800);}
+function popup(p,k,text,color){if(!text)return;const d=document.createElement('div');d.className='pop';d.textContent=text;
+  d.style.color=color;p.cells[k].appendChild(d);setTimeout(()=>d.remove(),760);}
+function banner(p,text){const b=p.el.banner;b.textContent=text;
+  b.classList.remove('show');void b.offsetWidth;b.classList.add('show');
+  clearTimeout(b._t);b._t=setTimeout(()=>b.classList.remove('show'),900);}
+function shake(p){const s=p.el.screen;s.classList.add('shake');setTimeout(()=>s.classList.remove('shake'),230);}
+
+// ============================================================ ドット絵 (invaders.html と同じ PONKEY MONKEY)
+function sprite(rows,pal,cls){
+  const w=rows[0].length,h=rows.length;let out='';
+  for(let y=0;y<h;y++){const r=rows[y];let x=0;
+    while(x<w){const c=pal[r[x]];
+      if(!c){x++;continue;}
+      let n=1;while(x+n<w&&r[x+n]===r[x])n++;
+      out+=`<rect x="${x}" y="${y}" width="${n}" height="1" fill="${c}"/>`;x+=n;}}
+  return `<svg viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges"${cls?` class="${cls}"`:''}>${out}</svg>`;
+}
+const EYE_CALM =['KOKEEKEEKEEKOOK','KOKEEKEEKEEKOOK'];
+const EYE_PANIC=['KOEEEKEEKEEEEOK','KOEEKKEEKKEEEOK'];
+const LEG_STAND=['KOK.KOK.KOK.KOK','KOK.KOK.KOK.KOK','KK..KK..KK..KK.'];
+const LEG_WIDE =['KOKOK.KOK.KOKOK','OK.KOK.KOK.KOKO','K...KK..K...K.K'];
+function monkeyRows(eye,leg){return[
+  '...KKKKKKKKK...','..KOOOOOOOOOK..','.KOOOOOOOOOOOK.','KOOOOOOOOOOOOOK',
+  eye[0],eye[1],
+  'KOOOOOOOOOOOOOK','KOOOOOOOOOOOOOK','.KOOOOOOOOOOOK.',
+  leg[0],leg[1],leg[2]];}
+const EYE_COLORS=['#2266ff','#ffdd00','#ffffff','#e8503f'];
+const palOrange=age=>({O:'#ff8800',E:EYE_COLORS[age]});
+const BONUS_ROWS=[
+  '......OO.......','.......K.......','.......K.......',
+  '...KKKKKKKKK...','..KOOOOOOOOOK..','.KOOOOOOOOOOOK.','KOOOOOOOOOOOOOK',
+  'KOKEEKEEKEEKOOK','KOKEEKEEKEEKOOK',
+  'KOOOOOOOOOOOOOK','KOOOOOOOOOOOOOK','.KOOOOOOOOOOOK.',
+  'KOK.KOK.KOK.KOK','KOK.KOK.KOK.KOK','KK..KK..KK..KK.'];
+const PAL_GREEN={K:'#eeeeee',O:'#00cc44',E:'#ffdd00'};
+const BOOM_ROWS=['....O.O....','.O..O.O..O.','..O.OOO.O..','O..O.O.O..O',
+                 '..OO...OO..','O..O.O.O..O','..O..O..O..','....O.O....'];
+function labels(p,k){return `<span class="kn">${noteName(cellNote(k))}</span><span class="kb">${KEYLABEL[p.i][k]}</span>`;}
+function drawCell(p,k){
+  let svg='';
+  if(bonus&&bonus.k===k&&!p.out)svg=sprite(BONUS_ROWS,PAL_GREEN,'bonus');
+  else if(p.inv[k]){const v=p.inv[k],a=Math.min(v.age,3);
+    svg=sprite(monkeyRows(a>=2?EYE_PANIC:EYE_CALM,frame?LEG_WIDE:LEG_STAND),palOrange(a),
+      (a>=3?'urgent ':'')+(v.atk?'atk':''));}
+  p.cells[k].innerHTML=svg+labels(p,k);
+}
+function explode(p,k){
+  p.cells[k].innerHTML=sprite(BOOM_ROWS,{O:'#f2d43c'})+labels(p,k);
+  setTimeout(()=>drawCell(p,k),150);
+}
+const LIFE=sprite(monkeyRows(EYE_CALM,LEG_STAND).slice(0,9),palOrange(0));
+
+// ============================================================ 星空
+const cv=document.getElementById('stars'), cx=cv.getContext('2d');
+let stars=[], boost=0;
+function resize(){cv.width=innerWidth;cv.height=innerHeight;
+  stars=Array.from({length:70},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,
+    s:Math.random()*1.6+.4,c:Math.random()<.18?'#5ad6c8':Math.random()<.2?'#ff6fae':'#39414c'}));}
+addEventListener('resize',resize);resize();
+function starBurst(){boost=2.4;}
+(function loop(){
+  cx.clearRect(0,0,cv.width,cv.height);
+  for(const st of stars){
+    st.y+=st.s*(1+boost);
+    if(st.y>cv.height){st.y=-2;st.x=Math.random()*cv.width;}
+    cx.fillStyle=st.c;cx.fillRect(st.x|0,st.y|0,st.s<1?1:2,st.s<1?1:2);
+  }
+  if(boost>0)boost=Math.max(0,boost-.12);
+  requestAnimationFrame(loop);
+})();
+
+// ============================================================ サウンド
+// 2 人の音は同じスケール/コードの上に乗るので、対戦そのものが 2 声の合奏になる。
+// P1 = 矩形波・左、P2 = のこぎり波・右 で聞き分けられる。
+let audioCtx=null, master=null, delaySend=null, noiseBuf=null, pans=[];
+let metroOn=false, bandOn=true;
+function ensureAudio(){
+  if(!audioCtx){
+    audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    master=audioCtx.createGain();master.gain.value=.8;master.connect(audioCtx.destination);
+    const d=audioCtx.createDelay(1.2),fb=audioCtx.createGain(),wet=audioCtx.createGain();
+    d.delayTime.value=30/bpm;fb.gain.value=.28;wet.gain.value=.18;
+    d.connect(fb);fb.connect(d);d.connect(wet);wet.connect(master);
+    delaySend=d;
+    pans=PAN.map(v=>{if(!audioCtx.createStereoPanner)return master;
+      const sp=audioCtx.createStereoPanner();sp.pan.value=v;sp.connect(master);return sp;});
+  }
+  if(audioCtx.state==='suspended')audioCtx.resume();
+}
+function midiToFreq(n){return 440*Math.pow(2,(n-69)/12);}
+function voice(note,dur,vol,type,layers,send,out){
+  if(!audioCtx)return;
+  const t=audioCtx.currentTime,f=midiToFreq(note);
+  const g=audioCtx.createGain();
+  g.gain.setValueAtTime(0,t);
+  g.gain.linearRampToValueAtTime(vol,t+.006);
+  g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+  g.connect(out||master);if(send&&delaySend)g.connect(delaySend);
+  for(let i=0;i<layers;i++){
+    const o=audioCtx.createOscillator(),lg=audioCtx.createGain();
+    o.type=i?'triangle':type;o.frequency.value=f*(i+1);
+    lg.gain.value=i?.30/i:1;
+    o.connect(lg);lg.connect(g);o.start(t);o.stop(t+dur+.04);
+  }
+}
+function noise(dur,vol,type,freq,q,out){
+  if(!audioCtx)return;
+  if(!noiseBuf){const len=(audioCtx.sampleRate*.4)|0;
+    noiseBuf=audioCtx.createBuffer(1,len,audioCtx.sampleRate);
+    const d=noiseBuf.getChannelData(0);for(let i=0;i<len;i++)d[i]=Math.random()*2-1;}
+  const t=audioCtx.currentTime,s=audioCtx.createBufferSource(),
+        f=audioCtx.createBiquadFilter(),g=audioCtx.createGain();
+  s.buffer=noiseBuf;f.type=type;f.frequency.value=freq;if(q)f.Q.value=q;
+  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  s.connect(f);f.connect(g);g.connect(out||master);s.start(t);s.stop(t+dur+.02);
+}
+function kick(v){if(!audioCtx)return;const t=audioCtx.currentTime;
+  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type='sine';o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(45,t+.10);
+  g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+.20);
+  o.connect(g);g.connect(master);o.start(t);o.stop(t+.24);}
+function snare(){noise(.13,.30,'bandpass',1900,1.0);}
+function hat(open){noise(open?.10:.032,open?.14:.10,'highpass',7600);}
+function bandStep(s){
+  if(!bandOn||!audioCtx)return;
+  if(s===0||s===6||s===10)kick(s===0?.7:.5);
+  if(s===4||s===12)snare();
+  if(s%2===0)hat(s===14);
+  const bass=36+root+chord().d;
+  if(s===0){voice(bass,.34,.30,'triangle',1,false);pad();}
+  else if(s===6) voice(bass,   .22,.20,'triangle',1,false);
+  else if(s===10)voice(bass+7, .22,.20,'triangle',1,false);
+  else if(s===14)voice(bass+12,.16,.16,'triangle',1,false);
+}
+function pad(){
+  const dur=Math.min(3.2,60/bpm*3.4);
+  chordTones(chord()).forEach(x=>voice(48+root+x,dur,.05,'triangle',1,false));
+}
+const WAVE=['square','sawtooth'];
+function shot(p,k,groove,cmb){
+  const n=cellNote(k),lay=Math.min(1+Math.floor(cmb/8),3),vol=p.i?.17:.22;
+  voice(n,groove?.5:.36,groove?vol*1.2:vol,WAVE[p.i],lay,true,pans[p.i]);
+  if(groove)voice(n+12,.24,.09,WAVE[p.i],1,true,pans[p.i]);
+}
+function ghost(p,k){voice(cellNote(k),.11,.045,'triangle',1,false,pans[p.i]);}
+function drop(p,n){
+  if(!audioCtx)return;const t=audioCtx.currentTime,f=midiToFreq(n);
+  const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+  o.type='triangle';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f/3,t+.34);
+  g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+.36);
+  o.connect(g);g.connect(pans[p.i]||master);o.start(t);o.stop(t+.40);
+  noise(.20,.16,'lowpass',600,0,pans[p.i]);
+}
+function aiFill(p){
+  const tn=chordTones(chord()),base=60+root;
+  for(let i=0;i<4;i++)setTimeout(()=>voice(base+tn[i%3]+(i>=3?12:0),.24,.2,WAVE[p.i],2,true,pans[p.i]),i*62);
+}
+function attackSound(from){                          // 送った側から相手側へ音が飛ぶ
+  const tn=chordTones(chord()),base=72+root;
+  [0,1].forEach(j=>setTimeout(()=>voice(base+tn[2-j],.14,.13,WAVE[from.i],1,true,pans[j?1-from.i:from.i]),j*70));
+}
+function winFanfare(){
+  const tn=chordTones(chord()),base=60+root;
+  [0,1,2,3].forEach(i=>setTimeout(()=>voice(base+tn[i%3]+(i===3?12:0),i===3?.7:.16,.2,'square',2,true),i*110));
+}
+function bonusSound(){voice(72+root+chordTones(chord())[0],.09,.12,'square',1,true);}
+function click(accent){voice(accent?93:88,.045,accent?.26:.16,'square',1,false);}
+
+document.getElementById('btnMetro').onclick=function(){
+  metroOn=!metroOn;ensureAudio();this.classList.toggle('on',metroOn);};
+document.getElementById('btnBand').onclick=function(){
+  bandOn=!bandOn;ensureAudio();this.classList.toggle('on',bandOn);};
+document.getElementById('btnStart').onclick=start;
+document.getElementById('btnRetry').onclick=start;
+
+// ============================================================ スケール / キー (1P 版と設定を共有)
+(function(){
+  const rs=document.getElementById('rootSel'),ss=document.getElementById('scaleSel');
+  KEY_NAMES.forEach((n,i)=>{const o=document.createElement('option');o.value=i;o.textContent=n;rs.appendChild(o);});
+  SCALES.forEach(s=>{const o=document.createElement('option');o.value=s.id;o.textContent=s.name;ss.appendChild(o);});
+  rs.value=root;ss.value=scaleId;
+  const apply=()=>{
+    root=+rs.value;scaleId=ss.value;
+    try{localStorage.setItem('ponkey_inv_root',root);localStorage.setItem('ponkey_inv_scale',scaleId);}catch(e){}
+    players.forEach(p=>{for(let k=0;k<16;k++)drawCell(p,k);});
+    updateChordView();
+  };
+  rs.onchange=apply;ss.onchange=apply;
+})();
+
+// ============================================================
+players.forEach(p=>{for(let k=0;k<16;k++)drawCell(p,k);renderDev(p);});
+setBpmView();updateHud();updateChordView();
+document.getElementById('btnStart').classList.add('blink');
+log('READY. ＋P1 / ＋P2 で本体をつなぐか、画面タップ・キーボードで対戦');
+</script>
+</body>
+</html>
