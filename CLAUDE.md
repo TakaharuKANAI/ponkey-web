@@ -272,6 +272,14 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   `CC_RECORDING_MODE(0x53)=0` を返して止めている。**1-6 は上書き録音でデータが消えるので送らない**。
   claim が外れている間（Fn 2秒）は本体の NoteOn をそのまま鳴らす（クオンタイズなし）。
   旧名 PHONES（2026-12-02 改名）。`phones.html` は古いリンク用の転送だけ。保存は旧キー `ponkey_phones_v01` も読む。
+- `arp.html` — ARPEGGIO（2026-12-04。**16鍵 × メロディ6パート = 96個のアルペジエータ**。ダーク）。
+  本体は SOUND SET と同じく `claim({grid,partKeys})` + `CC_RECORDING_MODE=0` 返し。鍵を押す → そのパートの k 番のアルペジオが
+  次の16分から走る（「押している間」/「押すたび ON/OFF」。ON/OFF ならパートを替えながら重ねられる。同時4本まで）。
+  **音はパートの16鍵の音のはしご（白鍵16段）の上だけで作る** = 鳴った音には必ず同じ高さの鍵があり、1音ごとにその鍵を `solFire`
+  ＋パート色で一瞬光らせる。はしごをはみ出す音は7段ずつ折り返す。パターンは `ARPS[part].list[k]`（`s` = 押した鍵からの段のずれ・
+  `r` = 16分いくつ・null = 休み）。音は DUET 2 と同じくレイヤー1 ch への素通し（本体の音色）か WebAudio。
+  P2-P7 = パート切替・Fn = 全部とめる・P1 は無反応。時計は本体再生中なら `CC_BAR_SYNC`、それ以外はアプリの BPM（本体の `CC_BPM` を優先）。
+  旧FW（CLAIM 無し）は本体の NoteOn → 鍵 → アルペジオ（本体の音も一緒に鳴る）。
 - `trance.html` — TRANCE / Translator（PONKEY → Logic・Ableton の MIDI ブリッジ。最大4台）。
   **ファーム v4.6 のパート構成が正**: PONKEY ch0-5 = P2-P7 メロディ（レイヤー1 は ch6,7,8,10,11,12 で
   同じパートへ寄せる）/ ch9 = ドラムキット。出力は **Logic の chN = PONKEY の PN** に整理してある

@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>ARPEGGIO</title>
+<meta name="theme-color" content="#0b0c10">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ARPEGGIO">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<script>if('serviceWorker'in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+<style>
+  /* ═══════════ ARPEGGIO: 16 鍵 × 6 パート = 96 個のアルペジエータ。ダーク ═══════════ */
+  :root{--bg:#0b0c10;--panel:#13151b;--line:#262a33;--txt:#e4e7ec;--dim:#7a818d;--pc:#30ff00}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+  body{max-width:1200px;margin:0 auto;padding:14px 16px 28px;overscroll-behavior:none}
+  header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+  header .back{color:var(--dim);text-decoration:none;font-size:20px;line-height:1}
+  header .back:hover{color:var(--txt)}
+  h1{margin:0;font-size:20px;font-weight:800;letter-spacing:.14em}
+  h1 span{color:var(--pc);transition:color .2s}
+  .pill{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:99px;padding:4px 10px}
+  .pill.ok{color:#7fe08a;border-color:#2c5a33}
+  button{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--txt);
+    border-radius:10px;padding:8px 14px;cursor:pointer}
+  button:hover{border-color:#4a505c}
+  button.on{background:var(--pc);border-color:var(--pc);color:#000;font-weight:700}
+  button.go{border-color:var(--pc);color:var(--pc)}
+
+  .wrap{display:grid;grid-template-columns:auto minmax(240px,320px);gap:22px;align-items:start;justify-content:center}
+  /* パート選択 (P2-P7) */
+  .parts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .parts button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:86px;padding:8px 12px;
+    border-left:5px solid var(--c)}
+  .parts button b{font-size:13px;letter-spacing:.08em}
+  .parts button small{font-size:11px;color:var(--dim)}
+  .parts button.sel{background:color-mix(in srgb,var(--c) 22%,var(--panel));border-color:var(--c)}
+  .parts button .dot{width:7px;height:7px;border-radius:50%;background:var(--c);display:inline-block;margin-left:4px;opacity:0}
+  .parts button.live .dot{opacity:1;animation:blink .5s steps(2) infinite}
+  @keyframes blink{50%{opacity:.25}}
+
+  /* 4×4 の盤面 = 本体の 16 鍵 (左上 = 鍵0) */
+  #board{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;aspect-ratio:1;
+    height:min(70vh,calc(100vw - 32px),640px);touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  .cell{position:relative;border-radius:12px;background:var(--panel);border:1px solid var(--line);cursor:pointer;overflow:hidden;
+    transition:background .25s,border-color .25s}
+  .cell svg{position:absolute;inset:14% 10% 26% 10%;width:80%;height:60%;overflow:visible}
+  .cell svg polyline{fill:none;stroke:var(--pc);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;opacity:.5;vector-effect:non-scaling-stroke}
+  .cell svg circle{fill:var(--pc);opacity:.75}
+  .cell svg circle.now{opacity:1;r:4.2}
+  .cell .nm{position:absolute;left:9px;bottom:7px;font-size:12px;color:var(--dim);font-weight:700}
+  .cell .kb{position:absolute;right:9px;bottom:7px;font-size:11px;color:#4a505c}
+  .cell .ar{position:absolute;left:9px;top:7px;font-size:10px;color:#5a616d;letter-spacing:.04em}
+  /* このキーのアルペジオが走っている */
+  .cell.run{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 12%,var(--panel))}
+  .cell.run svg polyline{opacity:.95}
+  /* いま鳴った音の鍵 (= 本体で動いた鍵) */
+  .cell.hit{background:color-mix(in srgb,var(--hc) 70%,var(--panel));transition:none}
+  .cell.hit .nm{color:#000}
+
+  .side{display:flex;flex-direction:column;gap:16px}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .box h3{margin:0 0 10px;font-size:12px;color:var(--dim);font-weight:600;letter-spacing:.1em}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .bpm{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;min-width:64px}
+  input[type=range]{flex:1;accent-color:var(--pc)}
+  .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .seg button{border:0;border-radius:0;background:transparent}
+  .seg button.on{background:var(--pc)}
+  #msg{font-size:12.5px;color:var(--dim);line-height:1.8}
+  #msg b{color:var(--txt)}
+  .strip{display:grid;grid-template-columns:repeat(16,1fr);gap:3px;margin-top:10px}
+  .strip i{height:5px;border-radius:2px;background:#1c1f26}
+  .strip i.b{background:#272b34}
+  .strip i.on{background:var(--pc)}
+
+  @media (max-width:860px){
+    .wrap{grid-template-columns:1fr}
+    #board{height:auto;width:100%}
+  }
+</style>
+</head>
+<body>
+  <header>
+    <a class="back" href="index.html">‹</a>
+    <h1>ARP<span>EGGIO</span></h1>
+    <span style="flex:1"></span>
+    <span class="pill" id="conn">未接続</span>
+    <button class="go" id="btnConnect">本体につなぐ</button>
+  </header>
+
+  <div class="wrap">
+    <div>
+      <div class="parts" id="parts"></div>
+      <div id="board"></div>
+      <div class="strip" id="strip"></div>
+    </div>
+
+    <div class="side">
+      <div class="box">
+        <h3>テンポ</h3>
+        <div class="row"><span class="bpm" id="bpmv">112</span><input type="range" id="bpm" min="60" max="180" value="112"></div>
+        <div class="row" style="margin-top:6px;font-size:11.5px;color:var(--dim)" id="bpmSrc">アプリの時計</div>
+      </div>
+      <div class="box">
+        <h3>弾き方</h3>
+        <div class="row">
+          <div class="seg" id="mode"><button data-v="hold" class="on">押している間</button><button data-v="latch">押すたび ON/OFF</button></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button id="btnStop">全部とめる</button>
+        </div>
+      </div>
+      <div class="box">
+        <h3>音</h3>
+        <div class="row">
+          <div class="seg" id="out"><button data-v="dev" class="on">本体の音</button><button data-v="web">ブラウザ</button></div>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <label style="font-size:13px"><input type="checkbox" id="sol" checked> 鍵を動かす</label>
+        </div>
+      </div>
+      <div id="msg">
+        16 鍵それぞれに<b>ちがうアルペジオ</b>が入っている。押した鍵の音から始まり、
+        <b>鳴った音の高さの鍵が本体で動く</b>。<br>
+        パートを替えると 16 個がまるごと別のアルペジオになる（ベースはベースらしく、ベルはきらきら）。<br>
+        「押すたび ON/OFF」にすると、パートを替えながら重ねていける。<br>
+        キーボード: 1234 / QWER / ASDF / ZXCV
+      </div>
+    </div>
+  </div>
+
+<script src="./ponkey.js"></script>
+<script>
+// ============================================================ しくみ
+// 本体は claim (grid + partKeys) して「入力と鍵の動き」の役になる。
+//   鍵を押す → 'keydown' (鍵 k) → そのパートの k 番のアルペジオを、次の 16 分から走らせる。
+//   アルペジオの 1 音ごとに:  音 = パートのレイヤー1 ch へ実音高の NoteOn (素通し宣言、DUET 2 と同じ = 本体のそのパートの音色)
+//                           鍵 = その音高の鍵を solFire (+ パート色で光らせる)
+// 音は「パートの 16 鍵の音のはしご」(白鍵 16 段) の上だけで作る。だから鳴った音には必ず同じ高さの鍵があり、
+//   それが動く。はしごをはみ出す音は 7 段 (= 1 オクターブ) ずつ折り返す。
+// パートの鍵 P2-P7 = パート切替 / Fn = 全部とめる。P1 (ドラム) はアルペジオが無いので切替しない。
+// ⚠ ファームは partKeys を claim 中でも長押しで録音が始まる → CC_RECORDING_MODE=0 を返して止める (SOUND SET と同じ)。
+const $=id=>document.getElementById(id);
+const PARTS=Ponkey.PARTS, MEL=[1,2,3,4,5,6];
+const CC_RECORDING=0x53, CC_BPM=0x41, CC_BAR_SYNC=0x54;
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const KEYS=['Digit1','Digit2','Digit3','Digit4','KeyQ','KeyW','KeyE','KeyR','KeyA','KeyS','KeyD','KeyF','KeyZ','KeyX','KeyC','KeyV'];
+const KEYLB=['1','2','3','4','Q','W','E','R','A','S','D','F','Z','X','C','V'];
+const LS='ponkey_arp_v01';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+
+// 鍵 ↔ はしごの段 (0 = いちばん低い鍵)。表 (NOTE_TABLE_NORMAL / BASS) は左下が低く右上が高い
+function ladderOf(part){
+  const P=PARTS[part];
+  return [...Array(16).keys()].sort((a,b)=>P.table[a]-P.table[b]);
+}
+const LADDER=Object.fromEntries(MEL.map(p=>[p,ladderOf(p)]));
+const pitchOf=(part,deg)=>PARTS[part].table[LADDER[part][deg]]+PARTS[part].shift;
+const keyOf=(part,deg)=>LADDER[part][deg];
+const degOf=(part,k)=>LADDER[part].indexOf(k);
+function fold(d){while(d>15)d-=7;while(d<0)d+=7;return d;}
+
+// ============================================================ 96 個のアルペジオ
+// s = 押した鍵から何段ずれるか (白鍵の段。2 = 3度、4 = 5度、7 = オクターブ)。null = 休み
+// r = 1 音の長さ (16 分いくつ)。g = 音の長さの割合 (1 を越えると次の音と重なる)
+// 並び = 本体の鍵の並び (左上が 0)。パートごとに性格を変えてある
+const A=(s,r=2,g)=>({s,r,g});
+const ARPS={
+  1:{name:'KEYS',g:.9,list:[   // けんばん: 王道のピアノ伴奏
+    A([0,2,4,7]),A([7,4,2,0]),A([0,2,4,7,4,2]),A([0,4,2,4]),
+    A([0,2,4,6,7,6,4,2]),A([0,4,7,4,9,4,7,4]),A([0,2,4,7,9,11,14,11,9,7,4,2],1),A([0,7,2,4]),
+    A([0,2,4,7,4,2,0,-3]),A([0,3,4,7,4,3]),A([0,null,4,7,null,7],2),A([0,7,0,7,2,9,2,9],1),
+    A([0,2,4,2,0,2,4,7],1),A([0,2,5,7,5,2]),A([0,2,4,6,8,6,4,2],1),A([9,7,4,2,0,2,4,7],1)]},
+  2:{name:'LEAD',g:.7,list:[   // リード: 速い 16 分の走句
+    A([0,1,2,3,4,5,6,7],1),A([7,6,5,4,3,2,1,0],1),A([0,1,0,1,0,1,0,1],1),A([0,2,1,3,2,4,3,5],1),
+    A([0,1,0,-1,0,2,4,2],1),A([0,1,2,4,5,7,5,4,2,1],1),A([0,1,2,0,1,2,3,1,2,3,4,2],1),A([0,2,4,6,8,6,4,2],1),
+    A([0,4,1,5,2,6,3,7],1),A([0,0,2,0,0,4,0,7],1),A([0,7,1,8,2,9,4,11],1),A([0,2,3,2,0,-2,0,null],1),
+    A([0,4,0,5,0,6,0,7],1),A([7,5,6,4,5,3,4,2],1),A([0,2,4,7,9,11,14,null],1),A([0,null,2,null,4,4,2,0],1)]},
+  3:{name:'BASS',g:.8,list:[   // ベース: 低いところで刻む
+    A([0,0,7,0]),A([0,7,0,7,0,7,0,7],1),A([0,4,0,4]),A([0,1,2,4]),
+    A([0,-1,-2,-3]),A([0,7,null,7,0,7,null,7],1),A([0,null,0,7,null,0,4,null],1),A([0,0,null,0,0,null,4,4],1),
+    A([0,2,4,5,4,2]),A([null,0,null,4]),A([0,0,0,0,0,0,4,2],1),A([0,4,7,6]),
+    A([0,-3,0,4]),A([0,2,4,7,9,7,4,2],1),A([0,null,null,0,null,null,4,null],1),A([7,4,2,0,null,0,null,null])]},
+  4:{name:'CHORD',g:1.6,list:[ // わおん: 響きを重ねる分散和音
+    A([0,2,4,6,4,2]),A([0,4,7,9,11,9,7,4]),A([0,2,4,8,4,2]),A([0,3,4,7]),
+    A([0,4,7,11],4),A([0,2,4,0,2,4,0,2],1),A([0,4,2,6,4,8]),A([0,2,4,7],3),
+    A([7,4,2,0,2,4]),A([0,4,7,4,8,4,7,4]),A([0,5,9,7]),A([0,2,4,7,9,11,13,11,9,7,4,2],1),
+    A([0,2,4,6,8,10,12,14],4),A([0,6,4,2]),A([0,4,7,4,0,4,7,9],1),A([0,null,4,7,null,9,null,11])]},
+  5:{name:'BELL',g:.5,list:[   // ベル: 高いところできらきら (ドレミソラ寄り)
+    A([0,2,4,7],1),A([0,1,2,4,5,7,8,9],1),A([9,7,5,4,2,1,0,null],1),A([0,7,4,7,2,7,4,7],1),
+    A([0,null,4,null,7,null,11,null],1),A([0,4,2,5,4,7,5,9],1),A([0,7,14,7]),A([0,1,0,4,0,5,0,7],1),
+    A([7,null,7,4,null,4,2,null],1),A([0,2,4,0,2,4,0,2],1),A([0,5,1,4,2,0,null,null],1),A([0,4,7,9],3),
+    A([0,1,2,4,2,1],1),A([4,4,5,4,2,2,1,0],1),A([0,9,7,5,4,2,1,0],1),A([0,null,null,7,null,null,4,null],1)]},
+  6:{name:'VOICE',g:1.0,list:[ // こえ: ゆっくり歌う
+    A([0,2,4,2],4),A([0,4,2,4],4),A([0,1,2,1]),A([4,2,0,2],4),
+    A([0,2,4,5,4,2]),A([0,7,4,2],4),A([0,null,2,null,4,null,2,null]),A([0,-1,0,2],4),
+    A([0,4,7,4]),A([0,3,4,4],4),A([2,1,0,null]),A([0,2,4,7],4),
+    A([0,0,2,2,4,4,2,2]),A([0,2,4,2],3),A([7,4,2,0],4),A([0,5,4,2,1,0])]},
+};
+
+// ============================================================ 状態
+let S={part:1,mode:'hold',out:'dev',sol:true,bpm:112};
+try{Object.assign(S,JSON.parse(localStorage.getItem(LS)||'{}'));}catch(e){}
+if(!MEL.includes(S.part))S.part=1;
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}};
+// 走っているアルペジオ。id = 'パート:鍵'。それぞれ自分のパートを覚えているので、パートを替えても鳴り続ける (ラッチ時)
+const runs=new Map();
+let step=0, nextAt=0, devBpm=null, lastBarSync=0, prevBarStep=null;
+
+// ============================================================ 画面
+const cells=[];
+function buildBoard(){
+  const b=$('board');
+  for(let k=0;k<16;k++){
+    const c=document.createElement('div');c.className='cell';
+    c.addEventListener('pointerdown',e=>{e.preventDefault();c.setPointerCapture&&c.setPointerCapture(e.pointerId);press('s'+k,k);});
+    c.addEventListener('pointerup',()=>release('s'+k));
+    c.addEventListener('pointercancel',()=>release('s'+k));
+    b.appendChild(c);cells.push(c);
+  }
+  const st=$('strip');for(let i=0;i<16;i++){const e=document.createElement('i');if(i%4===0)e.className='b';st.appendChild(e);}
+  const ps=$('parts');
+  MEL.forEach(p=>{const P=PARTS[p],bt=document.createElement('button');
+    bt.style.setProperty('--c',P.rgb);bt.dataset.p=p;
+    bt.innerHTML=`<b>P${p+1} ${P.name}<span class="dot"></span></b><small>${P.ja}</small>`;
+    bt.onclick=()=>selPart(p);ps.appendChild(bt);});
+}
+// 各マスに「そのキーのアルペジオの形」を描く (音の上下を線で)
+function drawBoard(){
+  const P=PARTS[S.part], arps=ARPS[S.part].list;
+  document.documentElement.style.setProperty('--pc',P.rgb);
+  for(let k=0;k<16;k++){
+    const a=arps[k], d0=degOf(S.part,k);
+    const ds=a.s.map(x=>x==null?null:fold(d0+x));
+    const vals=ds.filter(x=>x!=null), lo=Math.min(...vals), hi=Math.max(...vals), n=ds.length;
+    const X=i=>n<2?50:i/(n-1)*100, Y=d=>hi===lo?50:100-(d-lo)/(hi-lo)*100;
+    let pts='',dots='';
+    ds.forEach((d,i)=>{if(d==null)return;pts+=`${X(i)},${Y(d)} `;dots+=`<circle data-i="${i}" cx="${X(i)}" cy="${Y(d)}" r="2.6"/>`;});
+    cells[k].innerHTML=`<span class="ar">${['','16分','8分','付点8分','4分'][a.r]}</span>`+
+      `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${vals.length>1?`<polyline points="${pts}"/>`:''}${dots}</svg>`+
+      `<span class="nm">${NAMES[pitchOf(S.part,d0)%12]}</span><span class="kb">${KEYLB[k]}</span>`;
+    cells[k].classList.toggle('run',runs.has(S.part+':'+k));
+  }
+  document.querySelectorAll('#parts button').forEach(b=>b.classList.toggle('sel',+b.dataset.p===S.part));
+  refreshLive();
+}
+function refreshLive(){
+  const live=new Set([...runs.values()].map(r=>r.part));
+  document.querySelectorAll('#parts button').forEach(b=>b.classList.toggle('live',live.has(+b.dataset.p)));
+  for(let k=0;k<16;k++)cells[k].classList.toggle('run',runs.has(S.part+':'+k));
+}
+function selPart(p){
+  if(!MEL.includes(p))return;
+  S.part=p;save();drawBoard();
+  if(S.mode==='hold')for(const [id,r] of runs)if(r.src.startsWith('s')||r.src.startsWith('c'))stopRun(id);
+  devIdleLight();
+  msg(`P${p+1} ${PARTS[p].name}（${PARTS[p].ja}）の 16 個`);
+}
+let msgT=null;
+const MSG0=$('msg').innerHTML;
+function msg(h){$('msg').innerHTML=h;clearTimeout(msgT);msgT=setTimeout(()=>$('msg').innerHTML=MSG0,2600);}
+
+// ============================================================ 押す / 離す
+// src = 押した元 ('d'=本体 / 's'=画面 / 'c'=キーボード) + 鍵。離すときに同じ src のものを止める
+function press(src,k){
+  ensureAudio();
+  const id=S.part+':'+k;
+  if(S.mode==='latch'){ if(runs.has(id)){stopRun(id);return;} }
+  else if(runs.has(id))return;
+  if(runs.size>=4){const first=runs.keys().next().value;stopRun(first);}   // 同時に走るのは 4 つまで (BLE が詰まるため)
+  runs.set(id,{part:S.part,k,d0:degOf(S.part,k),arp:ARPS[S.part].list[k],i:0,src,phase:null});
+  refreshLive();
+}
+function release(src){
+  if(S.mode==='latch')return;
+  for(const [id,r] of runs)if(r.src===src)stopRun(id);
+}
+function stopRun(id){runs.delete(id);refreshLive();}
+function stopAll(){runs.clear();refreshLive();}
+
+// ============================================================ 時計 (16 分)
+// 本体が再生中なら CC_BAR_SYNC のステップに乗る。そうでなければアプリの BPM で回す
+const bpm=()=>devBpm||S.bpm;
+const stepMs=()=>60000/bpm()/4;
+const devClock=()=>performance.now()-lastBarSync<600;
+setInterval(()=>{
+  if(devClock())return;
+  const now=performance.now();
+  if(!nextAt||now-nextAt>400)nextAt=now;
+  while(now>=nextAt){tick(step);step=(step+1)%16;nextAt+=stepMs();}
+},8);
+function onBarSync(s){lastBarSync=performance.now();step=s;tick(s);}
+function tick(s){
+  document.querySelectorAll('#strip i').forEach((e,i)=>e.classList.toggle('on',i===s));
+  for(const r of runs.values()){
+    // 押した次の 16 分から始め、r ステップごとに 1 音
+    if(r.phase==null)r.phase=s%r.arp.r;
+    if((s-r.phase+16)%r.arp.r!==0)continue;
+    const off=r.arp.s[r.i%r.arp.s.length], idx=r.i%r.arp.s.length; r.i++;
+    if(off==null)continue;
+    const deg=fold(r.d0+off);
+    const dur=stepMs()*r.arp.r*(r.arp.g||ARPS[r.part].g);
+    const vel=idx===0?112:88+((idx*37)%20);          // 頭を少し強く
+    playNote(r.part,deg,dur,vel);
+    if(r.part===S.part){const dot=cells[r.k].querySelector(`circle[data-i="${idx}"]`);
+      if(dot){dot.classList.add('now');setTimeout(()=>dot.classList.remove('now'),Math.min(200,dur));}}
+  }
+}
+function playNote(part,deg,dur,vel){
+  const pitch=pitchOf(part,deg), k=keyOf(part,deg);
+  // 画面: いま見ているパートなら、鳴った音の鍵を光らせる
+  if(part===S.part){const c=cells[k];c.style.setProperty('--hc',PARTS[part].rgb);c.classList.add('hit');
+    clearTimeout(c._t);c._t=setTimeout(()=>c.classList.remove('hit'),Math.min(160,dur*.8));}
+  // 本体: 鍵を動かす → 音
+  if(pk&&S.sol)devFire(k,part,vel,dur);
+  if(devSound())devNote(part,pitch,dur,vel);
+  else webNote(part,pitch,dur,vel);
+}
+
+// ============================================================ 本体
+let pk=null, claimed=false, inflight=0, nonce=0;
+const notes=new Map(), ledSent=new Array(16).fill('');
+function tx(f){if(!pk)return;try{const r=f();if(r&&r.then){inflight++;r.then(()=>inflight--,()=>inflight--);}}catch(_){}}
+const devSound=()=>pk&&S.out==='dev'&&pk.hasFeature('PASSTHRU_DECL');
+function setConn(){
+  $('conn').className='pill'+(pk?' ok':'');
+  $('conn').textContent=!pk?'未接続':claimed?'接続中':'接続中（鍵を借りられない本体）';
+  $('btnConnect').textContent=pk?'切断':'本体につなぐ';
+}
+function declarePassthru(){
+  if(!pk||!pk.hasFeature('PASSTHRU_DECL'))return;
+  const L2=MEL.map(p=>PARTS[p].chL2);
+  if(S.out==='dev')tx(()=>pk.passthru([16,...L2.map(c=>c+1)]));
+  else{L2.forEach(c=>tx(()=>pk.sendMIDI(0xB0|c,123,0)));tx(()=>pk.passthru([16]));}
+}
+function devNote(part,pitch,dur,vel){
+  const ch=PARTS[part].chL2, id=ch+':'+pitch, n=++nonce;
+  notes.set(id,n);
+  tx(()=>pk.noteOn(ch,pitch,clamp(vel,45,127)));
+  setTimeout(()=>{if(notes.get(id)===n){notes.delete(id);tx(()=>pk.noteOff(ch,pitch));}},Math.max(70,dur));
+}
+// 鍵を動かして、その鍵をパート色で一瞬光らせる (光は送信が詰まっていたら飛ばす = 動きを優先)
+function devFire(k,part,vel,dur){
+  if(pk.hasFeature('SOL_API'))tx(()=>pk.solFire(k,clamp(Math.round(vel*.9),40,127)));
+  else tx(()=>pk.noteOn(0,k,100));                  // 旧FW: data1<16 = 鍵番号直送
+  if(!pk.hasFeature('LED_RGB_FRAME')||inflight>8)return;
+  const [r,g,b]=hexRgb(PARTS[part].rgb);
+  ledSet(k,r,g,b);
+  setTimeout(()=>{if(inflight<10)idleLight(k);},clamp(dur*.7,80,220));
+}
+function ledSet(k,r,g,b){const s=r+','+g+','+b;if(ledSent[k]===s)return;ledSent[k]=s;tx(()=>pk.ledSet(k,r,g,b));}
+// ふだんの光: いまのパート色をうすく
+function idleLight(k){const [r,g,b]=hexRgb(PARTS[S.part].rgb).map(v=>Math.round(v*.12));ledSet(k,r,g,b);}
+function devIdleLight(){
+  if(!pk||!claimed||!pk.hasFeature('LED_RGB_FRAME'))return;
+  const c=hexRgb(PARTS[S.part].rgb).map(v=>Math.round(v*.12));
+  ledSent.fill(c.join(','));tx(()=>pk.ledFrame(Array(16).fill(c)));
+}
+const canClaim=()=>pk&&pk.hasFeature('CLAIM')&&pk.hasFeature('KEY_EVENTS');
+function doClaim(){
+  if(!canClaim()){msg('この本体のファームでは鍵を借りられません（v4.5.70 以降が必要）。本体で弾いた音からアルペジオを始めます');return;}
+  tx(()=>pk.claim({grid:true,partKeys:true}));claimed=true;setConn();
+  tx(()=>pk.sendCC(S.part,0));                      // 本体の選択パートも合わせる (ソレノイドが動くパート)
+  devIdleLight();
+}
+function wire(p){
+  p.on('keydown',e=>{if(claimed)press('d'+e.key,e.key);});
+  p.on('keyup',e=>release('d'+e.key));
+  p.on('partdown',e=>{
+    if(!claimed)return;
+    if(e.key===7){stopAll();msg('全部とめました');return;}           // Fn
+    if(e.key===0){msg('P1（ドラム）にはアルペジオがありません');return;}
+    if(e.key>=1&&e.key<=6)selPart(e.key);
+  });
+  p.on('partup',()=>{if(claimed)tx(()=>p.sendCC(CC_RECORDING,0));});
+  p.on('cc',e=>{
+    if(claimed&&e.cc===CC_RECORDING&&e.val)tx(()=>p.sendCC(CC_RECORDING,0));
+    if(e.ch!==0)return;
+    if(e.cc===CC_BPM){devBpm=e.val+60;showBpm();}
+    else if(e.cc===CC_BAR_SYNC)onBarSync(e.val&15);
+  });
+  p.on('claim',e=>{if(claimed&&!e.grid&&!e.partKeys){claimed=false;stopAll();setConn();msg('本体がふだんの動きに戻りました（Fn 長押し）。つなぎ直すとまた借ります');}});
+  // 鍵を借りられない本体: 本体が鳴らした音 → 鍵 → アルペジオ
+  p.on('note',e=>{
+    if(claimed)return;
+    const part=PARTS.findIndex(x=>x.part&&(x.ch===e.ch||x.chL2===e.ch));if(part<1)return;
+    const k=Ponkey.keyFromNote(e.ch,e.note);if(k==null)return;
+    if(part!==S.part)selPart(part);
+    if(e.on)press('n'+k,k);else release('n'+k);
+  });
+}
+$('btnConnect').onclick=async()=>{
+  ensureAudio();
+  if(pk){try{pk.disconnect();}catch(_){}return;}       // 切断でファームが claim・素通し・光を全部戻す
+  if(!navigator.bluetooth){msg('このブラウザでは本体につなげません。PC の Chrome / Edge で開いてください（画面とキーボードでは遊べます）');return;}
+  $('btnConnect').disabled=true;
+  try{
+    const p=new Ponkey();
+    p.on('disconnect',()=>{if(pk!==p)return;pk=null;claimed=false;inflight=0;devBpm=null;notes.clear();ledSent.fill('');stopAll();setConn();showBpm();msg('切断しました');});
+    wire(p);await p.connect({debug:true,keyEvents:true});pk=p;
+    for(let i=0;i<20&&!p.caps.features2;i++)await new Promise(r=>setTimeout(r,100));
+    declarePassthru();doClaim();setConn();
+    if(!p.hasFeature('PASSTHRU_DECL')&&S.out==='dev')msg('この本体は「本体の音」に対応していないので、ブラウザで鳴らします');
+  }catch(e){if(e.name!=='NotFoundError')msg('接続できませんでした（'+e.name+'）');}
+  $('btnConnect').disabled=false;
+};
+addEventListener('pagehide',()=>{if(pk)try{pk.release();}catch(_){}});
+
+// ============================================================ ブラウザの音 (本体が無いとき / 「ブラウザ」を選んだとき)
+let ac=null, master=null, verb=null;
+function ensureAudio(){
+  if(!ac){
+    ac=new (window.AudioContext||window.webkitAudioContext)();
+    master=ac.createGain();master.gain.value=.7;master.connect(ac.destination);
+    const d=ac.createDelay(1),fb=ac.createGain(),wet=ac.createGain();
+    fb.gain.value=.3;wet.gain.value=.22;d.connect(fb);fb.connect(d);d.connect(wet);wet.connect(master);verb=d;
+  }
+  if(ac.state==='suspended')ac.resume();
+  if(verb)verb.delayTime.setTargetAtTime(60/bpm()*.75,ac.currentTime,.05);   // 付点 8 分のこだま
+}
+const mtof=n=>440*Math.pow(2,(n-69)/12);
+// パートごとの音色 (ざっくり): 波形・フィルタ・立ち上がり・余韻
+const TONE={
+  1:{w:'triangle',f:5000,a:.004,v:.30,send:.5},              // KEYS
+  2:{w:'square',  f:2600,a:.004,v:.13,send:.6},              // LEAD
+  3:{w:'sawtooth',f:700, a:.006,v:.26,send:.1},              // BASS
+  4:{w:'sawtooth',f:1500,a:.05, v:.10,send:.7},              // CHORD
+  5:{w:'sine',    f:9000,a:.002,v:.25,send:.8,fm:3.5},       // BELL
+  6:{w:'sine',    f:3000,a:.08, v:.26,send:.6,vib:5.5},      // VOICE
+};
+function webNote(part,pitch,dur,vel){
+  if(!ac)return;
+  const T=TONE[part], t=ac.currentTime, f=mtof(pitch), len=Math.max(.06,dur/1000);
+  const o=ac.createOscillator(), g=ac.createGain(), lp=ac.createBiquadFilter();
+  o.type=T.w;o.frequency.value=f;lp.type='lowpass';lp.frequency.value=T.f;
+  const v=T.v*vel/110;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+T.a);
+  g.gain.setTargetAtTime(v*.6,t+T.a,len*.4);g.gain.setTargetAtTime(0,t+len,part===5?.25:.06);
+  o.connect(lp);lp.connect(g);g.connect(master);
+  if(T.send){const s=ac.createGain();s.gain.value=T.send;g.connect(s);s.connect(verb);}
+  if(T.fm){const m=ac.createOscillator(),mg=ac.createGain();m.frequency.value=f*T.fm;
+    mg.gain.setValueAtTime(f*1.2,t);mg.gain.exponentialRampToValueAtTime(1,t+.6);m.connect(mg);mg.connect(o.frequency);m.start(t);m.stop(t+len+1.2);}
+  if(T.vib){const m=ac.createOscillator(),mg=ac.createGain();m.frequency.value=T.vib;mg.gain.value=f*.006;
+    m.connect(mg);mg.connect(o.frequency);m.start(t);m.stop(t+len+.6);}
+  o.start(t);o.stop(t+len+(part===5?1.4:.5));
+}
+
+// ============================================================ 操作
+function showBpm(){
+  $('bpmv').textContent=Math.round(bpm());$('bpm').value=S.bpm;$('bpm').disabled=!!devBpm;
+  $('bpmSrc').textContent=devBpm?'本体のテンポに合わせています':'アプリの時計';
+}
+$('bpm').oninput=e=>{S.bpm=+e.target.value;save();showBpm();ensureAudio();};
+function seg(id,key,after){
+  const el=$(id);
+  const paint=()=>el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===S[key]));
+  el.querySelectorAll('button').forEach(b=>b.onclick=()=>{S[key]=b.dataset.v;save();paint();after&&after();});
+  paint();
+}
+seg('mode','mode',()=>{if(S.mode==='hold')stopAll();});
+seg('out','out',()=>{ensureAudio();declarePassthru();});
+$('sol').checked=S.sol;$('sol').onchange=e=>{S.sol=e.target.checked;save();};
+$('btnStop').onclick=stopAll;
+addEventListener('keydown',e=>{
+  if(e.repeat||e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=KEYS.indexOf(e.code);
+  if(k>=0){e.preventDefault();press('c'+k,k);}
+  else if(e.code==='Space'){e.preventDefault();stopAll();}
+});
+addEventListener('keyup',e=>{const k=KEYS.indexOf(e.code);if(k>=0)release('c'+k);});
+addEventListener('blur',()=>{if(S.mode==='hold')stopAll();});
+
+buildBoard();drawBoard();showBpm();setConn();
+</script>
+</body>
+</html>
