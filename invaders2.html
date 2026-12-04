@@ -108,6 +108,16 @@
   /* 白いモンキー (DUO): 2 人で同時に叩かないと倒れない */
   .cell svg.duo{filter:drop-shadow(0 0 5px #fff)}
   .cell.duo-cell{background:#1a1d22;box-shadow:inset 0 0 0 2px rgba(255,255,255,.35)}
+  /* デカいモンキー (後半): 2 人の盤面の同じ 2×2 に重ねる。どちらで叩いても両方の盤面で欠ける */
+  .big{position:absolute;z-index:3;pointer-events:none;display:none}
+  .big.show{display:block}
+  .big svg{position:absolute;left:12%;top:14%;width:76%;height:72%;shape-rendering:crispEdges;filter:drop-shadow(0 0 10px rgba(255,136,0,.35))}
+  .big svg.urgent{animation:bl .44s steps(2) infinite}
+  .big .q{position:absolute;width:50%;height:50%;background:rgba(0,0,0,.8);display:none}
+  .big .q.gone{display:block}
+  .big .q.by0{box-shadow:inset 0 0 14px var(--p1)} .big .q.by1{box-shadow:inset 0 0 14px var(--p2)}
+  .big .q0{left:0;top:0} .big .q1{left:50%;top:0} .big .q2{left:0;top:50%} .big .q3{left:50%;top:50%}
+  .cell.bigc{background:#171310;border-color:#3a2a1a}
   /* 相棒が先に叩いた = 「いま叩いて!」の合図。叩いた人の色で光る */
   .cell.held0{background:#123a36;box-shadow:inset 0 0 0 3px var(--p1),0 0 16px var(--p1)}
   .cell.held1{background:#3a1428;box-shadow:inset 0 0 0 3px var(--p2),0 0 16px var(--p2)}
@@ -290,6 +300,11 @@ let best=0; try{best=+localStorage.getItem('ponkey_inv_duo_best')||0;}catch(e){}
 const duoWin=()=>Math.max(130,240-level*12);
 // HARMONY (0-4): 2 人とも直近 2 拍以内に捕まえていると上がり、得点が ×(1+HARMONY)。片方が 4 拍止まると下がる
 let harmony=0;
+// デカいモンキー (LEVEL 4 から): 2 人の盤面の同じ 2×2 に出る。4 つの部分は 2 人で共有で、
+//   どちらの盤面で叩いても両方で欠ける (= 手分けできる)。全部欠けたら撃破。6 小節で逃げて残機 -1
+//   {tl, cells:[左上,右上,左下,右下], by:[4] (叩いた人 0/1、未 = -1), age}
+let big=null;
+const BIG_LEVEL=4, BIG_LIFE=6;
 let attractCol=0, attractRow=0;
 function log(m){const e=document.getElementById('log');e.innerHTML+=`&gt; ${m}<br>`;e.scrollTop=e.scrollHeight;}
 function pad6(n){return String(n).padStart(6,'0');}
@@ -307,12 +322,13 @@ function buildSide(p){
     <div class="screen">
       <div class="board">
         <div class="banner"></div>
+        <div class="big"></div>
       </div>
       <div class="strip"></div>
     </div>`;
   p.el={side:s,score:s.querySelector('.score'),dev:s.querySelector('.dev'),
         combo:s.querySelector('.combo'),cmeter:s.querySelector('.cmeter i'),screen:s.querySelector('.screen'),
-        board:s.querySelector('.board'),banner:s.querySelector('.banner'),
+        board:s.querySelector('.board'),banner:s.querySelector('.banner'),big:s.querySelector('.big'),
         leds:[]};
   for(let k=0;k<16;k++){
     const c=document.createElement('div');c.className='cell';
@@ -396,9 +412,10 @@ function onBeat(now){
   if(metroOn)click(beatCount%4===1);
   frame^=1;
   players.forEach(p=>{for(let k=0;k<16;k++)if(p.inv[k])drawCell(p,k);
+    drawBig(p);
     p.el.board.classList.add('pulse');setTimeout(()=>p.el.board.classList.remove('pulse'),90);});
   starBurst();
-  if(playing){spawnTick();duoTick();bonusTick();harmonyDecay(now);}
+  if(playing){spawnTick();duoTick();bonusTick();bigTick();harmonyDecay(now);}
   else if(attract)attractStep();
 }
 function onBar(){
@@ -415,6 +432,7 @@ function onBar(){
       if(v.age>=4)escape(p,k);else drawCell(p,k);} }
   if(duo&&playing){duo.age++;
     if(duo.age>=4)duoEscape();else players.forEach(p=>drawCell(p,duo.k));}
+  if(big&&playing){big.age++;if(big.age>=BIG_LIFE)bigEscape();else players.forEach(drawBig);}
 }
 function updateChordView(){
   document.getElementById('chordv').textContent=chordName(chord());
@@ -423,7 +441,8 @@ function updateChordView(){
 }
 
 // ============================================================ ゲーム本体
-const busy=(p,k)=>p.inv[k]||(bonus&&bonus.k===k)||(duo&&duo.k===k);
+const inBig=k=>!!(big&&big.cells.includes(k));
+const busy=(p,k)=>p.inv[k]||(bonus&&bonus.k===k)||(duo&&duo.k===k)||inBig(k);
 // オレンジ: 湧く位置は 2 人共通。片方だけ埋まっていたら、そちらは別の空きへ
 function spawnTick(){
   const cap=Math.min(2+level,7), pr=Math.min(.2+level*.07,.72);
@@ -438,12 +457,67 @@ function spawnTick(){
     pl.inv[k]={age:0};drawCell(pl,k);
   }
 }
+// デカいモンキー: 2 人とも空いている 2×2 (2〜4 段目、白とも重ならない) に出る
+function bigTick(){
+  if(big||level<BIG_LEVEL||Math.random()>.07)return;
+  const cand=[];
+  for(let r=1;r<=2;r++)for(let c=0;c<=2;c++){const tl=r*4+c, cs=[tl,tl+1,tl+4,tl+5];
+    if(cs.every(k=>!players.some(p=>p.inv[k])&&!(duo&&duo.k===k)))cand.push(cs);}
+  if(!cand.length)return;
+  const cs=cand[Math.floor(Math.random()*cand.length)];
+  big={tl:cs[0],cells:cs,by:[-1,-1,-1,-1],age:0};
+  players.forEach(p=>{cs.forEach(k=>drawCell(p,k));drawBig(p);shake(p);banner(p,'BIG MONKEY!');});
+  bigAppearSound();log('BIG MONKEY');
+}
+function drawBig(p){
+  const el=p.el.big;
+  if(!big){el.className='big';el.innerHTML='';return;}
+  const a=p.cells[big.tl], b=p.cells[big.tl+5];
+  el.style.left=a.offsetLeft+'px';el.style.top=a.offsetTop+'px';
+  el.style.width=(b.offsetLeft+b.offsetWidth-a.offsetLeft)+'px';
+  el.style.height=(b.offsetTop+b.offsetHeight-a.offsetTop)+'px';
+  const ai=Math.min(3,Math.floor(big.age*4/BIG_LIFE));
+  el.innerHTML=sprite(monkeyRows(ai>=2?EYE_PANIC:EYE_CALM,frame?LEG_WIDE:LEG_STAND),palOrange(ai),ai>=3?'urgent':'')+
+    big.by.map((w,i)=>`<i class="q q${i}${w>=0?' gone by'+w:''}"></i>`).join('');
+  el.className='big show';
+}
+addEventListener('resize',()=>players.forEach(drawBig));
+function bigHit(p,k,now){
+  const i=big.cells.indexOf(k), c=p.cells[k];
+  if(big.by[i]>=0){ghost(p,k);return;}                  // もう欠けたところ: ゴーストノートだけ
+  const beatMs=60000/bpm, off=Math.min(now-lastBeatAt,Math.max(0,lastBeatAt+beatMs-now)), groove=off<90;
+  big.by[i]=p.i;p.combo++;
+  const pts=150*mult()*(groove?2:1);addScore(p,pts);
+  shot(p,k,groove,p.combo);flash(c);
+  popup(p,k,(groove?'GROOVE +':'+')+pts,groove?'var(--yellow)':(p.i?'var(--p2)':'var(--p1)'));
+  harmonyUp(p,now);
+  if(big.by.every(w=>w>=0))bigKill();else{players.forEach(drawBig);updateHud();}
+}
+function bigKill(){
+  const cs=big.cells, both=big.by.includes(0)&&big.by.includes(1);
+  big=null;
+  // 2 人で手分けして倒したら倍
+  const pts=(1500+300*level)*mult()*(both?2:1);
+  teamScore+=pts;players.forEach(p=>p.score+=pts/2);
+  players.forEach(p=>{drawBig(p);cs.forEach(k=>{drawCell(p,k);explode(p,k);});shake(p);banner(p,'+'+pts);});
+  bigFanfare();starBurst();
+  msg(both?'<span style="color:var(--yellow)">BIG MONKEY! 2人で倒した ×2</span>':'<span style="color:var(--yellow)">BIG MONKEY!</span>');
+  if(both)harmony=Math.min(harmony+1,4);
+  updateHud();log('BIG MONKEY DOWN'+(both?' (TEAM)':''));
+}
+function bigEscape(){
+  const cs=big.cells;big=null;
+  players.forEach(p=>{drawBig(p);cs.forEach(k=>drawCell(p,k));shake(p);});
+  drop(null,cellNote(cs[2]));
+  msg('<span style="color:var(--red)">デカいモンキーに逃げられた</span>');
+  loseLife();
+}
 // 白: 1 匹ずつ。最上段 (AI モンキーの通り道) には出さない。コードトーンの上に出るので、倒すと 2 人のユニゾン
 function duoTick(){
   if(duo)return;
   if(Math.random()>Math.min(.10+level*.025,.3))return;
   const ct=chordCells();
-  let cand=[];for(let k=4;k<16;k++)if(!players.some(p=>p.inv[k]))cand.push(k);
+  let cand=[];for(let k=4;k<16;k++)if(!players.some(p=>p.inv[k])&&!inBig(k))cand.push(k);
   const pool=cand.filter(k=>ct.includes(k)); if(pool.length)cand=pool;
   if(!cand.length)return;
   duo={k:cand[Math.floor(Math.random()*cand.length)],age:0,hit:[-1e9,-1e9]};
@@ -476,6 +550,7 @@ function mult(){return 1+harmony;}
 function hit(p,k){
   if(!playing)return;
   const c=p.cells[k], now=performance.now();
+  if(inBig(k)){bigHit(p,k,now);return;}
   if(duo&&duo.k===k){duoHit(p,now);return;}
   if(bonus&&bonus.k===k){
     const pts=(500+250*level)*mult();addScore(p,pts);p.combo++;
@@ -570,7 +645,7 @@ function finish(){
     `DUO ×${duoCount}　LEVEL ${level}`;
   document.getElementById('over').classList.add('show');
   document.getElementById('btnStart').classList.add('blink');
-  bonus=null;duo=null;attract=true;
+  bonus=null;duo=null;big=null;players.forEach(drawBig);attract=true;
   players.forEach(p=>{p.inv.fill(null);p.cells.forEach(c=>c.classList.remove('held0','held1'));});
   if(nb)winFanfare();
   updateHud();log('GAME OVER - '+pad6(teamScore));
@@ -578,7 +653,7 @@ function finish(){
 function start(){
   players.forEach(p=>{p.score=0;p.kills=0;p.combo=0;p.lastHit=-1e9;p.inv.fill(null);
     p.cells.forEach(c=>c.classList.remove('held0','held1'));});
-  teamScore=0;teamLives=MAX_LIVES;harmony=0;duo=null;duoCount=0;
+  teamScore=0;teamLives=MAX_LIVES;harmony=0;duo=null;duoCount=0;big=null;players.forEach(drawBig);
   level=1;barsPlayed=0;beatCount=0;bonus=null;
   players.forEach(p=>{for(let k=0;k<16;k++)drawCell(p,k);banner(p,'READY?');});
   document.getElementById('level').textContent=level;
@@ -662,6 +737,9 @@ const BOOM_ROWS=['....O.O....','.O..O.O..O.','..O.OOO.O..','O..O.O.O..O',
 function labels(p,k){return `<span class="kn">${noteName(cellNote(k))}</span><span class="kb">${KEYLABEL[p.i][k]}</span>`;}
 function drawCell(p,k){
   let svg='';
+  const under=inBig(k);
+  p.cells[k].classList.toggle('bigc',under);
+  if(under){p.cells[k].classList.remove('duo-cell');p.cells[k].innerHTML=labels(p,k);return;}
   const isDuo=!!(duo&&duo.k===k);
   if(bonus&&bonus.k===k)svg=sprite(BONUS_ROWS,PAL_GREEN,'bonus');
   else if(isDuo){const a=Math.min(duo.age,3);
@@ -798,6 +876,19 @@ function duoSound(k,tight){
 function winFanfare(){
   const tn=chordTones(chord()),base=60+root;
   [0,1,2,3].forEach(i=>setTimeout(()=>voice(base+tn[i%3]+(i===3?12:0),i===3?.7:.16,.2,'square',2,true),i*110));
+}
+// デカいモンキー: 出るときは低いうなり。倒したら 4 マスの音ではなく「いまのコード」を鳴らす (濁らないように)
+function bigAppearSound(){
+  const r=36+root+chord().d;
+  voice(r,.5,.24,'square',2,false);setTimeout(()=>voice(r-12,.6,.2,'square',1,false),120);
+  noise(.4,.12,'lowpass',300);
+}
+function bigFanfare(){
+  const tn=chordTones(chord()), b=48+root;
+  kick(.8);
+  tn.forEach(x=>voice(b+x,.9,.09,WAVE[0],2,true,pans[0]));
+  tn.forEach(x=>voice(b+x,.9,.07,WAVE[1],2,true,pans[1]));
+  [0,1,2,3].forEach(i=>setTimeout(()=>voice(b+12+tn[i%3]+(i===3?12:0),.3,.18,'square',2,true),90+i*70));
 }
 function bonusSound(){voice(72+root+chordTones(chord())[0],.09,.12,'square',1,true);}
 function click(accent){voice(accent?93:88,.045,accent?.26:.16,'square',1,false);}
