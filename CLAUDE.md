@@ -393,6 +393,10 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   CH3→PONKEY3 CH3 へ移した（ユーザー指示）。song.json・kit.json（音は `../myfirst/samples` を共有）・score.json とも同じ移し方。
   ⚠ ponkey-midi の `3台版_P4をch4へ` JSON は CH3 を PONKEY3 の **CH4** へ移していて、ここ（CH3）とは違う。
   楽譜に出てこない台はカードごと隠し、列数を楽譜の人数にする。アプリ名は kit.json の `app`（無ければ PONKEY BAND）。
+  **TOY BOX**（`?song=toybox3`、2026-12-04）= 同じ音で作った別の曲（ユーザー依頼「今の音源で別の雰囲気」→「ゆるい・おもちゃ箱」「3台」）。
+  BPM 100・E♭ メジャー（FREE の D# ペンタと同じ音名）。前半 E♭ / 後半 A♭→B♭。トラックの割り当ては PONKEY BAND 3 と同じで、
+  音色の役は 2:2 = キック / 2:4 = スネア / 1:3・3:2 = 短いチッ・カチッ（3:2 は +12 でウッドブロック風）/ 1:2 = マレット（主役なので -9dB に上げた）。
+  楽譜のマス以外を押しても曲のコードに合う音程を全ステップに入れてある。
   **kit.json** = `tracks["台:ch"] = {name, db, pan, samples:[{note,vel,file}]}` = Logic のトラック1本。Logic に受け皿の無い 台:ch は鳴らない。
   音は Logic の `PONKEY_0615ver` で「JSON の音を一音ずつ送って録音 → トラック書き出し → 切り分け」たもの（手順と元 WAV は
   ponkey-midi `live/20260615_都立大パフォーマンス/sampling/` と `samples/`）。インサートのエフェクトは入っていて、フェーダー・パン

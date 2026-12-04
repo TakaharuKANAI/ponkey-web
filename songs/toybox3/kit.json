@@ -1,0 +1,364 @@
+{
+ "title": "Toy Box",
+ "bpm": 100,
+ "tracks": {
+  "1:1": {
+   "name": "KNI 01",
+   "db": -1.0,
+   "pan": 8,
+   "samples": [
+    {
+     "note": 75,
+     "vel": 100,
+     "file": "../myfirst/samples/KNI01_ch1_075Ds5_v100.m4a"
+    }
+   ]
+  },
+  "1:2": {
+   "name": "KNI 02",
+   "db": -9.0,
+   "pan": 14,
+   "samples": [
+    {
+     "note": 66,
+     "vel": 100,
+     "file": "../myfirst/samples/KNI01_ch2_066Fs4_v100.m4a"
+    },
+    {
+     "note": 68,
+     "vel": 100,
+     "file": "../myfirst/samples/KNI01_ch2_068Gs4_v100.m4a"
+    },
+    {
+     "note": 69,
+     "vel": 100,
+     "file": "../myfirst/samples/KNI01_ch2_069A4_v100.m4a"
+    }
+   ]
+  },
+  "1:3": {
+   "name": "KANAI 03",
+   "db": -7.0,
+   "pan": -17,
+   "samples": [
+    {
+     "note": 36,
+     "vel": 100,
+     "file": "../myfirst/samples/KNI01_ch3_036C2_v100.m4a"
+    }
+   ]
+  },
+  "1:4": {
+   "name": "YSIK 01",
+   "db": -0.5,
+   "pan": -7,
+   "samples": [
+    {
+     "note": 75,
+     "vel": 100,
+     "file": "../myfirst/samples/YSIK04_ch1_075Ds5_v100.m4a"
+    },
+    {
+     "note": 77,
+     "vel": 100,
+     "file": "../myfirst/samples/YSIK04_ch1_077F5_v100.m4a"
+    },
+    {
+     "note": 82,
+     "vel": 100,
+     "file": "../myfirst/samples/YSIK04_ch1_082As5_v100.m4a"
+    }
+   ]
+  },
+  "2:1": {
+   "name": "TTHK 01",
+   "db": -4.2,
+   "pan": -10,
+   "samples": [
+    {
+     "note": 77,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch1_077F5_v100.m4a"
+    },
+    {
+     "note": 79,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch1_079G5_v100.m4a"
+    }
+   ]
+  },
+  "2:2": {
+   "name": "TTHK 02",
+   "db": 2.6,
+   "pan": 0,
+   "samples": [
+    {
+     "note": 36,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch2_036C2_v100.m4a"
+    }
+   ]
+  },
+  "2:3": {
+   "name": "TTHK03",
+   "db": -0.8,
+   "pan": 4,
+   "samples": [
+    {
+     "note": 51,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch3_051Ds3_v100.m4a"
+    },
+    {
+     "note": 53,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch3_053F3_v100.m4a"
+    },
+    {
+     "note": 63,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch3_063Ds4_v100.m4a"
+    }
+   ]
+  },
+  "2:4": {
+   "name": "YSIK 02",
+   "db": -0.2,
+   "pan": -11,
+   "samples": [
+    {
+     "note": 48,
+     "vel": 100,
+     "file": "../myfirst/samples/YSIK04_ch2_048C3_v100.m4a"
+    }
+   ]
+  },
+  "2:5": {
+   "name": "TTHK 5",
+   "db": 1.4,
+   "pan": 0,
+   "samples": [
+    {
+     "note": 27,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_027Ds1_v100.m4a"
+    },
+    {
+     "note": 29,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_029F1_v100.m4a"
+    },
+    {
+     "note": 31,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_031G1_v100.m4a"
+    },
+    {
+     "note": 34,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_034As1_v100.m4a"
+    },
+    {
+     "note": 36,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_036C2_v100.m4a"
+    },
+    {
+     "note": 39,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_039Ds2_v100.m4a"
+    },
+    {
+     "note": 41,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_041F2_v100.m4a"
+    },
+    {
+     "note": 43,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_043G2_v100.m4a"
+    },
+    {
+     "note": 46,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_046As2_v100.m4a"
+    },
+    {
+     "note": 48,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_048C3_v100.m4a"
+    },
+    {
+     "note": 51,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_051Ds3_v100.m4a"
+    },
+    {
+     "note": 53,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_053F3_v100.m4a"
+    },
+    {
+     "note": 55,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_055G3_v100.m4a"
+    },
+    {
+     "note": 58,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_058As3_v100.m4a"
+    },
+    {
+     "note": 60,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_060C4_v100.m4a"
+    },
+    {
+     "note": 63,
+     "vel": 100,
+     "file": "../myfirst/samples/TTHK02_ch5_063Ds4_v100.m4a"
+    }
+   ]
+  },
+  "3:1": {
+   "name": "KKKW 01",
+   "db": -2.8,
+   "pan": 14,
+   "samples": [
+    {
+     "note": 70,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch1_070As4_v100.m4a"
+    },
+    {
+     "note": 70,
+     "vel": 127,
+     "file": "../myfirst/samples/KKKW03_ch1_070As4_v127.m4a"
+    },
+    {
+     "note": 75,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch1_075Ds5_v100.m4a"
+    }
+   ]
+  },
+  "3:2": {
+   "name": "KKKY 02",
+   "db": 0.7,
+   "pan": 16,
+   "samples": [
+    {
+     "note": 37,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch2_037Cs2_v100.m4a"
+    }
+   ]
+  },
+  "3:3": {
+   "name": "YSI K3",
+   "db": -6.4,
+   "pan": 0,
+   "samples": [
+    {
+     "note": 63,
+     "vel": 100,
+     "file": "../myfirst/samples/YSIK04_ch3_063Ds4_v100.m4a"
+    },
+    {
+     "note": 70,
+     "vel": 100,
+     "file": "../myfirst/samples/YSIK04_ch3_070As4_v100.m4a"
+    }
+   ]
+  },
+  "3:5": {
+   "name": "KK KK 5",
+   "db": -9.0,
+   "pan": 0,
+   "samples": [
+    {
+     "note": 27,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_027Ds1_v100.m4a"
+    },
+    {
+     "note": 29,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_029F1_v100.m4a"
+    },
+    {
+     "note": 31,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_031G1_v100.m4a"
+    },
+    {
+     "note": 34,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_034As1_v100.m4a"
+    },
+    {
+     "note": 36,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_036C2_v100.m4a"
+    },
+    {
+     "note": 39,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_039Ds2_v100.m4a"
+    },
+    {
+     "note": 41,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_041F2_v100.m4a"
+    },
+    {
+     "note": 43,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_043G2_v100.m4a"
+    },
+    {
+     "note": 46,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_046As2_v100.m4a"
+    },
+    {
+     "note": 48,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_048C3_v100.m4a"
+    },
+    {
+     "note": 51,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_051Ds3_v100.m4a"
+    },
+    {
+     "note": 53,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_053F3_v100.m4a"
+    },
+    {
+     "note": 55,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_055G3_v100.m4a"
+    },
+    {
+     "note": 58,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_058As3_v100.m4a"
+    },
+    {
+     "note": 60,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_060C4_v100.m4a"
+    },
+    {
+     "note": 63,
+     "vel": 100,
+     "file": "../myfirst/samples/KKKW03_ch5_063Ds4_v100.m4a"
+    }
+   ]
+  }
+ },
+ "note": "MY FIRST PONKEY と同じ音 (../myfirst/samples) で作った別の曲。db/pan は Logic の値から、マレット (1:2) を -17.4→-9・チッ (1:3) を -3.4→-7 に変えた (主役にするため / 耳に痛くないように)",
+ "app": "PONKEY BAND 3"
+}
