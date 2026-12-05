@@ -119,13 +119,22 @@
   #lock label{font-size:12px;color:var(--dim);display:flex;gap:6px;align-items:center}
   #lock .err{color:var(--red);font-size:12px;min-height:16px}
   #lock .row{display:flex;gap:8px;justify-content:space-between;align-items:center}
+  /* つないだ台 */
+  #units{width:min(760px,100%);display:none;flex-wrap:wrap;gap:6px}
+  #units.on{display:flex}
+  .unit{display:flex;align-items:center;gap:8px;border:1px solid var(--line);padding:4px 6px 4px 8px;font-size:12px;transition:background .08s}
+  .unit.tap{background:rgba(111,176,184,.22)}
+  .unit .no{color:var(--teal);font-weight:600}
+  .unit .nm{color:var(--dim);font-size:11px}
+  .unit .pt{color:var(--txt)}
+  .unit button{padding:0 6px;font-size:12px;border:none;background:none;color:var(--dim)}
 </style>
 </head>
 <body>
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-05f</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-05g</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -138,6 +147,7 @@
 <canvas id="rain"></canvas>
 
 <main>
+  <div id="units"></div>
   <div id="staffWrap">
     <div id="staffHead"><span class="ttl">YOUR NOTES</span><span id="recT"></span>
       <button id="btnRec" title="Record the notes you play. When you stop, Export turns them into a transparent video">● Rec</button>
@@ -156,7 +166,7 @@
   <div id="songs"></div>
   <div class="hint" style="max-width:760px;text-align:center">
     On PONKEY, any part works (notes in another octave count as the same note).<br>
-    While the song plays, PONKEY taps the melody on its keys.
+    Connect up to 6 PONKEYs: the one that played the tune takes the melody, the others share the rest of the song.
   </div>
 </main>
 
@@ -225,7 +235,7 @@ const KEY_STORE = 'ponkey_ocarina_key_v1';
 const PREF_STORE = 'ponkey_ocarina_pref_v1';
 
 // ============================================================ 状態
-let pk = null, songs = [], hist = [], busy = false, stopFns = [], rafBar = 0;
+let songs = [], hist = [], busy = false, stopFns = [], rafBar = 0;
 const pref = Object.assign({ sam: true, full: true }, load(PREF_STORE, {}));
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (_) { return d; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
@@ -275,44 +285,101 @@ $('btnOpen').onclick = tryPass;
 $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') tryPass(); });
 $('btnLock').onclick = () => { localStorage.removeItem(KEY_STORE); location.reload(); };
 
-// ============================================================ BLE
-function writeMIDI(s, d1, d2) { if (!pk || !pk.midiChar) return; return pk.sendMIDI(s, d1, d2).catch(() => {}); }
-function setConn(ok) {
-  $('conn').className = 'pill ' + (ok ? 'ok' : 'ng'); $('conn').textContent = ok ? 'Connected' : 'Offline';
-  $('btnConnect').textContent = ok ? 'Disconnect' : 'Connect';
+// ============================================================ BLE（最大6台）
+// 曲が始まったら6台でパートを分ける（案B）。6音を吹いた台がメロディ、残りはつないだ順に下の PRIO の順で受け持つ。
+//   メロディ / 高いメロディ / 対旋律 / ベース＋和音（同時に鳴らないので1台に）/ ハイハット A・B（交互にたたく掛け合い）
+const MAX_UNITS = 6;
+const PARTS = {
+  mel:     { label: 'Melody' },
+  melHigh: { label: 'High melody' },
+  counter: { label: 'Counter melody' },
+  left:    { label: 'Bass + chords' },
+  drumA:   { label: 'Hi-hat A' },
+  drumB:   { label: 'Hi-hat B' },
+};
+const PRIO = ['left', 'counter', 'drumA', 'melHigh', 'drumB'];   // 6台に満たないときは、この順に埋める
+const DRUM_KEYS = [5, 6];                                        // ハイハットをたたく鍵（真ん中あたりの2本）
+const units = [];            // { pk, name, no, part, prog }
+let lastLead = null;
+function addUnit(p, name) {
+  const u = { pk: p, name: name || 'PONKEY', no: 0, part: null, prog: -1 };
+  units.push(u); renumber(); assign(lastLead && units.includes(lastLead) ? lastLead : units[0]);
+  samVoice(u, GM.OCARINA); renderUnits();
+  return u;
+}
+function removeUnit(u) {
+  const i = units.indexOf(u); if (i < 0) return;
+  units.splice(i, 1); if (lastLead === u) lastLead = null;
+  renumber(); assign(lastLead || units[0]); renderUnits();
+}
+function renumber() { units.forEach((u, i) => u.no = i + 1); }
+// パートを決める: lead = メロディ。ほかはつないだ順
+function assign(lead) {
+  units.forEach(u => u.part = null);
+  if (!units.length) return;
+  if (!lead || !units.includes(lead)) lead = units[0];
+  lead.part = 'mel';
+  units.filter(u => u !== lead).forEach((u, i) => u.part = PRIO[i] || null);
+}
+const unitOf = part => units.find(u => u.part === part) || null;
+function writeMIDI(u, s, d1, d2) { if (!u || !u.pk || !u.pk.midiChar) return; return Promise.resolve(u.pk.sendMIDI(s, d1, d2)).catch(() => {}); }
+function setConn() {
+  const n = units.length;
+  $('conn').className = 'pill ' + (n ? 'ok' : 'ng'); $('conn').textContent = n ? `${n} connected` : 'Offline';
+  $('btnConnect').textContent = n ? `+ PONKEY (${n}/${MAX_UNITS})` : 'Connect';
+  $('btnConnect').disabled = n >= MAX_UNITS;
 }
 $('btnConnect').onclick = async () => {
-  if (pk) { try { pk.disconnect(); } catch (_) {} return; }
+  if (units.length >= MAX_UNITS) return;
   try {
     const p = new Ponkey();
-    p.on('disconnect', () => { pk = null; setConn(false); });
     // 本体の鍵で吹いた音 = 本体から返ってくる NoteOn。ドラム (ch10) は音高でないので聞かない
-    p.on('note', ({ on, ch, note }) => { if (on && ch !== 9) input(note, 'pk'); });
+    let u = null;
+    p.on('note', ({ on, ch, note }) => { if (on && ch !== 9 && u) input(note, 'pk', u); });
+    p.on('disconnect', () => { if (u) removeUnit(u); });
     await p.connect({ debug: false });      // MIDI だけでよい（鍵を叩く・内蔵音源のパススルー・鍵の NoteOn 受信）
-    pk = p; setConn(true); samVoice(GM.OCARINA);
+    u = addUnit(p, p.device && p.device.name);
   } catch (e) { console.warn(e); }
 };
-// 本体の内蔵音源 ch16 の音色。PC は3バイト目も同じ番号（0 だと本体経由でピアノに戻る。drawing.html 参照）
-let samProg = -1;
-function samVoice(prog) {
-  if (!pk || !pref.sam || samProg === prog) return;
-  samProg = prog;
-  writeMIDI(0xC0 | LIVE_CH, prog, prog);
-  writeMIDI(0xB0 | LIVE_CH, 7, 110);
-  writeMIDI(0xB0 | LIVE_CH, 91, 70);
-  writeMIDI(0xB0 | LIVE_CH, 10, 64);
+function renderUnits() {
+  setConn();
+  const box = $('units'); box.innerHTML = '';
+  box.classList.toggle('on', units.length > 0);
+  for (const u of units) {
+    const d = document.createElement('div'); d.className = 'unit'; u.el = d;
+    d.innerHTML = `<span class="no"></span><span class="nm"></span><span class="pt"></span><button title="Disconnect">×</button>`;
+    d.querySelector('.no').textContent = u.no;
+    d.querySelector('.nm').textContent = u.name;
+    d.querySelector('.pt').textContent = u.part ? PARTS[u.part].label : '—';
+    d.querySelector('button').onclick = () => { try { u.pk.disconnect(); } catch (_) {} removeUnit(u); };
+    box.appendChild(d);
+  }
 }
-const samOn = () => !!(pk && pref.sam);
-function samNote(n, ms, vel = 100) {
-  writeMIDI(0x90 | LIVE_CH, n, vel);
-  setTimeout(() => writeMIDI(0x80 | LIVE_CH, n, 0), Math.max(80, ms));
+// 本体の内蔵音源 ch16 の音色。PC は3バイト目も同じ番号（0 だと本体経由でピアノに戻る。drawing.html 参照）
+function samVoice(u, prog) {
+  if (!u || !pref.sam || u.prog === prog) return;
+  u.prog = prog;
+  writeMIDI(u, 0xC0 | LIVE_CH, prog, prog);
+  writeMIDI(u, 0xB0 | LIVE_CH, 7, 110);
+  writeMIDI(u, 0xB0 | LIVE_CH, 91, 70);
+  writeMIDI(u, 0xB0 | LIVE_CH, 10, 64);
+}
+const samOn = u => !!(u && pref.sam);
+function samNote(u, n, ms, vel = 100) {
+  writeMIDI(u, 0x90 | LIVE_CH, n, vel);
+  setTimeout(() => writeMIDI(u, 0x80 | LIVE_CH, n, 0), Math.max(80, ms));
 }
 // 音高 → KEYS パートの鍵番号（C3〜D5 の白鍵16本）。外れたらオクターブを寄せる。黒鍵は叩かない
 function keyOf(n) {
   for (const d of [0, -12, 12, -24, 24]) { const k = KEYS_TABLE.indexOf(n + d); if (k >= 0) return k; }
   return null;
 }
-function hit(n) { const k = keyOf(n); if (k != null) writeMIDI(0x90, k, 100); }   // ソレノイド＋LED
+function tapKey(u, k) {                                   // ソレノイド＋LED
+  if (!u || k == null) return;
+  writeMIDI(u, 0x90, k, 100);
+  if (u.el) { u.el.classList.add('tap'); clearTimeout(u.tapT); u.tapT = setTimeout(() => u.el && u.el.classList.remove('tap'), 90); }
+}
+const hit = (u, n) => tapKey(u, keyOf(n));
 
 // ============================================================ 音（ブラウザ）
 let ac = null, master = null, verb = null;
@@ -382,20 +449,25 @@ function sparkle(t) {
 }
 
 // ============================================================ 吹く
-function input(n, from) {
+// from: 'ui' 画面 / 'kb' キーボード / 'pk' 本体の鍵（u = どの台か）
+function input(n, from, u = null) {
   if (busy || !songs.length) return;
   const now = performance.now();
   if (hist.length && now - hist[hist.length - 1].t > 8000) { hist = []; logEv('c'); }   // しばらく空いたら仕切り直し
-  hist.push({ n, t: now }); if (hist.length > 8) hist.shift();
+  hist.push({ n, t: now, u }); if (hist.length > 8) hist.shift();
   logEv('n', n);
   if (from !== 'pk') {                                                       // 本体の鍵は本体が鳴らすので重ねない
-    if (samOn()) { samVoice(GM.OCARINA); samNote(n, 420); }
+    const v = lastLead && units.includes(lastLead) ? lastLead : units[0];
+    if (samOn(v)) { samVoice(v, GM.OCARINA); samNote(v, n, 420); }
     else { audio(); ocarina(n, ac.currentTime, .42); }
-    hit(n);
+    hit(v, n);
   }
   flash(n);
   const s = songs.find(sg => matches(sg.trigger));
-  if (s) setTimeout(() => play(s, s.trigger.length), 380);
+  if (s) {
+    const lead = hist[hist.length - 1].u;                                    // 最後の音を吹いた台がメロディ
+    setTimeout(() => play(s, s.trigger.length, lead), 380);
+  }
 }
 // 最後の N 音が合言葉と同じ形か。オクターブ違いは同じ音とみなす（パートごとに音域が違うため）
 function matches(trig) {
@@ -406,10 +478,15 @@ function matches(trig) {
 }
 
 // ============================================================ 曲を流す
-async function play(s, matched = 0) {
+// 曲データの role → 受け持つパート（ドラムは A・B が交互）
+const PART_OF = { mel: 'mel', melHigh: 'melHigh', counter: 'counter', accomp: 'left' };
+async function play(s, matched = 0, lead = null) {
   busy = true; $('pad').classList.add('busy');
   $('msg').textContent = nameOf(s); $('msg').className = 'hit';
   logEv('m', matched, nameOf(s));
+  if (lead) lastLead = lead;
+  assign(lastLead && units.includes(lastLead) ? lastLead : units[0]); renderUnits();
+  const L = unitOf('mel');
   audio();
   const t0 = ac.currentTime + .05;
   sparkle(t0);
@@ -420,27 +497,36 @@ async function play(s, matched = 0) {
   setPhase('♪');
   rain(true);
 
-  // 1) オカリナでくり返す
-  if (samOn()) samVoice(GM.OCARINA);
+  // 1) オカリナでくり返す（メロディの台だけ）
+  if (samOn(L)) samVoice(L, GM.OCARINA);
   for (const [st, du, n, v] of s.replay.notes) {
     const at = replayAt + st;
-    if (samOn()) later(at, () => samNote(n, du * 1000, v)); else ocarina(n, t0 + at, du, v);
-    later(at, () => { hit(n); flash(n); });
+    if (samOn(L)) later(at, () => samNote(L, n, du * 1000, v)); else ocarina(n, t0 + at, du, v);
+    later(at, () => { hit(L, n); flash(n); });
   }
   later(replayAt, () => setPhase('Ocarina'));
 
-  // 2) フルで流す（メロディ = PONKEY が鍵をたたく。本体の音が ON ならメロディは本体のスピーカー）
+  // 2) フルで流す: 各パートを受け持つ台が鍵をたたく。「本体の音」ON ならその台のスピーカーで鳴らし、
+  //    台の無いパートはブラウザで鳴らす。ハイハットはブラウザで鳴らしつつ、A・B の台が交互にたたく
   if (pref.full) {
-    later(fullAt - .3, () => { if (samOn()) samVoice(GM.ACCORDION); setPhase('Full'); });
+    later(fullAt - .3, () => { units.forEach(u => { if (u.part && !u.part.startsWith('drum')) samVoice(u, GM.ACCORDION); }); setPhase('Full'); });
+    const drums = [unitOf('drumA'), unitOf('drumB')].filter(Boolean);
     for (const tr of s.full.tracks) {
+      if (tr.role === 'drum') {
+        tr.notes.forEach(([st, , , v], i) => {
+          const at = fullAt + st;
+          tick(t0 + at, v);
+          if (drums.length) { const u = drums[i % drums.length]; later(at, () => tapKey(u, DRUM_KEYS[i % 2])); }
+        });
+        continue;
+      }
+      const u = unitOf(PART_OF[tr.role]);
       for (const [st, du, n, v] of tr.notes) {
         const at = fullAt + st;
-        if (tr.role === 'drum') { tick(t0 + at, v); continue; }
-        if (tr.role === 'mel') {
-          later(at, () => hit(n));
-          if (samOn()) { later(at, () => samNote(n, du * 1000, v)); continue; }
-          accordion(n, t0 + at, du, v, .075);
-        } else if (tr.role === 'accomp') accordion(n, t0 + at, du, v, n < 50 ? .08 : .045);
+        if (u) later(at, () => hit(u, n));
+        if (samOn(u)) { later(at, () => samNote(u, n, du * 1000, v)); continue; }
+        if (tr.role === 'mel') accordion(n, t0 + at, du, v, .075);
+        else if (tr.role === 'accomp') accordion(n, t0 + at, du, v, n < 50 ? .08 : .045);
         else accordion(n, t0 + at, du, v, tr.role === 'melHigh' ? .04 : .045);
       }
     }
@@ -460,8 +546,7 @@ function setPhase(t) { $('nowPh').textContent = t; }
 function finish() {
   stopFns.forEach(f => f()); stopFns = [];
   cancelAnimationFrame(rafBar);
-  if (pk) writeMIDI(0xB0 | LIVE_CH, 123, 0);
-  samProg = -1; samVoice(GM.OCARINA);
+  units.forEach(u => { writeMIDI(u, 0xB0 | LIVE_CH, 123, 0); u.prog = -1; samVoice(u, GM.OCARINA); });
   busy = false; hist = [];
   $('pad').classList.remove('busy'); $('now').classList.remove('on');
   $('msg').textContent = 'Play it again'; $('msg').className = '';
@@ -494,7 +579,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => held.delete(e.code));
 
-$('btnSam').onclick = () => { pref.sam = !pref.sam; save(PREF_STORE, pref); $('btnSam').classList.toggle('on', pref.sam); samProg = -1; if (pref.sam) samVoice(GM.OCARINA); };
+$('btnSam').onclick = () => { pref.sam = !pref.sam; save(PREF_STORE, pref); $('btnSam').classList.toggle('on', pref.sam); units.forEach(u => { u.prog = -1; samVoice(u, GM.OCARINA); }); };
 $('btnFull').onclick = () => { pref.full = !pref.full; save(PREF_STORE, pref); $('btnFull').classList.toggle('on', pref.full); };
 $('btnSam').classList.toggle('on', pref.sam); $('btnFull').classList.toggle('on', pref.full);
 
