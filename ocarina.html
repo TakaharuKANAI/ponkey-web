@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>OCARINA</title>
+<meta name="theme-color" content="#0e0f12">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OCARINA">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<script>if('serviceWorker'in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  /* ダーク系の共通トーン（sound-set / drawing と同じ :root）。
+     オカリナの5つの穴 = 5音。合言葉の6音を吹くと、ひみつの曲が流れる */
+  :root{
+    --bg:#0e0f12; --panel:#15171b; --line:#272a30; --txt:#cbced4; --dim:#6b6f76;
+    --teal:#6fb0b8; --red:#c96a5e;
+  }
+  *{box-sizing:border-box;border-radius:0}
+  html,body{height:100%}
+  body{font-family:'Inter',-apple-system,sans-serif;margin:0;background:var(--bg);color:var(--txt);
+       font-size:13px;font-weight:300;letter-spacing:.01em;-webkit-font-smoothing:antialiased;
+       display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none}
+  header{flex:none;z-index:20;background:var(--bg);border-bottom:1px solid var(--line);
+         padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  h1{font-size:19px;margin:0 10px 0 0;font-weight:400;letter-spacing:.08em}
+  button{font:inherit;font-weight:400;font-size:12.5px;letter-spacing:.04em;padding:7px 12px;
+         border:1px solid var(--line);background:transparent;color:var(--txt);cursor:pointer;transition:background .12s,border-color .12s}
+  button:hover{background:#1c1f25;border-color:#3a3f47}
+  button:disabled{opacity:.4;cursor:default}
+  button.primary{border-color:var(--teal);color:var(--teal)}
+  button.primary:hover{background:rgba(111,176,184,.12)}
+  button.on{border-color:var(--teal);color:var(--teal);background:rgba(111,176,184,.12)}
+  .pill{font-size:11px;font-weight:500;padding:3px 10px;border:1px solid var(--line);color:var(--dim);letter-spacing:.04em}
+  .pill.ok{border-color:var(--teal);color:var(--teal)}
+  .pill.ng{border-color:var(--red);color:var(--red)}
+  .sep{width:1px;height:22px;background:var(--line)}
+  .hint{font-size:11px;color:var(--dim);line-height:1.6}
+  .hint b{font-weight:500;color:var(--txt)}
+  .how{margin-left:auto}
+  @media(max-width:900px){.how{display:none}}
+
+  main{flex:1;position:relative;overflow:auto;display:flex;flex-direction:column;align-items:center;
+       padding:22px 16px 28px;gap:22px}
+  #rain{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:0;transition:opacity 1.2s}
+  #rain.on{opacity:1}
+  main > *{position:relative;z-index:1}
+
+  /* 五線（吹いた音が左から並ぶ） */
+  #staffWrap{width:min(760px,100%);border:1px solid var(--line);background:var(--panel);padding:14px 16px 10px}
+  #staffHead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
+  #staffHead .ttl{font-size:11px;letter-spacing:.12em;color:var(--dim)}
+  #staff{width:100%;height:150px;display:block}
+  #msg{min-height:20px;font-size:13px;letter-spacing:.06em;text-align:center;color:var(--dim);transition:color .3s}
+  #msg.hit{color:var(--teal)}
+
+  /* 5つの穴 */
+  #pad{display:grid;grid-template-columns:repeat(3,92px);grid-template-rows:repeat(3,72px);gap:10px}
+  .hole{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+        border:1px solid var(--line);background:var(--panel);cursor:pointer;user-select:none;-webkit-user-select:none;
+        touch-action:manipulation;transition:background .08s,border-color .08s,transform .06s}
+  .hole .sym{font-size:24px;line-height:1;font-weight:400}
+  .hole .nm{font-size:10.5px;color:var(--dim);letter-spacing:.06em}
+  .hole.down{background:rgba(111,176,184,.18);border-color:var(--teal);transform:translateY(1px)}
+  .hole[data-i="0"]{grid-column:2;grid-row:3}
+  .hole[data-i="1"]{grid-column:2;grid-row:2}
+  .hole[data-i="2"]{grid-column:3;grid-row:2}
+  .hole[data-i="3"]{grid-column:1;grid-row:2}
+  .hole[data-i="4"]{grid-column:2;grid-row:1}
+  #pad.busy .hole{opacity:.35;pointer-events:none}
+
+  /* 曲のパネル */
+  #songs{width:min(760px,100%);display:flex;flex-direction:column;gap:8px}
+  .song{border:1px solid var(--line);background:var(--panel);padding:10px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .song .t{font-size:15px;font-weight:400;letter-spacing:.06em}
+  .song .s{font-size:11px;color:var(--dim);letter-spacing:.06em}
+  .song .seq{font-size:15px;letter-spacing:.3em;color:var(--dim)}
+  .song .seq.hide{filter:blur(5px)}
+  .song .sp{flex:1}
+  #now{width:min(760px,100%);border:1px solid var(--teal);background:rgba(111,176,184,.06);padding:12px 14px;display:none}
+  #now.on{display:block}
+  #now .row{display:flex;align-items:center;gap:12px}
+  #now .t{font-size:16px;letter-spacing:.08em;font-weight:400}
+  #now .ph{font-size:11px;color:var(--dim);letter-spacing:.08em}
+  #bar{height:2px;background:var(--line);margin-top:10px;position:relative}
+  #bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--teal)}
+
+  /* 鍵（合言葉） */
+  #lock{position:fixed;inset:0;z-index:50;background:rgba(14,15,18,.97);display:flex;align-items:center;justify-content:center;padding:16px}
+  #lock.off{display:none}
+  #lock .box{width:min(380px,100%);border:1px solid var(--line);background:var(--panel);padding:22px 22px 18px;display:flex;flex-direction:column;gap:12px}
+  #lock h2{margin:0;font-size:16px;font-weight:400;letter-spacing:.1em}
+  #lock input[type=password]{font:inherit;font-size:15px;padding:9px 10px;background:var(--bg);color:var(--txt);border:1px solid var(--line);outline:none;width:100%}
+  #lock input[type=password]:focus{border-color:var(--teal)}
+  #lock label{font-size:12px;color:var(--dim);display:flex;gap:6px;align-items:center}
+  #lock .err{color:var(--red);font-size:12px;min-height:16px}
+  #lock .row{display:flex;gap:8px;justify-content:space-between;align-items:center}
+</style>
+</head>
+<body>
+<header>
+  <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="アプリ一覧へ">‹</a>
+  <h1>OCARINA</h1>
+  <span class="hint" title="アプリの版 (直したのに変わらないときは、ここが新しい日付になっているかを見る)">2026-12-05</span>
+  <button class="primary" id="btnConnect">接続</button>
+  <span id="conn" class="pill ng">未接続</span>
+  <span class="sep"></span>
+  <button id="btnSam" class="on" title="接続中は、オカリナと曲のメロディを PONKEY のスピーカー（内蔵音源 ch16）で鳴らす。旧ファームだと ch16 の音で鍵が余計に動くので、そのときは OFF に">本体の音</button>
+  <button id="btnFull" class="on" title="合言葉のあと、曲をフルで流す（OFF ならオカリナのくり返しだけ）">フルで流す</button>
+  <button id="btnLock" title="この端末に覚えた合言葉を消して、鍵をかけ直す">鍵をかける</button>
+  <span class="hint how">5つの穴か <b>A ↓ → ← ↑</b> キーで吹く。PONKEY の鍵でも吹ける</span>
+</header>
+
+<canvas id="rain"></canvas>
+
+<main>
+  <div id="staffWrap">
+    <div id="staffHead"><span class="ttl">ふいた音</span><span class="hint" id="histHint"></span></div>
+    <canvas id="staff"></canvas>
+    <div id="msg">吹いてみよう</div>
+  </div>
+
+  <div id="now">
+    <div class="row"><span class="t" id="nowT"></span><span class="ph" id="nowPh"></span><span style="flex:1"></span><button id="btnStop">止める</button></div>
+    <div id="bar"><i></i></div>
+  </div>
+
+  <div id="pad"></div>
+
+  <div id="songs"></div>
+  <div class="hint" style="max-width:760px;text-align:center">
+    PONKEY の鍵でふくときは、どのパートでもいい（オクターブがちがっても同じ音として聞く）。<br>
+    曲が流れているあいだ、PONKEY がメロディの鍵をたたく。
+  </div>
+</main>
+
+<div id="lock">
+  <div class="box">
+    <h2>OCARINA</h2>
+    <div class="hint">ひみつの曲には鍵がかかっています。合言葉を入れてください。</div>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="合言葉">
+    <label><input id="remember" type="checkbox" checked> この端末で覚える</label>
+    <div class="err" id="pwErr"></div>
+    <div class="row"><a href="index.html" class="hint" style="text-decoration:none">‹ アプリ一覧</a><button class="primary" id="btnOpen">ひらく</button></div>
+  </div>
+</div>
+
+<script src="ponkey.js"></script>
+<script src="ocarina-data.js"></script>
+<script>
+'use strict';
+// ============================================================ 定数
+// 5つの穴 = 5音。並びと記号は「下・中・右・左・上」の十字
+const HOLES = [
+  { sym: 'A', note: 62, key: ['KeyA', 'Space', 'Enter'] },      // D4
+  { sym: '▼', note: 65, key: ['ArrowDown', 'KeyS'] },            // F4
+  { sym: '▶', note: 69, key: ['ArrowRight', 'KeyD'] },           // A4
+  { sym: '◀', note: 71, key: ['ArrowLeft', 'KeyF'] },            // B4
+  { sym: '▲', note: 74, key: ['ArrowUp', 'KeyG'] },              // D5
+];
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const nn = n => NAMES[n % 12] + (Math.floor(n / 12) - 1);
+const LIVE_CH = (window.Ponkey && Ponkey.PASSTHRU_CH) || 15;    // ch16 パススルー = 内蔵音源
+const KEYS_TABLE = (window.Ponkey && Ponkey.NOTE_TABLE_NORMAL) || [69,71,72,74,62,64,65,67,55,57,59,60,48,50,52,53];
+const GM = { OCARINA: 79, ACCORDION: 21 };
+const KEY_STORE = 'ponkey_ocarina_key_v1';
+const PREF_STORE = 'ponkey_ocarina_pref_v1';
+
+// ============================================================ 状態
+let pk = null, songs = [], hist = [], busy = false, stopFns = [], rafBar = 0;
+const pref = Object.assign({ sam: true, full: true }, load(PREF_STORE, {}));
+function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (_) { return d; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+const $ = id => document.getElementById(id);
+
+// ============================================================ 鍵（合言葉）
+// ocarina-data.js は暗号文だけ。曲と合言葉の6音は、正しい合言葉から作った鍵でしか開かない。
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const toB64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+async function keyFromPass(pass, sealed) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(sealed.salt), iterations: sealed.iter },
+    base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+}
+async function openWith(key, sealed) {
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(sealed.iv) }, key, b64(sealed.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function tryRemembered() {
+  const S = window.OCARINA_SEALED, raw = localStorage.getItem(KEY_STORE);
+  if (!S || !raw) return false;
+  try {
+    const key = await crypto.subtle.importKey('raw', b64(raw), 'AES-GCM', false, ['decrypt']);
+    unlocked(await openWith(key, S)); return true;
+  } catch (_) { localStorage.removeItem(KEY_STORE); return false; }   // データを作り直した等
+}
+async function tryPass() {
+  const S = window.OCARINA_SEALED, pass = $('pw').value;
+  if (!S) { $('pwErr').textContent = '曲のデータ（ocarina-data.js）が読めませんでした'; return; }
+  if (!pass) return;
+  $('btnOpen').disabled = true; $('pwErr').textContent = '';
+  try {
+    const key = await keyFromPass(pass, S);
+    const data = await openWith(key, S);
+    if ($('remember').checked) localStorage.setItem(KEY_STORE, toB64(await crypto.subtle.exportKey('raw', key)));
+    unlocked(data);
+  } catch (_) {
+    $('pwErr').textContent = '合言葉がちがうみたい';
+  } finally { $('btnOpen').disabled = false; }
+}
+function unlocked(data) {
+  songs = (data && data.songs) || [];
+  $('lock').classList.add('off');
+  renderSongs();
+}
+$('btnOpen').onclick = tryPass;
+$('pw').addEventListener('keydown', e => { if (e.key === 'Enter') tryPass(); });
+$('btnLock').onclick = () => { localStorage.removeItem(KEY_STORE); location.reload(); };
+
+// ============================================================ BLE
+function writeMIDI(s, d1, d2) { if (!pk || !pk.midiChar) return; return pk.sendMIDI(s, d1, d2).catch(() => {}); }
+function setConn(ok) {
+  $('conn').className = 'pill ' + (ok ? 'ok' : 'ng'); $('conn').textContent = ok ? '接続中' : '未接続';
+  $('btnConnect').textContent = ok ? '切断' : '接続';
+}
+$('btnConnect').onclick = async () => {
+  if (pk) { try { pk.disconnect(); } catch (_) {} return; }
+  try {
+    const p = new Ponkey();
+    p.on('disconnect', () => { pk = null; setConn(false); });
+    // 本体の鍵で吹いた音 = 本体から返ってくる NoteOn。ドラム (ch10) は音高でないので聞かない
+    p.on('note', ({ on, ch, note }) => { if (on && ch !== 9) input(note, 'pk'); });
+    await p.connect({ debug: false });      // MIDI だけでよい（鍵を叩く・内蔵音源のパススルー・鍵の NoteOn 受信）
+    pk = p; setConn(true); samVoice(GM.OCARINA);
+  } catch (e) { console.warn(e); }
+};
+// 本体の内蔵音源 ch16 の音色。PC は3バイト目も同じ番号（0 だと本体経由でピアノに戻る。drawing.html 参照）
+let samProg = -1;
+function samVoice(prog) {
+  if (!pk || !pref.sam || samProg === prog) return;
+  samProg = prog;
+  writeMIDI(0xC0 | LIVE_CH, prog, prog);
+  writeMIDI(0xB0 | LIVE_CH, 7, 110);
+  writeMIDI(0xB0 | LIVE_CH, 91, 70);
+  writeMIDI(0xB0 | LIVE_CH, 10, 64);
+}
+const samOn = () => !!(pk && pref.sam);
+function samNote(n, ms, vel = 100) {
+  writeMIDI(0x90 | LIVE_CH, n, vel);
+  setTimeout(() => writeMIDI(0x80 | LIVE_CH, n, 0), Math.max(80, ms));
+}
+// 音高 → KEYS パートの鍵番号（C3〜D5 の白鍵16本）。外れたらオクターブを寄せる。黒鍵は叩かない
+function keyOf(n) {
+  for (const d of [0, -12, 12, -24, 24]) { const k = KEYS_TABLE.indexOf(n + d); if (k >= 0) return k; }
+  return null;
+}
+function hit(n) { const k = keyOf(n); if (k != null) writeMIDI(0x90, k, 100); }   // ソレノイド＋LED
+
+// ============================================================ 音（ブラウザ）
+let ac = null, master = null, verb = null;
+function audio() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = .8; master.connect(ac.destination);
+    // 小さな部屋の響き（作った IR）
+    verb = ac.createConvolver();
+    const len = ac.sampleRate * 1.6, ir = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+    verb.buffer = ir;
+    const wet = ac.createGain(); wet.gain.value = .22; verb.connect(wet).connect(master);
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+function out(node, g = 1) { const a = ac.createGain(); a.gain.value = g; node.connect(a); a.connect(master); a.connect(verb); return a; }
+function track(...nodes) { stopFns.push(() => nodes.forEach(o => { try { o.stop(); } catch (_) {} })); }
+// オカリナ: 正弦＋少しの倍音、遅れてかかるビブラート、立ち上がりに息
+function ocarina(n, t, dur, vel = 110) {
+  const g = ac.createGain(), o = ac.createOscillator(), o2 = ac.createOscillator(), g2 = ac.createGain();
+  o.type = 'sine'; o2.type = 'triangle'; o.frequency.value = o2.frequency.value = hz(n); g2.gain.value = .12;
+  const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 5.4; lg.gain.setValueAtTime(0, t);
+  lg.gain.linearRampToValueAtTime(hz(n) * .006, t + Math.min(.35, dur * .6));
+  lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+  const a = .2 * vel / 127, end = t + Math.max(.08, dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .035); g.gain.setValueAtTime(a * .92, end - .02);
+  g.gain.linearRampToValueAtTime(0, end + .09);
+  o.connect(g); o2.connect(g2).connect(g); out(g);
+  // 息
+  const nb = ac.createBufferSource(), nbuf = ac.createBuffer(1, ac.sampleRate * .12, ac.sampleRate), d = nbuf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  nb.buffer = nbuf; const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = hz(n) * 2; bp.Q.value = 3;
+  const ng = ac.createGain(); ng.gain.setValueAtTime(a * .5, t); ng.gain.exponentialRampToValueAtTime(.0001, t + .1);
+  nb.connect(bp).connect(ng); out(ng);
+  [o, o2, lfo].forEach(x => { x.start(t); x.stop(end + .12); }); nb.start(t);
+  track(o, o2, lfo, nb);
+}
+// アコーディオン: 少しずらした2本ののこぎり＋矩形をローパス
+function accordion(n, t, dur, vel = 100, level = .07) {
+  const g = ac.createGain(), lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; lp.Q.value = .7;
+  const os = [['sawtooth', -7], ['sawtooth', 7], ['square', 0]].map(([ty, ct]) => {
+    const o = ac.createOscillator(); o.type = ty; o.frequency.value = hz(n); o.detune.value = ct; o.connect(lp); return o; });
+  const a = level * vel / 127, end = t + Math.max(.05, dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .025); g.gain.setValueAtTime(a, end);
+  g.gain.linearRampToValueAtTime(0, end + .07);
+  lp.connect(g); out(g);
+  os.forEach(o => { o.start(t); o.stop(end + .1); }); track(...os);
+}
+// シェイカー風のチッ
+function tick(t, vel = 90) {
+  const nb = ac.createBufferSource(), buf = ac.createBuffer(1, ac.sampleRate * .06, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  nb.buffer = buf; const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6500;
+  const g = ac.createGain(); g.gain.setValueAtTime(.09 * vel / 127, t); g.gain.exponentialRampToValueAtTime(.0001, t + .05);
+  nb.connect(hp).connect(g); out(g, .9); nb.start(t); track(nb);
+}
+// 合言葉が通ったときのきらめき（このアプリのオリジナル）
+function sparkle(t) {
+  [88, 91, 95, 100, 103].forEach((n, i) => {
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = hz(n);
+    const s = t + i * .07; g.gain.setValueAtTime(0, s); g.gain.linearRampToValueAtTime(.06, s + .01); g.gain.exponentialRampToValueAtTime(.0001, s + .9);
+    o.connect(g); out(g); o.start(s); o.stop(s + 1); track(o);
+  });
+}
+
+// ============================================================ 吹く
+function input(n, from) {
+  if (busy || !songs.length) return;
+  const now = performance.now();
+  if (hist.length && now - hist[hist.length - 1].t > 8000) hist = [];     // しばらく空いたら仕切り直し
+  hist.push({ n, t: now }); if (hist.length > 8) hist.shift();
+  if (from !== 'pk') {                                                       // 本体の鍵は本体が鳴らすので重ねない
+    if (samOn()) { samVoice(GM.OCARINA); samNote(n, 420); }
+    else { audio(); ocarina(n, ac.currentTime, .42); }
+    hit(n);
+  }
+  flash(n);
+  drawStaff();
+  const s = songs.find(sg => matches(sg.trigger));
+  if (s) setTimeout(() => play(s), 380);
+}
+// 最後の N 音が合言葉と同じ形か。オクターブ違いは同じ音とみなす（パートごとに音域が違うため）
+function matches(trig) {
+  if (hist.length < trig.length) return false;
+  const h = hist.slice(-trig.length).map(x => x.n);
+  if (((h[0] - trig[0]) % 12 + 12) % 12 !== 0) return false;
+  return h.every((n, i) => n - h[0] === trig[i] - trig[0]);
+}
+
+// ============================================================ 曲を流す
+async function play(s) {
+  busy = true; $('pad').classList.add('busy');
+  $('msg').textContent = s.title; $('msg').className = 'hit';
+  drawStaff(true);
+  audio();
+  const t0 = ac.currentTime + .05;
+  sparkle(t0);
+  const replayAt = 1.1;
+  const fullAt = replayAt + s.replay.len + .9;
+  const total = pref.full ? fullAt + s.full.len + .6 : replayAt + s.replay.len + .6;
+  $('now').classList.add('on'); $('nowT').textContent = s.title + (s.sub ? '　' + s.sub : '');
+  setPhase('♪');
+  rain(true);
+
+  // 1) オカリナでくり返す
+  if (samOn()) samVoice(GM.OCARINA);
+  for (const [st, du, n, v] of s.replay.notes) {
+    const at = replayAt + st;
+    if (samOn()) later(at, () => samNote(n, du * 1000, v)); else ocarina(n, t0 + at, du, v);
+    later(at, () => { hit(n); flash(n); });
+  }
+  later(replayAt, () => setPhase('オカリナ'));
+
+  // 2) フルで流す（メロディ = PONKEY が鍵をたたく。本体の音が ON ならメロディは本体のスピーカー）
+  if (pref.full) {
+    later(fullAt - .3, () => { if (samOn()) samVoice(GM.ACCORDION); setPhase('フル'); });
+    for (const tr of s.full.tracks) {
+      for (const [st, du, n, v] of tr.notes) {
+        const at = fullAt + st;
+        if (tr.role === 'drum') { tick(t0 + at, v); continue; }
+        if (tr.role === 'mel') {
+          later(at, () => hit(n));
+          if (samOn()) { later(at, () => samNote(n, du * 1000, v)); continue; }
+          accordion(n, t0 + at, du, v, .075);
+        } else if (tr.role === 'accomp') accordion(n, t0 + at, du, v, n < 50 ? .08 : .045);
+        else accordion(n, t0 + at, du, v, tr.role === 'melHigh' ? .04 : .045);
+      }
+    }
+  }
+  const tStart = performance.now();
+  const step = () => {
+    const p = Math.min(1, (performance.now() - tStart) / 1000 / total);
+    $('bar').firstElementChild.style.width = (p * 100) + '%';
+    if (p < 1) rafBar = requestAnimationFrame(step);
+  };
+  step();
+  later(total, finish);
+}
+function later(sec, fn) { const id = setTimeout(fn, sec * 1000); stopFns.push(() => clearTimeout(id)); }
+function setPhase(t) { $('nowPh').textContent = t; }
+function finish() {
+  stopFns.forEach(f => f()); stopFns = [];
+  cancelAnimationFrame(rafBar);
+  if (pk) writeMIDI(0xB0 | LIVE_CH, 123, 0);
+  samProg = -1; samVoice(GM.OCARINA);
+  busy = false; hist = [];
+  $('pad').classList.remove('busy'); $('now').classList.remove('on');
+  $('msg').textContent = 'もう一度吹いてみよう'; $('msg').className = '';
+  rain(false); drawStaff();
+}
+$('btnStop').onclick = finish;
+
+// ============================================================ 画面
+const pad = $('pad');
+HOLES.forEach((h, i) => {
+  const d = document.createElement('div');
+  d.className = 'hole'; d.dataset.i = i;
+  d.innerHTML = `<span class="sym">${h.sym}</span><span class="nm">${nn(h.note)}</span>`;
+  d.addEventListener('pointerdown', e => { e.preventDefault(); input(h.note, 'ui'); });
+  pad.appendChild(d);
+});
+function flash(n) {
+  // 同じ音高の穴 → 無ければ同じ音名の穴（D は A と ▲ の両方にあるので、上の D なら ▲）
+  let i = HOLES.findIndex(h => h.note === n);
+  if (i < 0) i = n % 12 === 2 ? (n >= 74 ? 4 : 0) : HOLES.findIndex(h => h.note % 12 === n % 12);
+  if (i < 0) return;
+  const el = pad.children[i]; el.classList.add('down'); setTimeout(() => el.classList.remove('down'), 160);
+}
+const held = new Set();
+addEventListener('keydown', e => {
+  if (!$('lock').classList.contains('off') || e.repeat || e.metaKey || e.ctrlKey) return;
+  const h = HOLES.find(x => x.key.includes(e.code));
+  if (!h) return;
+  e.preventDefault(); held.add(e.code); input(h.note, 'kb');
+});
+addEventListener('keyup', e => held.delete(e.code));
+
+$('btnSam').onclick = () => { pref.sam = !pref.sam; save(PREF_STORE, pref); $('btnSam').classList.toggle('on', pref.sam); samProg = -1; if (pref.sam) samVoice(GM.OCARINA); };
+$('btnFull').onclick = () => { pref.full = !pref.full; save(PREF_STORE, pref); $('btnFull').classList.toggle('on', pref.full); };
+$('btnSam').classList.toggle('on', pref.sam); $('btnFull').classList.toggle('on', pref.full);
+
+function symOf(n) {
+  const h = HOLES.find(x => x.note === n) || (n % 12 === 2 ? HOLES[n >= 74 ? 4 : 0] : HOLES.find(x => x.note % 12 === n % 12));
+  return h ? h.sym : '•';
+}
+function renderSongs() {
+  const box = $('songs'); box.innerHTML = '';
+  for (const s of songs) {
+    const d = document.createElement('div'); d.className = 'song';
+    d.innerHTML = `<div><div class="t"></div><div class="s"></div></div><span class="sp"></span>
+      <span class="seq hide" title="クリックで吹き方を見る"></span><button>きく</button>`;
+    d.querySelector('.t').textContent = s.title;
+    d.querySelector('.s').textContent = s.sub || '';
+    const seq = d.querySelector('.seq'); seq.textContent = s.trigger.map(symOf).join(' ');
+    seq.onclick = () => seq.classList.toggle('hide');
+    d.querySelector('button').onclick = () => { if (!busy) play(s); };
+    box.appendChild(d);
+  }
+  drawStaff();
+}
+
+// 五線: 下から D4(下第1線の下)…。白鍵の段で並べる
+const cv = $('staff'), cx = cv.getContext('2d');
+const DIA = { 0: 0, 2: 1, 4: 2, 5: 3, 7: 4, 9: 5, 11: 6, 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 };
+function stepOf(n) { const o = Math.floor(n / 12), pc = n % 12; return o * 7 + DIA[pc]; }
+function drawStaff(win = false) {
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  cx.clearRect(0, 0, W, H);
+  const gap = 14, base = H / 2 + gap * 2;          // いちばん下の線 = E4
+  cx.strokeStyle = '#272a30'; cx.lineWidth = 1;
+  for (let i = 0; i < 5; i++) { const y = base - i * gap; cx.beginPath(); cx.moveTo(10, y); cx.lineTo(W - 10, y); cx.stroke(); }
+  const e4 = stepOf(64);
+  const showN = 8, x0 = 40, dx = (W - 70) / showN;
+  const hh = hist.slice(-showN);
+  hh.forEach((h, i) => {
+    let n = h.n; while (n < 60) n += 12; while (n > 79) n -= 12;   // 五線に収まるオクターブで描く
+    const y = base - (stepOf(n) - e4) * gap / 2;
+    const x = x0 + i * dx + dx / 2;
+    const tail = win && i >= hh.length - 6;
+    cx.fillStyle = tail ? '#6fb0b8' : '#cbced4';
+    cx.font = '400 20px Inter, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    cx.fillText(symOf(h.n), x, y);
+    cx.fillStyle = '#6b6f76'; cx.font = '300 10px Inter, sans-serif';
+    cx.fillText(nn(h.n), x, H - 8);
+  });
+}
+addEventListener('resize', () => drawStaff());
+
+// 雨
+const rc = $('rain'), rx = rc.getContext('2d');
+let drops = [], rainOn = false, rainRaf = 0;
+function rain(on) {
+  rainOn = on; rc.classList.toggle('on', on);
+  if (on && !rainRaf) {
+    rc.width = innerWidth; rc.height = innerHeight;
+    drops = Array.from({ length: 160 }, () => ({ x: Math.random() * rc.width, y: Math.random() * rc.height, v: 9 + Math.random() * 9, l: 10 + Math.random() * 16 }));
+    const tick2 = () => {
+      rx.clearRect(0, 0, rc.width, rc.height);
+      rx.strokeStyle = 'rgba(111,176,184,.35)'; rx.lineWidth = 1;
+      rx.beginPath();
+      for (const d of drops) {
+        rx.moveTo(d.x, d.y); rx.lineTo(d.x - 2, d.y + d.l);
+        d.y += d.v; d.x -= .8;
+        if (d.y > rc.height) { d.y = -d.l; d.x = Math.random() * (rc.width + 40); }
+      }
+      rx.stroke();
+      rainRaf = (rainOn || rc.style.opacity !== '0') ? requestAnimationFrame(tick2) : 0;
+    };
+    tick2();
+  }
+  if (!on) setTimeout(() => { if (!rainOn) { cancelAnimationFrame(rainRaf); rainRaf = 0; rx.clearRect(0, 0, rc.width, rc.height); } }, 1300);
+}
+
+// ============================================================ はじめ
+drawStaff();
+tryRemembered().then(ok => { if (!ok) $('pw').focus(); });
+</script>
+</body>
+</html>

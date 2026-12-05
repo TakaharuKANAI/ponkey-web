@@ -285,6 +285,19 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   `r` = 16分いくつ・null = 休み）。音は DUET 2 と同じくレイヤー1 ch への素通し（本体の音色）か WebAudio。
   P2-P7 = パート切替・Fn = 全部とめる・P1 は無反応。時計は本体再生中なら `CC_BAR_SYNC`、それ以外はアプリの BPM（本体の `CC_BPM` を優先）。
   旧FW（CLAIM 無し）は本体の NoteOn → 鍵 → アルペジオ（本体の音も一緒に鳴る）。
+- `ocarina.html` / `ocarina-data.js` — OCARINA（2026-12-05。**合言葉の6音を吹くと、ひみつの曲が流れる**。ダーク）。
+  吹くのは画面の5つの穴（D4/F4/A4/B4/D5、キーは A ↓ → ← ↑）か PONKEY の鍵（本体から返る NoteOn。ドラム ch10 以外ならどのパートでも）。
+  判定は「最後の N 音が合言葉と同じ音程の形で、出だしの音名が同じ」= **オクターブ違いは同じとみなす**（パートごとに音域が違うため）。リズムは見ない。
+  通ったら きらめき（アプリのオリジナル）→ オカリナでくり返し → 「フルで流す」なら曲のフル。曲の間は PONKEY が**メロディの鍵をたたく**
+  （KEYS パートの白鍵表 `NOTE_TABLE_NORMAL` に音高を寄せて `NoteOn(鍵番号)`）。「本体の音」ON ならメロディは ch16 パススルー
+  （オカリナ = GM 79、アコーディオン = GM 21）、伴奏はブラウザ（WebAudio の自前シンセ）。
+  ⚠ **曲データと合言葉は暗号化してある**（2026-12-05 ユーザー指示。中身は著作権のある曲で、このリポジトリは公開のため）。
+  `ocarina-data.js` は AES-GCM の暗号文だけ（鍵 = 合言葉から PBKDF2-SHA256 31万回）。**平文の曲データと合言葉はリポジトリに入れない**
+  （ユーザーの手元 `~/Downloads/OoT_MIDI/ocarina_payload.json` / `ocarina_password.txt`）。作り直しは
+  `node tools/ocarina-seal.mjs <平文.json> <合言葉> > ocarina-data.js`。合言葉を変えたら、各端末の「覚えた鍵」は自動で捨てられて入力し直しになる。
+  平文の形式: `{v:1, songs:[{id,title,sub,trigger:[音高…], replay:{len,notes:[[秒,長さ,音高,vel]…]}, full:{len,bpm,meter,tracks:[{role,notes}]}}]}`
+  （role = mel（PONKEY がたたくメロディ）/ melHigh / counter / accomp / drum）。曲を足すときは songs に足して封じ直す。
+  ハブのカードにも曲名を書かない（「ひみつの曲」とだけ）。
 - `trance.html` — TRANCE / Translator（PONKEY → Logic・Ableton の MIDI ブリッジ。最大4台）。
   **ファーム v4.6 のパート構成が正**: PONKEY ch0-5 = P2-P7 メロディ（レイヤー1 は ch6,7,8,10,11,12 で
   同じパートへ寄せる）/ ch9 = ドラムキット。出力は **Logic の chN = PONKEY の PN** に整理してある
