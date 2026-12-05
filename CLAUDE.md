@@ -298,6 +298,13 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   平文の形式: `{v:1, songs:[{id,title,sub,trigger:[音高…], replay:{len,notes:[[秒,長さ,音高,vel]…]}, full:{len,bpm,meter,tracks:[{role,notes}]}}]}`
   （role = mel（PONKEY がたたくメロディ）/ melHigh / counter / accomp / drum）。曲を足すときは songs に足して封じ直す。
   ハブのカードにも曲名を書かない（「ひみつの曲」とだけ）。
+  **五線譜と書き出し**（2026-12-05）: 吹いた音はト音記号の五線に四分音符で打ち込まれる（C4〜A5 に寄せて描く・加線・♯・
+  B4 から上は符尾下向き・下に穴の記号・通った6音は光って曲名が出る）。描画は `drawScore(ctx,W,H,記録,時刻,設定)` 1本で、
+  画面も書き出しもこれ（記録 = `{t,k:'n'|'m'|'c',n,title}` の並びなので、同じ記録から何度でも描き直せる）。
+  「● 録画」→「■ 止める」の間の入力を「書き出し」で**背景透過**の映像にする: PNG連番の ZIP（1コマずつ描く。速い）/
+  WebM（VP9 + alpha、`captureStream` で実時間。Chrome 系のみ）。色は 白 / 黒 / アプリ。Final Cut 向けは
+  PNG連番を ffmpeg で ProRes 4444 に（コマンドは書き出し画面に書いてある。試して透過が残ることを確認済み）。
+  ト音記号はフォントの 𝄞（Apple Symbols ほか）。大きさ・位置は `CLEF`。
 - `trance.html` — TRANCE / Translator（PONKEY → Logic・Ableton の MIDI ブリッジ。最大4台）。
   **ファーム v4.6 のパート構成が正**: PONKEY ch0-5 = P2-P7 メロディ（レイヤー1 は ch6,7,8,10,11,12 で
   同じパートへ寄せる）/ ch9 = ドラムキット。出力は **Logic の chN = PONKEY の PN** に整理してある

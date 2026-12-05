@@ -54,9 +54,26 @@
 
   /* 五線（吹いた音が左から並ぶ） */
   #staffWrap{width:min(760px,100%);border:1px solid var(--line);background:var(--panel);padding:14px 16px 10px}
-  #staffHead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px}
-  #staffHead .ttl{font-size:11px;letter-spacing:.12em;color:var(--dim)}
-  #staff{width:100%;height:150px;display:block}
+  #staffHead{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  #staffHead .ttl{font-size:11px;letter-spacing:.12em;color:var(--dim);margin-right:auto}
+  #staffHead button{padding:4px 10px;font-size:11.5px}
+  #btnRec.rec{border-color:var(--red);color:var(--red);background:rgba(201,106,94,.1)}
+  #recT{font-size:11px;color:var(--red);letter-spacing:.06em;min-width:52px;text-align:right}
+  #staff{width:100%;height:190px;display:block}
+
+  /* 書き出し */
+  #xp{position:fixed;inset:0;z-index:40;background:rgba(14,15,18,.9);display:none;align-items:center;justify-content:center;padding:16px}
+  #xp.on{display:flex}
+  #xp .box{width:min(720px,100%);border:1px solid var(--line);background:var(--panel);padding:18px;display:flex;flex-direction:column;gap:12px;max-height:100%;overflow:auto}
+  #xp h2{margin:0;font-size:15px;font-weight:400;letter-spacing:.1em}
+  #xp .opts{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:12px}
+  #xp select{font:inherit;font-size:12px;background:var(--bg);color:var(--txt);border:1px solid var(--line);padding:4px 6px}
+  #xp label{display:flex;gap:6px;align-items:center;color:var(--dim)}
+  #xpPrev{width:100%;display:block;border:1px solid var(--line);
+          background:repeating-conic-gradient(#1b1d22 0% 25%,#24272d 0% 50%) 0 0/16px 16px}
+  #xp .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  #xpProg{height:2px;background:var(--line);position:relative}
+  #xpProg i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--teal)}
   #msg{min-height:20px;font-size:13px;letter-spacing:.06em;text-align:center;color:var(--dim);transition:color .3s}
   #msg.hit{color:var(--teal)}
 
@@ -107,7 +124,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="アプリ一覧へ">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="アプリの版 (直したのに変わらないときは、ここが新しい日付になっているかを見る)">2026-12-05</span>
+  <span class="hint" title="アプリの版 (直したのに変わらないときは、ここが新しい日付になっているかを見る)">2026-12-05b</span>
   <button class="primary" id="btnConnect">接続</button>
   <span id="conn" class="pill ng">未接続</span>
   <span class="sep"></span>
@@ -121,7 +138,9 @@
 
 <main>
   <div id="staffWrap">
-    <div id="staffHead"><span class="ttl">ふいた音</span><span class="hint" id="histHint"></span></div>
+    <div id="staffHead"><span class="ttl">ふいた音</span><span id="recT"></span>
+      <button id="btnRec" title="押してから吹いた音を記録する。止めたら「書き出し」で背景透過の映像にできる">● 録画</button>
+      <button id="btnXp" disabled title="録画した入力を、背景透過の映像（PNG連番 / WebM）にする">書き出し</button></div>
     <canvas id="staff"></canvas>
     <div id="msg">吹いてみよう</div>
   </div>
@@ -139,6 +158,38 @@
     曲が流れているあいだ、PONKEY がメロディの鍵をたたく。
   </div>
 </main>
+
+<div id="xp">
+  <div class="box">
+    <div class="row"><h2>書き出し（背景透過）</h2><span style="flex:1"></span><span class="hint" id="xpInfo"></span></div>
+    <div class="opts">
+      <label>大きさ <select id="xpSize">
+        <option value="1920x1080">1920×1080</option>
+        <option value="1920x480">1920×480（帯）</option>
+        <option value="1080x1080">1080×1080</option>
+        <option value="3840x2160">3840×2160</option>
+      </select></label>
+      <label>コマ数 <select id="xpFps"><option>30</option><option>60</option></select></label>
+      <label>色 <select id="xpTheme">
+        <option value="white">白（暗い映像に重ねる）</option>
+        <option value="black">黒（明るい映像に重ねる）</option>
+        <option value="app">アプリと同じ</option>
+      </select></label>
+      <label><input type="checkbox" id="xpTitle" checked> 曲名を出す</label>
+      <label><input type="checkbox" id="xpSym" checked> 記号を出す</label>
+    </div>
+    <canvas id="xpPrev"></canvas>
+    <div id="xpProg"><i></i></div>
+    <div class="row">
+      <button class="primary" id="xpPng" title="1コマずつ PNG（透過）にして ZIP にまとめる。After Effects / Premiere / DaVinci などで連番として読める">PNG連番（ZIP）</button>
+      <button id="xpWebm" title="VP9 + 透過の WebM。録画と同じ時間がかかる（実時間で描いて撮る）。Chrome / Premiere / DaVinci で透過のまま読める">WebM（透過）</button>
+      <span style="flex:1"></span>
+      <button id="xpClose">閉じる</button>
+    </div>
+    <div class="hint">Final Cut Pro で使うときは PNG連番を ProRes 4444 にする:
+      <b>ffmpeg -framerate 30 -i frame_%05d.png -c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le ocarina.mov</b></div>
+  </div>
+</div>
 
 <div id="lock">
   <div class="box">
@@ -333,17 +384,17 @@ function sparkle(t) {
 function input(n, from) {
   if (busy || !songs.length) return;
   const now = performance.now();
-  if (hist.length && now - hist[hist.length - 1].t > 8000) hist = [];     // しばらく空いたら仕切り直し
+  if (hist.length && now - hist[hist.length - 1].t > 8000) { hist = []; logEv('c'); }   // しばらく空いたら仕切り直し
   hist.push({ n, t: now }); if (hist.length > 8) hist.shift();
+  logEv('n', n);
   if (from !== 'pk') {                                                       // 本体の鍵は本体が鳴らすので重ねない
     if (samOn()) { samVoice(GM.OCARINA); samNote(n, 420); }
     else { audio(); ocarina(n, ac.currentTime, .42); }
     hit(n);
   }
   flash(n);
-  drawStaff();
   const s = songs.find(sg => matches(sg.trigger));
-  if (s) setTimeout(() => play(s), 380);
+  if (s) setTimeout(() => play(s, s.trigger.length), 380);
 }
 // 最後の N 音が合言葉と同じ形か。オクターブ違いは同じ音とみなす（パートごとに音域が違うため）
 function matches(trig) {
@@ -354,10 +405,10 @@ function matches(trig) {
 }
 
 // ============================================================ 曲を流す
-async function play(s) {
+async function play(s, matched = 0) {
   busy = true; $('pad').classList.add('busy');
   $('msg').textContent = s.title; $('msg').className = 'hit';
-  drawStaff(true);
+  logEv('m', matched, s.title);
   audio();
   const t0 = ac.currentTime + .05;
   sparkle(t0);
@@ -412,7 +463,7 @@ function finish() {
   busy = false; hist = [];
   $('pad').classList.remove('busy'); $('now').classList.remove('on');
   $('msg').textContent = 'もう一度吹いてみよう'; $('msg').className = '';
-  rain(false); drawStaff();
+  rain(false); logEv('c');
 }
 $('btnStop').onclick = finish;
 
@@ -462,36 +513,267 @@ function renderSongs() {
     d.querySelector('button').onclick = () => { if (!busy) play(s); };
     box.appendChild(d);
   }
-  drawStaff();
 }
 
-// 五線: 下から D4(下第1線の下)…。白鍵の段で並べる
-const cv = $('staff'), cx = cv.getContext('2d');
-const DIA = { 0: 0, 2: 1, 4: 2, 5: 3, 7: 4, 9: 5, 11: 6, 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 };
-function stepOf(n) { const o = Math.floor(n / 12), pc = n % 12; return o * 7 + DIA[pc]; }
-function drawStaff(win = false) {
-  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
-  cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  cx.clearRect(0, 0, W, H);
-  const gap = 14, base = H / 2 + gap * 2;          // いちばん下の線 = E4
-  cx.strokeStyle = '#272a30'; cx.lineWidth = 1;
-  for (let i = 0; i < 5; i++) { const y = base - i * gap; cx.beginPath(); cx.moveTo(10, y); cx.lineTo(W - 10, y); cx.stroke(); }
-  const e4 = stepOf(64);
-  const showN = 8, x0 = 40, dx = (W - 70) / showN;
-  const hh = hist.slice(-showN);
-  hh.forEach((h, i) => {
-    let n = h.n; while (n < 60) n += 12; while (n > 79) n -= 12;   // 五線に収まるオクターブで描く
-    const y = base - (stepOf(n) - e4) * gap / 2;
-    const x = x0 + i * dx + dx / 2;
-    const tail = win && i >= hh.length - 6;
-    cx.fillStyle = tail ? '#6fb0b8' : '#cbced4';
-    cx.font = '400 20px Inter, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    cx.fillText(symOf(h.n), x, y);
-    cx.fillStyle = '#6b6f76'; cx.font = '300 10px Inter, sans-serif';
-    cx.fillText(nn(h.n), x, H - 8);
-  });
+// ============================================================ 五線譜
+// 画面も書き出しも同じ drawScore(ctx, W, H, 記録, 時刻, 設定) で描く。
+// 記録は { t, k, n, title } の並び: k = 'n' 吹いた音 / 'm' 合言葉が通った（n = 光らせる音の数）/ 'c' 仕切り直し
+const LOG = [];
+function logEv(k, n = 0, title = '') {
+  LOG.push({ t: performance.now(), k, n, title });
+  if (!rec.on && LOG.length > 600) LOG.splice(0, LOG.length - 600);
 }
-addEventListener('resize', () => drawStaff());
+// 時刻 now での譜面の中身（いま並んでいる音・直前に消えた音・通った曲）
+function scoreState(evs, now) {
+  let cur = [], match = null, prev = null;
+  for (const e of evs) {
+    if (e.t > now) break;
+    if (e.k === 'n') cur.push(e);
+    else if (e.k === 'm') match = e;
+    else if (e.k === 'c') { if (cur.length || match) prev = { cur, match, t: e.t }; cur = []; match = null; }
+  }
+  return { cur, match, prev };
+}
+const DIA = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];            // 音名 → 白鍵の段（C=0）。黒鍵は下の白鍵＋♯
+const stepOf = n => Math.floor(n / 12) * 7 + DIA[n % 12];
+const BLACK = [1, 3, 6, 8, 10];
+const fold = n => { while (n < 60) n += 12; while (n > 81) n -= 12; return n; };   // C4〜A5 に寄せて描く
+const THEMES = {
+  white: { line: 'rgba(255,255,255,.92)', ink: '#ffffff', hi: '#8fe6ef', a: '#8fe6ef', b: '#f1d48a', title: '#ffffff', shadow: 'rgba(0,0,0,.5)' },
+  black: { line: '#15171b', ink: '#15171b', hi: '#0e8793', a: '#0e8793', b: '#9a7414', title: '#15171b', shadow: null },
+  app:   { line: '#4a4f58', ink: '#cbced4', hi: '#6fb0b8', a: '#6fb0b8', b: '#c2a85a', title: '#e8e9ec', shadow: null },
+};
+const SYMF = '"Apple Symbols","Noto Music","Segoe UI Symbol","Bravura",serif';
+const TXTF = '"Hiragino Sans","Noto Sans JP",Inter,sans-serif';
+const CLEF = { size: 136, dy: 14 };                          // ト音記号: 渦の中心が G4 の線に来る大きさ・位置
+const ease = p => 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 3);
+
+// 設計上の座標: 高さ 200。幅は画面に合わせて伸びる（最低 minW）
+function drawScore(ctx, W, H, evs, now, o = {}) {
+  const th = THEMES[o.theme] || THEMES.app;
+  const s = Math.min(H / 200, W / (o.minW || 1000)), DW = W / s;
+  ctx.save();
+  ctx.translate(0, (H - 200 * s) / 2); ctx.scale(s, s);
+  if (th.shadow) { ctx.shadowColor = th.shadow; ctx.shadowBlur = 6; ctx.shadowOffsetY = 1; }
+  const G = 14, BOT = 118, e4 = stepOf(64);                    // いちばん下の線 = E4
+  const yOf = n => BOT - (stepOf(n) - e4) * G / 2;
+  const L = 24, R = DW - 24;
+  // 線とト音記号
+  ctx.strokeStyle = th.line; ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) { const y = BOT - i * G; ctx.moveTo(L, y); ctx.lineTo(R, y); }
+  ctx.moveTo(L, BOT - 4 * G); ctx.lineTo(L, BOT);
+  ctx.stroke();
+  ctx.fillStyle = th.line; ctx.font = `${CLEF.size}px ${SYMF}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.fillText('\u{1D11E}', L + 4, BOT + CLEF.dy);
+
+  const st = scoreState(evs, now);
+  const x0 = L + 76, slots = Math.max(5, Math.floor((R - x0) / 70)), dx = (R - x0) / slots;
+  const layer = (cur, match, fade) => {
+    const len = cur.length, last = cur[len - 1];
+    const tgt = Math.max(0, len - slots), from = Math.max(0, len - 1 - slots);
+    const shift = last ? from + (tgt - from) * ease((now - last.t) / 160) : 0;
+    const glowFrom = match && match.n ? len - match.n : len;
+    const gp = match ? ease((now - match.t) / 300) : 0;
+    cur.forEach((e, i) => {
+      const x = x0 + (i - shift) * dx + dx / 2;
+      const edge = Math.min(1, (x - x0 + dx * .3) / (dx * .6));   // 左へ流れて消える
+      const age = now - e.t;
+      const a = fade * Math.min(1, age / 80) * edge;
+      if (a <= 0.01) return;
+      const pop = 1 + .5 * (1 - ease(age / 120));
+      const n = fold(e.n), y = yOf(n);
+      const glow = i >= glowFrom ? gp : 0;
+      ctx.globalAlpha = a;
+      // 加線
+      ctx.strokeStyle = th.line; ctx.lineWidth = 1.3; ctx.beginPath();
+      for (let ly = BOT + G; ly <= y + .1; ly += G) { ctx.moveTo(x - 13, ly); ctx.lineTo(x + 13, ly); }
+      for (let ly = BOT - 5 * G; ly >= y - .1; ly -= G) { ctx.moveTo(x - 13, ly); ctx.lineTo(x + 13, ly); }
+      ctx.stroke();
+      const col = glow > .5 ? th.hi : th.ink;
+      ctx.save(); ctx.translate(x, y); ctx.scale(pop, pop);
+      ctx.fillStyle = col; ctx.strokeStyle = col;
+      // 符頭（少し傾けた楕円）と符尾（B4 から上は下向き）
+      ctx.beginPath(); ctx.ellipse(0, 0, 7.4, 5.2, -.35, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = 1.6; ctx.beginPath();
+      if (n < 71) { ctx.moveTo(6.7, -1.5); ctx.lineTo(6.7, -48); } else { ctx.moveTo(-6.7, 1.5); ctx.lineTo(-6.7, 48); }
+      ctx.stroke();
+      if (BLACK.includes(n % 12)) { ctx.font = `26px ${SYMF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('♯', -18, 0); }
+      ctx.restore();
+      // 合言葉が通った音は光る
+      if (glow > 0) {
+        ctx.save(); ctx.globalAlpha = a * glow * .35; ctx.fillStyle = th.hi;
+        ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+      // オカリナの記号
+      if (o.sym !== false) {
+        const sy = symOf(e.n);
+        ctx.fillStyle = glow > .5 ? th.hi : (sy === 'A' ? th.a : th.b);
+        ctx.font = `600 ${sy === 'A' ? 17 : 15}px ${TXTF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(sy, x, 172);
+      }
+    });
+    ctx.globalAlpha = 1;
+    if (match && match.title && o.title !== false) {
+      ctx.globalAlpha = fade * gp; ctx.fillStyle = th.title;
+      ctx.font = `300 22px ${TXTF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(match.title, DW / 2, 22 - 6 * (1 - gp));
+      ctx.globalAlpha = 1;
+    }
+  };
+  if (st.prev && now - st.prev.t < 400) layer(st.prev.cur, st.prev.match, 1 - (now - st.prev.t) / 400);
+  layer(st.cur, st.match, 1);
+  ctx.restore();
+}
+
+// 画面の五線（いつも描き続ける）
+const cv = $('staff'), cx = cv.getContext('2d');
+function liveLoop() {
+  const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
+  drawScore(cx, W, H, LOG, performance.now(), { theme: 'app', minW: 560 });
+  if (rec.on) $('recT').textContent = 'REC ' + mmss(performance.now() - rec.t0);
+  requestAnimationFrame(liveLoop);
+}
+const mmss = ms => { const t = Math.floor(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+
+// ============================================================ 録画 → 書き出し（背景透過）
+const rec = { on: false, t0: 0, t1: 0, ev: [] };
+$('btnRec').onclick = () => {
+  if (!rec.on) {
+    rec.on = true; rec.t0 = performance.now(); hist = []; logEv('c');
+    $('btnRec').textContent = '■ 止める'; $('btnRec').classList.add('rec'); $('btnXp').disabled = true;
+  } else {
+    rec.on = false; rec.t1 = performance.now();
+    rec.ev = LOG.filter(e => e.t >= rec.t0 && e.t <= rec.t1);
+    $('btnRec').textContent = '● 録画'; $('btnRec').classList.remove('rec');
+    $('recT').textContent = mmss(rec.t1 - rec.t0);
+    $('btnXp').disabled = !rec.ev.some(e => e.k !== 'c');
+    if (!$('btnXp').disabled) openXp();
+  }
+};
+$('btnXp').onclick = openXp;
+
+const PRE = 500, POST = 1500;                       // 前後の余白 (ms)
+const clip = () => ({ start: rec.t0 - PRE, len: rec.t1 - rec.t0 + PRE + POST });
+pref.xp = Object.assign({ size: '1920x1080', fps: '30', theme: 'white', title: true, sym: true }, pref.xp || {});
+['xpSize', 'xpFps', 'xpTheme'].forEach((id, i) => { $(id).value = pref.xp[['size', 'fps', 'theme'][i]]; });
+$('xpTitle').checked = pref.xp.title; $('xpSym').checked = pref.xp.sym;
+function xpOpts() {
+  const [W, H] = $('xpSize').value.split('x').map(Number);
+  pref.xp = { size: $('xpSize').value, fps: $('xpFps').value, theme: $('xpTheme').value, title: $('xpTitle').checked, sym: $('xpSym').checked };
+  return { W, H, fps: +pref.xp.fps, o: { theme: pref.xp.theme, title: pref.xp.title, sym: pref.xp.sym } };
+}
+const WEBM = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+let xpRaf = 0, xpBusy = false;
+function openXp() {
+  $('xp').classList.add('on');
+  $('xpWebm').disabled = !WEBM; if (!WEBM) $('xpWebm').title = 'このブラウザは WebM で書き出せない（Chrome / Edge で開く）';
+  xpInfoUpdate();
+  const pc = $('xpPrev'), px = pc.getContext('2d'), t0 = performance.now();
+  cancelAnimationFrame(xpRaf);
+  const loop = () => {
+    const { W, H, o } = xpOpts(), c = clip();
+    const pw = pc.clientWidth, ph = Math.round(pw * H / W), dpr = devicePixelRatio || 1;
+    if (pc.width !== pw * dpr || pc.height !== ph * dpr) { pc.width = pw * dpr; pc.height = ph * dpr; pc.style.height = ph + 'px'; }
+    px.setTransform(dpr, 0, 0, dpr, 0, 0); px.clearRect(0, 0, pw, ph);
+    // 書き出しと同じ比率で描く（W×H を pw×ph に縮める）
+    px.scale(pw / W, ph / H);
+    drawScore(px, W, H, rec.ev, c.start + (performance.now() - t0) % c.len, o);
+    if (!xpBusy) $('xpProg').firstElementChild.style.width = ((performance.now() - t0) % c.len / c.len * 100) + '%';
+    xpRaf = requestAnimationFrame(loop);
+  };
+  loop();
+}
+function xpInfoUpdate() {
+  const { fps } = xpOpts(), c = clip();
+  $('xpInfo').textContent = `${(c.len / 1000).toFixed(1)} 秒 · ${Math.ceil(c.len / 1000 * fps)} コマ`;
+}
+['xpSize', 'xpFps', 'xpTheme', 'xpTitle', 'xpSym'].forEach(id => $(id).onchange = () => { xpInfoUpdate(); save(PREF_STORE, pref); });
+$('xpClose').onclick = () => { if (xpBusy) return; cancelAnimationFrame(xpRaf); $('xp').classList.remove('on'); };
+function xpLock(on) { xpBusy = on; ['xpPng', 'xpWebm', 'xpClose', 'xpSize', 'xpFps', 'xpTheme'].forEach(id => $(id).disabled = on || (id === 'xpWebm' && !WEBM)); }
+const stamp = () => { const d = new Date(), p = v => String(v).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+// PNG 連番 → ZIP（無圧縮。PNG はもう圧縮されている）
+$('xpPng').onclick = async () => {
+  const { W, H, fps, o } = xpOpts(), c = clip(), N = Math.ceil(c.len / 1000 * fps);
+  const can = document.createElement('canvas'); can.width = W; can.height = H;
+  const ctx = can.getContext('2d');
+  xpLock(true); const files = [];
+  try {
+    for (let i = 0; i < N; i++) {
+      ctx.clearRect(0, 0, W, H);
+      drawScore(ctx, W, H, rec.ev, c.start + i * 1000 / fps, o);
+      const blob = await new Promise(r => can.toBlob(r, 'image/png'));
+      files.push({ name: `frame_${String(i).padStart(5, '0')}.png`, data: new Uint8Array(await blob.arrayBuffer()) });
+      $('xpProg').firstElementChild.style.width = ((i + 1) / N * 100) + '%';
+      if (i % 8 === 7) await new Promise(r => setTimeout(r));
+    }
+    download(makeZip(files), `ocarina_staff_${stamp()}_${W}x${H}_${fps}fps.zip`);
+  } finally { xpLock(false); }
+};
+// WebM（VP9 / 透過）: 実時間で描いて撮る
+$('xpWebm').onclick = async () => {
+  if (!WEBM) return;
+  const { W, H, fps, o } = xpOpts(), c = clip();
+  const can = document.createElement('canvas'); can.width = W; can.height = H;
+  const ctx = can.getContext('2d');
+  xpLock(true);
+  try {
+    const stream = can.captureStream(fps), chunks = [];
+    const mr = new MediaRecorder(stream, { mimeType: WEBM, videoBitsPerSecond: Math.round(W * H * fps * .2) });
+    mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+    const done = new Promise(r => mr.onstop = r);
+    ctx.clearRect(0, 0, W, H); drawScore(ctx, W, H, rec.ev, c.start, o);
+    mr.start(250);
+    const t0 = performance.now();
+    await new Promise(r => {
+      const step = () => {
+        const el = performance.now() - t0;
+        ctx.clearRect(0, 0, W, H);
+        drawScore(ctx, W, H, rec.ev, c.start + Math.min(el, c.len), o);
+        $('xpProg').firstElementChild.style.width = Math.min(100, el / c.len * 100) + '%';
+        if (el < c.len) requestAnimationFrame(step); else r();
+      };
+      step();
+    });
+    mr.stop(); await done;
+    download(new Blob(chunks, { type: 'video/webm' }), `ocarina_staff_${stamp()}_${W}x${H}.webm`);
+  } finally { xpLock(false); }
+};
+
+// ZIP（store のみ）
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u) { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(files) {
+  const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)) & 0xFFFF,
+        dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()) & 0xFFFF;
+  const parts = [], cen = []; let off = 0;
+  for (const f of files) {
+    const nm = new TextEncoder().encode(f.name), crc = crc32(f.data), sz = f.data.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0, 2], [8, 0, 2], [10, dt, 2], [12, dd, 2], [14, crc, 4], [18, sz, 4], [22, sz, 4], [26, nm.length, 2], [28, 0, 2]]
+      .forEach(([p, v, n]) => n === 4 ? lh.setUint32(p, v, true) : lh.setUint16(p, v, true));
+    parts.push(lh, nm, f.data);
+    const ch = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0, 2], [10, 0, 2], [12, dt, 2], [14, dd, 2], [16, crc, 4], [20, sz, 4], [24, sz, 4],
+     [28, nm.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]]
+      .forEach(([p, v, n]) => n === 4 ? ch.setUint32(p, v, true) : ch.setUint16(p, v, true));
+    cen.push(ch, nm);
+    off += 30 + nm.length + sz;
+  }
+  const cenLen = cen.reduce((a, x) => a + x.byteLength, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [4, 0, 2], [6, 0, 2], [8, files.length, 2], [10, files.length, 2], [12, cenLen, 4], [16, off, 4], [20, 0, 2]]
+    .forEach(([p, v, n]) => n === 4 ? end.setUint32(p, v, true) : end.setUint16(p, v, true));
+  return new Blob([...parts, ...cen, end], { type: 'application/zip' });
+}
+liveLoop();
 
 // 雨
 const rc = $('rain'), rx = rc.getContext('2d');
@@ -519,7 +801,6 @@ function rain(on) {
 }
 
 // ============================================================ はじめ
-drawStaff();
 tryRemembered().then(ok => { if (!ok) $('pw').focus(); });
 </script>
 </body>
