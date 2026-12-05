@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -54,9 +54,10 @@
 
   /* 五線（吹いた音が左から並ぶ） */
   #staffWrap{width:min(760px,100%);border:1px solid var(--line);background:var(--panel);padding:14px 16px 10px}
-  #staffHead{display:flex;gap:8px;align-items:center;margin-bottom:6px}
+  #staffHead{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:6px}
   #staffHead .ttl{font-size:11px;letter-spacing:.12em;color:var(--dim);margin-right:auto}
-  #staffHead button{padding:4px 10px;font-size:11.5px}
+  #staffHead button{padding:4px 10px;font-size:11.5px;white-space:nowrap}
+  #staffHead .ttl{white-space:nowrap}
   #btnRec.rec{border-color:var(--red);color:var(--red);background:rgba(201,106,94,.1)}
   #recT{font-size:11px;color:var(--red);letter-spacing:.06em;min-width:52px;text-align:right}
   #staff{width:100%;height:190px;display:block}
@@ -122,31 +123,31 @@
 </head>
 <body>
 <header>
-  <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="アプリ一覧へ">‹</a>
+  <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="アプリの版 (直したのに変わらないときは、ここが新しい日付になっているかを見る)">2026-12-05e</span>
-  <button class="primary" id="btnConnect">接続</button>
-  <span id="conn" class="pill ng">未接続</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-05f</span>
+  <button class="primary" id="btnConnect">Connect</button>
+  <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
-  <button id="btnSam" class="on" title="接続中は、オカリナと曲のメロディを PONKEY のスピーカー（内蔵音源 ch16）で鳴らす。旧ファームだと ch16 の音で鍵が余計に動くので、そのときは OFF に">本体の音</button>
-  <button id="btnFull" class="on" title="合言葉のあと、曲をフルで流す（OFF ならオカリナのくり返しだけ）">フルで流す</button>
-  <button id="btnLock" title="この端末に覚えた合言葉を消して、鍵をかけ直す">鍵をかける</button>
-  <span class="hint how">5つの穴か <b>A ↓ → ← ↑</b> キーで吹く。PONKEY の鍵でも吹ける</span>
+  <button id="btnSam" class="on" title="While connected, play the ocarina and the melody on PONKEY's speaker (built-in synth, ch16). On old firmware ch16 also moves the keys, so turn this off there">Device sound</button>
+  <button id="btnFull" class="on" title="After the password tune, play the full song (off = ocarina replay only)">Full song</button>
+  <button id="btnLock" title="Forget the password on this device and lock again">Lock</button>
+  <span class="hint how">Play the 5 holes or the <b>A ↓ → ← ↑</b> keys. PONKEY's keys work too</span>
 </header>
 
 <canvas id="rain"></canvas>
 
 <main>
   <div id="staffWrap">
-    <div id="staffHead"><span class="ttl">ふいた音</span><span id="recT"></span>
-      <button id="btnRec" title="押してから吹いた音を記録する。止めたら「書き出し」で背景透過の映像にできる">● 録画</button>
-      <button id="btnXp" disabled title="録画した入力を、背景透過の映像（PNG連番 / WebM）にする">書き出し</button></div>
+    <div id="staffHead"><span class="ttl">YOUR NOTES</span><span id="recT"></span>
+      <button id="btnRec" title="Record the notes you play. When you stop, Export turns them into a transparent video">● Rec</button>
+      <button id="btnXp" disabled title="Export the recording as a transparent video (PNG sequence / WebM)">Export</button></div>
     <canvas id="staff"></canvas>
-    <div id="msg">吹いてみよう</div>
+    <div id="msg">Play something</div>
   </div>
 
   <div id="now">
-    <div class="row"><span class="t" id="nowT"></span><span class="ph" id="nowPh"></span><span style="flex:1"></span><button id="btnStop">止める</button></div>
+    <div class="row"><span class="t" id="nowT"></span><span class="ph" id="nowPh"></span><span style="flex:1"></span><button id="btnStop">Stop</button></div>
     <div id="bar"><i></i></div>
   </div>
 
@@ -154,39 +155,39 @@
 
   <div id="songs"></div>
   <div class="hint" style="max-width:760px;text-align:center">
-    PONKEY の鍵でふくときは、どのパートでもいい（オクターブがちがっても同じ音として聞く）。<br>
-    曲が流れているあいだ、PONKEY がメロディの鍵をたたく。
+    On PONKEY, any part works (notes in another octave count as the same note).<br>
+    While the song plays, PONKEY taps the melody on its keys.
   </div>
 </main>
 
 <div id="xp">
   <div class="box">
-    <div class="row"><h2>書き出し（背景透過）</h2><span style="flex:1"></span><span class="hint" id="xpInfo"></span></div>
+    <div class="row"><h2>Export (transparent)</h2><span style="flex:1"></span><span class="hint" id="xpInfo"></span></div>
     <div class="opts">
-      <label>大きさ <select id="xpSize">
+      <label>Size <select id="xpSize">
         <option value="1920x1080">1920×1080</option>
-        <option value="1920x480">1920×480（帯）</option>
+        <option value="1920x480">1920×480 (strip)</option>
         <option value="1080x1080">1080×1080</option>
         <option value="3840x2160">3840×2160</option>
       </select></label>
-      <label>コマ数 <select id="xpFps"><option>30</option><option>60</option></select></label>
-      <label>色 <select id="xpTheme">
-        <option value="white">白（暗い映像に重ねる）</option>
-        <option value="black">黒（明るい映像に重ねる）</option>
-        <option value="app">アプリと同じ</option>
+      <label>FPS <select id="xpFps"><option>30</option><option>60</option></select></label>
+      <label>Color <select id="xpTheme">
+        <option value="white">White (for dark footage)</option>
+        <option value="black">Black (for bright footage)</option>
+        <option value="app">Same as app</option>
       </select></label>
-      <label><input type="checkbox" id="xpTitle" checked> 曲名を出す</label>
-      <label><input type="checkbox" id="xpSym" checked> 音名を出す</label>
+      <label><input type="checkbox" id="xpTitle" checked> Song title</label>
+      <label><input type="checkbox" id="xpSym" checked> Note names</label>
     </div>
     <canvas id="xpPrev"></canvas>
     <div id="xpProg"><i></i></div>
     <div class="row">
-      <button class="primary" id="xpPng" title="1コマずつ PNG（透過）にして ZIP にまとめる。After Effects / Premiere / DaVinci などで連番として読める">PNG連番（ZIP）</button>
-      <button id="xpWebm" title="VP9 + 透過の WebM。録画と同じ時間がかかる（実時間で描いて撮る）。Chrome / Premiere / DaVinci で透過のまま読める">WebM（透過）</button>
+      <button class="primary" id="xpPng" title="Renders each frame as a transparent PNG and zips them. Import as an image sequence in After Effects / Premiere / DaVinci">PNG sequence (ZIP)</button>
+      <button id="xpWebm" title="VP9 WebM with alpha. Takes as long as the recording (captured in real time). Chrome / Premiere / DaVinci keep the transparency">WebM (alpha)</button>
       <span style="flex:1"></span>
-      <button id="xpClose">閉じる</button>
+      <button id="xpClose">Close</button>
     </div>
-    <div class="hint">Final Cut Pro で使うときは PNG連番を ProRes 4444 にする:
+    <div class="hint">For Final Cut Pro, convert the PNG sequence to ProRes 4444:
       <b>ffmpeg -framerate 30 -i frame_%05d.png -c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le ocarina.mov</b></div>
   </div>
 </div>
@@ -194,11 +195,11 @@
 <div id="lock">
   <div class="box">
     <h2>OCARINA</h2>
-    <div class="hint">ひみつの曲には鍵がかかっています。合言葉を入れてください。</div>
-    <input id="pw" type="password" autocomplete="current-password" placeholder="合言葉">
-    <label><input id="remember" type="checkbox" checked> この端末で覚える</label>
+    <div class="hint">The secret song is locked. Enter the password.</div>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Password">
+    <label><input id="remember" type="checkbox" checked> Remember on this device</label>
     <div class="err" id="pwErr"></div>
-    <div class="row"><a href="index.html" class="hint" style="text-decoration:none">‹ アプリ一覧</a><button class="primary" id="btnOpen">ひらく</button></div>
+    <div class="row"><a href="index.html" class="hint" style="text-decoration:none">‹ Apps</a><button class="primary" id="btnOpen">Open</button></div>
   </div>
 </div>
 
@@ -253,7 +254,7 @@ async function tryRemembered() {
 }
 async function tryPass() {
   const S = window.OCARINA_SEALED, pass = $('pw').value;
-  if (!S) { $('pwErr').textContent = '曲のデータ（ocarina-data.js）が読めませんでした'; return; }
+  if (!S) { $('pwErr').textContent = 'Could not load the song data (ocarina-data.js)'; return; }
   if (!pass) return;
   $('btnOpen').disabled = true; $('pwErr').textContent = '';
   try {
@@ -262,7 +263,7 @@ async function tryPass() {
     if ($('remember').checked) localStorage.setItem(KEY_STORE, toB64(await crypto.subtle.exportKey('raw', key)));
     unlocked(data);
   } catch (_) {
-    $('pwErr').textContent = '合言葉がちがうみたい';
+    $('pwErr').textContent = 'Wrong password';
   } finally { $('btnOpen').disabled = false; }
 }
 function unlocked(data) {
@@ -277,8 +278,8 @@ $('btnLock').onclick = () => { localStorage.removeItem(KEY_STORE); location.relo
 // ============================================================ BLE
 function writeMIDI(s, d1, d2) { if (!pk || !pk.midiChar) return; return pk.sendMIDI(s, d1, d2).catch(() => {}); }
 function setConn(ok) {
-  $('conn').className = 'pill ' + (ok ? 'ok' : 'ng'); $('conn').textContent = ok ? '接続中' : '未接続';
-  $('btnConnect').textContent = ok ? '切断' : '接続';
+  $('conn').className = 'pill ' + (ok ? 'ok' : 'ng'); $('conn').textContent = ok ? 'Connected' : 'Offline';
+  $('btnConnect').textContent = ok ? 'Disconnect' : 'Connect';
 }
 $('btnConnect').onclick = async () => {
   if (pk) { try { pk.disconnect(); } catch (_) {} return; }
@@ -407,15 +408,15 @@ function matches(trig) {
 // ============================================================ 曲を流す
 async function play(s, matched = 0) {
   busy = true; $('pad').classList.add('busy');
-  $('msg').textContent = s.title; $('msg').className = 'hit';
-  logEv('m', matched, s.sub || s.title);   // 五線譜・書き出しの曲名は英語（sub）
+  $('msg').textContent = nameOf(s); $('msg').className = 'hit';
+  logEv('m', matched, nameOf(s));
   audio();
   const t0 = ac.currentTime + .05;
   sparkle(t0);
   const replayAt = 1.1;
   const fullAt = replayAt + s.replay.len + .9;
   const total = pref.full ? fullAt + s.full.len + .6 : replayAt + s.replay.len + .6;
-  $('now').classList.add('on'); $('nowT').textContent = s.title + (s.sub ? '　' + s.sub : '');
+  $('now').classList.add('on'); $('nowT').textContent = nameOf(s);
   setPhase('♪');
   rain(true);
 
@@ -426,11 +427,11 @@ async function play(s, matched = 0) {
     if (samOn()) later(at, () => samNote(n, du * 1000, v)); else ocarina(n, t0 + at, du, v);
     later(at, () => { hit(n); flash(n); });
   }
-  later(replayAt, () => setPhase('オカリナ'));
+  later(replayAt, () => setPhase('Ocarina'));
 
   // 2) フルで流す（メロディ = PONKEY が鍵をたたく。本体の音が ON ならメロディは本体のスピーカー）
   if (pref.full) {
-    later(fullAt - .3, () => { if (samOn()) samVoice(GM.ACCORDION); setPhase('フル'); });
+    later(fullAt - .3, () => { if (samOn()) samVoice(GM.ACCORDION); setPhase('Full'); });
     for (const tr of s.full.tracks) {
       for (const [st, du, n, v] of tr.notes) {
         const at = fullAt + st;
@@ -453,6 +454,7 @@ async function play(s, matched = 0) {
   step();
   later(total, finish);
 }
+const nameOf = s => s.sub || s.title;   // 画面は英語。曲名は曲データの sub（英語名）
 function later(sec, fn) { const id = setTimeout(fn, sec * 1000); stopFns.push(() => clearTimeout(id)); }
 function setPhase(t) { $('nowPh').textContent = t; }
 function finish() {
@@ -462,7 +464,7 @@ function finish() {
   samProg = -1; samVoice(GM.OCARINA);
   busy = false; hist = [];
   $('pad').classList.remove('busy'); $('now').classList.remove('on');
-  $('msg').textContent = 'もう一度吹いてみよう'; $('msg').className = '';
+  $('msg').textContent = 'Play it again'; $('msg').className = '';
   rain(false); logEv('c');
 }
 $('btnStop').onclick = finish;
@@ -505,9 +507,8 @@ function renderSongs() {
   for (const s of songs) {
     const d = document.createElement('div'); d.className = 'song';
     d.innerHTML = `<div><div class="t"></div><div class="s"></div></div><span class="sp"></span>
-      <span class="seq hide" title="クリックで吹き方を見る"></span><button>きく</button>`;
-    d.querySelector('.t').textContent = s.title;
-    d.querySelector('.s').textContent = s.sub || '';
+      <span class="seq hide" title="Click to see how to play it"></span><button>Listen</button>`;
+    d.querySelector('.t').textContent = nameOf(s);
     const seq = d.querySelector('.seq'); seq.textContent = s.trigger.map(symOf).join(' ');
     seq.onclick = () => seq.classList.toggle('hide');
     d.querySelector('button').onclick = () => { if (!busy) play(s); };
@@ -641,11 +642,11 @@ const rec = { on: false, t0: 0, t1: 0, ev: [] };
 $('btnRec').onclick = () => {
   if (!rec.on) {
     rec.on = true; rec.t0 = performance.now(); hist = []; logEv('c');
-    $('btnRec').textContent = '■ 止める'; $('btnRec').classList.add('rec'); $('btnXp').disabled = true;
+    $('btnRec').textContent = '■ Stop'; $('btnRec').classList.add('rec'); $('btnXp').disabled = true;
   } else {
     rec.on = false; rec.t1 = performance.now();
     rec.ev = LOG.filter(e => e.t >= rec.t0 && e.t <= rec.t1);
-    $('btnRec').textContent = '● 録画'; $('btnRec').classList.remove('rec');
+    $('btnRec').textContent = '● Rec'; $('btnRec').classList.remove('rec');
     $('recT').textContent = mmss(rec.t1 - rec.t0);
     $('btnXp').disabled = !rec.ev.some(e => e.k !== 'c');
     if (!$('btnXp').disabled) openXp();
@@ -667,7 +668,7 @@ const WEBM = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8'].find(t => window
 let xpRaf = 0, xpBusy = false;
 function openXp() {
   $('xp').classList.add('on');
-  $('xpWebm').disabled = !WEBM; if (!WEBM) $('xpWebm').title = 'このブラウザは WebM で書き出せない（Chrome / Edge で開く）';
+  $('xpWebm').disabled = !WEBM; if (!WEBM) $('xpWebm').title = 'This browser cannot export WebM (use Chrome / Edge)';
   xpInfoUpdate();
   const pc = $('xpPrev'), px = pc.getContext('2d'), t0 = performance.now();
   cancelAnimationFrame(xpRaf);
@@ -686,7 +687,7 @@ function openXp() {
 }
 function xpInfoUpdate() {
   const { fps } = xpOpts(), c = clip();
-  $('xpInfo').textContent = `${(c.len / 1000).toFixed(1)} 秒 · ${Math.ceil(c.len / 1000 * fps)} コマ`;
+  $('xpInfo').textContent = `${(c.len / 1000).toFixed(1)} s · ${Math.ceil(c.len / 1000 * fps)} frames`;
 }
 ['xpSize', 'xpFps', 'xpTheme', 'xpTitle', 'xpSym'].forEach(id => $(id).onchange = () => { xpInfoUpdate(); save(PREF_STORE, pref); });
 $('xpClose').onclick = () => { if (xpBusy) return; cancelAnimationFrame(xpRaf); $('xp').classList.remove('on'); };
