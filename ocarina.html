@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06g</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06h</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -158,6 +158,7 @@
   <div id="units"></div>
   <div id="staffWrap">
     <div id="staffHead"><span class="ttl">YOUR NOTES</span><span id="recT"></span>
+      <button id="btnClr" title="Clear the notes you played and start over">Reset</button>
       <button id="btnRec" title="Record the notes you play. When you stop, Export turns them into a transparent video">● Rec</button>
       <button id="btnXp" disabled title="Export the recording as a transparent video (PNG sequence / WebM)">Export</button></div>
     <canvas id="staff"></canvas>
@@ -199,6 +200,10 @@
         <option value="black">Black (for bright footage)</option>
         <option value="app">Same as app</option>
       </select></label>
+      <label title="Input only: from the start to a few seconds after the song name appears. The audio always covers the whole recording and starts at frame 1">Video <select id="xpRange">
+        <option value="input">Input only</option>
+        <option value="all">Whole recording</option>
+      </select></label>
       <label><input type="checkbox" id="xpTitle" checked> Song title</label>
       <label><input type="checkbox" id="xpSym" checked> Note names</label>
       <label title="The sound this app played while recording (PNG: a WAV in the ZIP that starts with frame 1 / WebM: in the video). PONKEY's own speaker is not recorded"><input type="checkbox" id="xpAudio" checked> Audio</label>
@@ -207,6 +212,7 @@
     <div id="xpProg"><i></i></div>
     <div class="row">
       <button class="primary" id="xpPng" title="Renders each frame as a transparent PNG and zips them. Import as an image sequence in After Effects / Premiere / DaVinci">PNG sequence (ZIP)</button>
+      <button id="xpWav" title="Only the sound of the whole recording, as a WAV. Instant. It starts at the same moment as frame 1 of the video, so line up the heads in your editor">Audio only (WAV)</button>
       <button id="xpWebm" title="VP9 WebM with alpha. Takes as long as the recording (captured in real time). Chrome / Premiere / DaVinci keep the transparency">WebM (alpha)</button>
       <span style="flex:1"></span>
       <button id="xpClose">Close</button>
@@ -1101,15 +1107,29 @@ $('btnRec').onclick = async () => {
   }
 };
 $('btnXp').onclick = openXp;
+// 入力のリセット: 吹いた音を忘れて、五線も新しい段から（曲のあいだは押せない）
+$('btnClr').onclick = () => {
+  if (busy) return;
+  hist = []; logEv('c');
+  $('msg').textContent = 'Play something'; $('msg').className = '';
+};
 
 const PRE = 500, POST = 1500;                       // 前後の余白 (ms)
 const clip = () => ({ start: rec.t0 - PRE, len: rec.t1 - rec.t0 + PRE + POST });
-pref.xp = Object.assign({ size: '1920x1080', fps: '30', theme: 'white', title: true, sym: true, audio: true }, pref.xp || {});
+// 映像の範囲。「Input only」= 頭から、曲名が出て INPUT_TAIL 後まで（書き出しが短く済む）。曲が出ていなければ全部。
+// 頭は clip() と同じなので、音（WAV は常に録画の全部）とは頭をそろえるだけで合う
+const INPUT_TAIL = 3000;
+function vclip() {
+  const c = clip(), m = pref.xp.range === 'input' && rec.ev.find(e => e.k === 'm');
+  return m ? { start: c.start, len: Math.min(c.len, m.t + INPUT_TAIL - c.start) } : c;
+}
+pref.xp = Object.assign({ size: '1920x1080', fps: '30', theme: 'white', title: true, sym: true, audio: true, range: 'input' }, pref.xp || {});
+$('xpRange').value = pref.xp.range;
 ['xpSize', 'xpFps', 'xpTheme'].forEach((id, i) => { $(id).value = pref.xp[['size', 'fps', 'theme'][i]]; });
 $('xpTitle').checked = pref.xp.title; $('xpSym').checked = pref.xp.sym; $('xpAudio').checked = pref.xp.audio;
 function xpOpts() {
   const [W, H] = $('xpSize').value.split('x').map(Number);
-  pref.xp = { size: $('xpSize').value, fps: $('xpFps').value, theme: $('xpTheme').value, title: $('xpTitle').checked, sym: $('xpSym').checked, audio: $('xpAudio').checked };
+  pref.xp = { size: $('xpSize').value, fps: $('xpFps').value, theme: $('xpTheme').value, title: $('xpTitle').checked, sym: $('xpSym').checked, audio: $('xpAudio').checked, range: $('xpRange').value };
   return { W, H, fps: +pref.xp.fps, o: { theme: pref.xp.theme, title: pref.xp.title, sym: pref.xp.sym }, snd: pref.xp.audio && rec.audio };
 }
 const WEBM = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
@@ -1122,7 +1142,7 @@ function openXp() {
   const pc = $('xpPrev'), px = pc.getContext('2d'), t0 = performance.now();
   cancelAnimationFrame(xpRaf);
   const loop = () => {
-    const { W, H, o } = xpOpts(), c = clip();
+    const { W, H, o } = xpOpts(), c = vclip();
     const pw = pc.clientWidth, ph = Math.round(pw * H / W), dpr = devicePixelRatio || 1;
     if (pc.width !== pw * dpr || pc.height !== ph * dpr) { pc.width = pw * dpr; pc.height = ph * dpr; pc.style.height = ph + 'px'; }
     px.setTransform(dpr, 0, 0, dpr, 0, 0); px.clearRect(0, 0, pw, ph);
@@ -1135,24 +1155,28 @@ function openXp() {
   loop();
 }
 function xpInfoUpdate() {
-  const { fps } = xpOpts(), c = clip();
+  const { fps } = xpOpts(), c = vclip(), all = clip();
   $('xpAudio').disabled = !rec.audio || xpBusy;
   $('xpAudio').parentElement.title = rec.audio ? 'The sound this app played while recording (PNG: a WAV in the ZIP that starts with frame 1 / WebM: in the video). PONKEY\'s own speaker is not recorded'
     : 'No app sound was recorded (Sound: PONKEY plays on the units, which cannot be recorded here)';
-  $('xpInfo').textContent = `${(c.len / 1000).toFixed(1)} s · ${Math.ceil(c.len / 1000 * fps)} frames` + (rec.audio && $('xpAudio').checked ? ' · with audio' : rec.audio ? '' : ' · no audio');
+  $('xpWav').disabled = !rec.audio || xpBusy;
+  $('xpInfo').textContent = `Video ${(c.len / 1000).toFixed(1)} s · ${Math.ceil(c.len / 1000 * fps)} frames` +
+    (rec.audio ? ` · audio ${(all.len / 1000).toFixed(1)} s` : ' · no audio');
 }
-['xpSize', 'xpFps', 'xpTheme', 'xpTitle', 'xpSym', 'xpAudio'].forEach(id => $(id).onchange = () => { xpInfoUpdate(); save(PREF_STORE, pref); });
+['xpSize', 'xpFps', 'xpTheme', 'xpTitle', 'xpSym', 'xpAudio', 'xpRange'].forEach(id => $(id).onchange = () => { xpInfoUpdate(); save(PREF_STORE, pref); });
 $('xpClose').onclick = () => { if (xpBusy) return; cancelAnimationFrame(xpRaf); $('xp').classList.remove('on'); };
-function xpLock(on) { xpBusy = on; ['xpPng', 'xpWebm', 'xpClose', 'xpSize', 'xpFps', 'xpTheme', 'xpAudio'].forEach(id => $(id).disabled = on || (id === 'xpWebm' && !WEBM) || (id === 'xpAudio' && !rec.audio)); }
+function xpLock(on) { xpBusy = on; ['xpPng', 'xpWebm', 'xpWav', 'xpClose', 'xpSize', 'xpFps', 'xpTheme', 'xpAudio', 'xpRange'].forEach(id => $(id).disabled = on || (id === 'xpWebm' && !WEBM) || ((id === 'xpAudio' || id === 'xpWav') && !rec.audio)); }
 const stamp = () => { const d = new Date(), p = v => String(v).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
 function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
+// 音だけ（録画の全部。0 秒 = 映像の1コマ目）
+$('xpWav').onclick = () => { if (rec.audio) download(new Blob([wav(rec.audio)], { type: 'audio/wav' }), `ocarina_audio_${stamp()}.wav`); };
 // PNG 連番 → ZIP（無圧縮。PNG はもう圧縮されている）
 $('xpPng').onclick = async () => {
-  const { W, H, fps, o, snd } = xpOpts(), c = clip(), N = Math.ceil(c.len / 1000 * fps);
+  const { W, H, fps, o, snd } = xpOpts(), c = vclip(), N = Math.ceil(c.len / 1000 * fps);
   const can = document.createElement('canvas'); can.width = W; can.height = H;
   const ctx = can.getContext('2d');
   xpLock(true); const files = [];
@@ -1172,7 +1196,7 @@ $('xpPng').onclick = async () => {
 // WebM（VP9 / 透過）: 実時間で描いて撮る
 $('xpWebm').onclick = async () => {
   if (!WEBM) return;
-  const { W, H, fps, o, snd } = xpOpts(), c = clip();
+  const { W, H, fps, o, snd } = xpOpts(), c = vclip();
   const can = document.createElement('canvas'); can.width = W; can.height = H;
   const ctx = can.getContext('2d');
   xpLock(true);

@@ -351,6 +351,10 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   PNG 連番の ZIP には 1コマ目 = 0秒の `ocarina_audio.wav`（16bit ステレオ）を入れ、WebM は録った音を映像と同時に流して opus で入れる
   （実時間の録画なので 50ms ほど遅れることがある。ぴったり合わせたいなら PNG＋WAV）。書き出し画面の「Audio」で外せる。
   「Sound: PONKEY」のときの本体スピーカーの音は取れない（アプリが鳴らしたハイハット等だけ入る）。
+  **映像は入力だけ・音は全部**（2026-12-06 ユーザー指示「DL に時間がかかる。最初の入力の映像と一連の音全体が書き出せればいい」）:
+  書き出し画面の「Video」= `Input only`（既定。頭から曲名が出て `INPUT_TAIL` 3秒後まで、`vclip()`）/ `Whole recording`。
+  音（ZIP の WAV・「Audio only (WAV)」ボタン）は**常に録画の全部**で、頭は映像の1コマ目と同じ時刻。編集ソフトで頭をそろえるだけで合う。
+  WebM に入る音は映像の長さで切れる。五線の横の「Reset」で吹いた音を忘れて五線を新しい段から（曲のあいだは効かない）。
 - `trance.html` — TRANCE / Translator（PONKEY → Logic・Ableton の MIDI ブリッジ。最大4台）。
   **ファーム v4.6 のパート構成が正**: PONKEY ch0-5 = P2-P7 メロディ（レイヤー1 は ch6,7,8,10,11,12 で
   同じパートへ寄せる）/ ch9 = ドラムキット。出力は **Logic の chN = PONKEY の PN** に整理してある
