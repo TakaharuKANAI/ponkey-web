@@ -17,7 +17,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
   /* ダーク系の共通トーン（sound-set / drawing と同じ :root）。
-     オカリナの5つの穴 = 5音。合言葉の6音を吹くと、ひみつの曲が流れる */
+     オカリナの5つの穴 = 5音。合言葉の数音（5〜8音）を吹くと、ひみつの曲が流れる */
   :root{
     --bg:#0e0f12; --panel:#15171b; --line:#272a30; --txt:#cbced4; --dim:#6b6f76;
     --teal:#6fb0b8; --red:#c96a5e;
@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06i</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06j</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -587,8 +587,8 @@ function pluck(n, t, dur, vel = 100, level = .08) {
 function voiceFn(gm) {
   if (gm === 79 || gm === 73) return (n, t, d, v, l) => ocarina(n, t, d, v, l / .075 * .6);
   if (gm === 60 || gm === 61) return brass;
-  if (gm === 48 || gm === 49 || gm === 43) return strings;
-  if (gm === 12 || gm === 11 || gm === 13) return pluck;
+  if (gm === 48 || gm === 49 || gm === 43 || gm === 52 || gm === 19) return strings;   // 弦・合唱・オルガン
+  if (gm === 12 || gm === 11 || gm === 13 || gm === 46 || gm === 24) return pluck;     // 木琴・ハープ・ギター
   return accordion;
 }
 // シェイカー風のチッ
