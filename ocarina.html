@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06f</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06g</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -325,7 +325,8 @@ let lastLead = null;
 // 自動（既定）: 6音を吹いた台がメロディ、ほかはつないだ順。手動: 一覧で選んだ紐付けを曲が変わっても保つ
 let manual = false;
 function addUnit(p, name) {
-  const u = { pk: p, name: name || 'PONKEY', no: 0, part: null, rest: false, prog: -1, home: null, mode: null };
+  const u = { pk: p, name: name || 'PONKEY', no: 0, part: null, rest: false, prog: -1, home: null, mode: null,
+              lit: false, touch: new Float64Array(16), ledLast: '', ledBusy: false };
   units.push(u); renumber(); assign(lastLead && units.includes(lastLead) ? lastLead : units[0]);
   applySound(u); samVoice(u, GM.OCARINA); renderUnits();
   return u;
@@ -373,7 +374,7 @@ function setMode(u, m) {
   if (!canColor(u) || m == null || u.mode === m) return;
   u.mode = m; writeMIDI(u, 0xB0, m, 127);           // 本体は selectMode(m) するだけで、アプリへは返さない
 }
-const colorUp = () => units.forEach(u => { if (u.part) setMode(u, PART_MODE[u.part]); });
+const colorUp = () => units.forEach(u => { if (u.part && !u.lit) setMode(u, PART_MODE[u.part]); });
 const colorBack = () => units.forEach(u => { if (u.home != null) setMode(u, u.home); });
 function writeMIDI(u, s, d1, d2) { if (!u || !u.pk || !u.pk.midiChar) return; return Promise.resolve(u.pk.sendMIDI(s, d1, d2)).catch(() => {}); }
 function setConn() {
@@ -393,6 +394,8 @@ $('btnConnect').onclick = async () => {
     p.on('cc', ({ cc, val, ch }) => { if (ch === 0 && cc <= 6 && val === 127) { home = cc; if (u) { u.home = cc; u.mode = cc; } } });
     let home = null;
     p.on('disconnect', () => { if (u) { u.held = null; removeUnit(u); } });
+    // 本体の Fn 2秒長押しで claim が外れたら、その台は本体の光に戻す（取り直さない）
+    p.on('claim', c => { if (u && u.lit && !c.leds) { u.lit = false; u.noLight = true; } });
     await p.connect({ debug: true });       // デバッグサービスも: 音の長さだけ鍵を浮かせる（solHold）のに要る
     u = addUnit(p, p.device && p.device.name); u.home = u.mode = home;
   } catch (e) { console.warn(e); }
@@ -612,6 +615,7 @@ function input(n, from, u = null) {
     else { audio(); ocarina(n, ac.currentTime, .42); }
     hit(v, n, .4);
   } else if (!samOn(u)) { audio(); ocarina(n, ac.currentTime, .42); }       // 本体はミュート中なのでアプリが鳴らす
+  if (from === 'pk' && u && keyOf(n) != null) u.touch[keyOf(n)] = performance.now() + 400;   // 押した台の光
   simTap('mel', keyOf(n), .4);
   flash(n);
   const s = songs.find(sg => matches(sg.trigger));
@@ -912,6 +916,15 @@ function partRgb(part) {
   const P = window.Ponkey && Ponkey.PARTS, m = PART_MODE[part];
   return P && P[m] ? hexRgb(P[m].rgb) : [111, 176, 184];
 }
+// パート part の鍵 k の光: c = 色（アプリが決める。パートの色、ドラムは列の色）、a = 明るさ 0-1、
+// e = たたいた/浮いている光、up = 浮いている。曲のあいだは全部の鍵がうっすら（8%）、曲の頭は盤面がふわっと光る
+function keyLight(part, k, now) {
+  const c = part.startsWith('drum') ? KIT_RGB[k % 4] : partRgb(part);
+  const up = now < simUntil[part][k];                                  // 浮いている（音が鳴っているあいだ）
+  const e = up ? 1 : Math.max(0, 1 - (now - Math.max(simHit[part][k], simUntil[part][k])) / 220);   // 降りて 220ms で消える
+  const fl = simFlash[part] ? Math.max(0, 1 - (now - simFlash[part]) / 800) : 0;
+  return { c, a: Math.max(.08, e, fl * .55), e, up };
+}
 const sc = $('sim'), sx = sc.getContext('2d');
 function drawSim(now) {
   const dpr = devicePixelRatio || 1, W = sc.clientWidth;
@@ -941,16 +954,12 @@ function drawSim(now) {
     if (tag) sx.fillText(tag, bx + bw - 10, by + 14);
     // 4×4 の鍵（鍵番号 0 が左上、行ごと）
     const gx = bx + (bw - grid) / 2, gy = by + 26;
-    const fl = simFlash[part] ? Math.max(0, 1 - (now - simFlash[part]) / 800) : 0;
     for (let k = 0; k < 16; k++) {
       const x = gx + (k % 4) * (key + 5), y = gy + Math.floor(k / 4) * (key + 5);
-      const [cr, cg, cb] = part.startsWith('drum') ? KIT_RGB[k % 4] : [r, g, b];
-      const up = now < simUntil[part][k];                                // 浮いている（音が鳴っているあいだ）
-      const e = up ? 1 : Math.max(0, 1 - (now - Math.max(simHit[part][k], simUntil[part][k])) / 220);   // 降りて 220ms で消える
+      const { c: [cr, cg, cb], a, e, up } = keyLight(part, k, now);
       sx.save();
       if (dark) sx.fillStyle = '#1a1c20';                                // 消灯
       else {
-        const a = Math.max(.08, e, fl * .55);
         if (e > .05) { sx.shadowColor = `rgba(${cr},${cg},${cb},${.8 * e})`; sx.shadowBlur = (up ? 20 : 14) * e; }
         sx.fillStyle = `rgba(${cr},${cg},${cb},${a})`;
       }
@@ -960,6 +969,39 @@ function drawSim(now) {
     }
   });
 }
+
+// ============================================================ 本体の光（要 LED_CLAIM = PT2 v4.6.40 / PT3 v5.0.09〜）
+// 本体に「光はアプリが持つ」と伝え（claim leds）、シミュレータと同じ光を ledFrame で描く。本体の設定（パート・音色）に
+// 左右されず、色はアプリのパートの色で決まる。曲が始まるまではメロディの台だけがうっすら光り、ほかは消灯
+// （押した鍵だけはその台で光らせる）。送るのは変わったときだけ・1台につき1本ずつ（送信が詰まらないように）。
+// 旧ファームはこれまでどおり、曲のあいだ本体のパートを CC で切り替えて、その色で光らせる。
+const canLight = u => !!(u && u.pk && u.pk.dbgCmdChar && typeof u.pk.hasFeature === 'function' && u.pk.hasFeature('LED_CLAIM'));
+function unitFrame(u, now) {
+  const f = [], part = u.part, dark = !part || (!busy && part !== 'mel');
+  for (let k = 0; k < 16; k++) {
+    let v = [0, 0, 0];
+    if (!dark) { const { c, a } = keyLight(part, k, now); v = c.map(x => Math.round(x * a)); }
+    if (now < u.touch[k]) { const m = partRgb('mel'); v = v.map((x, i) => Math.max(x, m[i])); }
+    f.push(v);
+  }
+  return f;
+}
+function lightLoop() {
+  const now = performance.now();
+  for (const u of units) {
+    if (!u.lit) {
+      if (u.noLight || !canLight(u)) continue;
+      u.lit = true; u.ledLast = '';
+      Promise.resolve(u.pk.claim({ leds: true })).catch(() => {});
+    }
+    if (u.ledBusy) continue;
+    const f = unitFrame(u, now), key = f.join('|');
+    if (key === u.ledLast) continue;
+    u.ledLast = key; u.ledBusy = true;
+    Promise.resolve(u.pk.ledFrame(f)).catch(() => {}).finally(() => { u.ledBusy = false; });
+  }
+}
+setInterval(lightLoop, 50);
 
 function liveLoop() {
   const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;

@@ -31,6 +31,20 @@ const UUID_MIDI_CHAR     = '7772e5db-3868-4112-a1a9-f2669d106bf3';
 const UUID_DEBUG_SERVICE = '504f4e4b-4559-4442-5047-445342000001';
 const UUID_DEBUG_LOG     = '504f4e4b-4559-4442-5047-445442000002';
 const UUID_DEBUG_CMD     = '504f4e4b-4559-4442-5047-445443000003';
+// v5.0.08 (PT3): BLE OTA (正本: ponkey-firmware/PONKEY_PT3_v5_0_00/pt3_ble_ota.h)
+const UUID_OTA_SERVICE   = '504f4e4b-4559-4f54-4100-000000000001';
+const UUID_OTA_CTRL      = '504f4e4b-4559-4f54-4100-000000000002';
+const UUID_OTA_DATA      = '504f4e4b-4559-4f54-4100-000000000003';
+const OTA_ERR = { 1: '状態が合わない (実行中/未開始)', 2: 'サイズ不正 (OTA 面に入らない)', 3: 'Update.begin 失敗',
+  4: 'フラッシュ書き込み失敗', 5: 'はみ出し (送りすぎ)', 6: 'CRC 不一致', 7: '長さ不足', 8: 'イメージ検証失敗 (Update.end)' };
+let _crcTab = null;
+function crc32(u8) {
+  if (!_crcTab) { _crcTab = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); _crcTab[i] = c >>> 0; } }
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < u8.length; i++) c = _crcTab[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
 
 // ---- CC 番号 (正本: PONKEY_V2_DATA_STRUCTURES.h) ----
 const CC = {
@@ -55,6 +69,7 @@ const FEAT_P1 = {
 const FEAT_P2 = {   // v4.5.73 (CC_FEATURES3 0x3D)
   LED32: 1 << 0, SOL_SING: 1 << 1,
   STEP_PART: 1 << 3,       // v4.6.38: SONG_CMD_STEP_PART (アプリが許したパートだけステップ入力) + 'step' イベント
+  LED_CLAIM: 1 << 4,       // v4.6.40 / v5.0.09: claim({ leds:true }) = 盤面の本体自身の光を消し、ledFrame の色だけを出す
   PART_REDESIGN: 1 << 2,   // v4.6.0: P1=ドラムキット / P2-P7=メロディ6パート。
                            //   これが立っていない本体は旧構成 (P1-P4=ドラム4パート / P5-P7=BASS,LEAD,PAD)。
                            //   パート番号・MIDI ch・スロット内のドラム表現が全部変わるので、
@@ -174,9 +189,9 @@ class Ponkey {
   async connect({ namePrefix = 'PONKEY', debug = true, keyEvents = false } = {}) {
     this.device = await navigator.bluetooth.requestDevice({
       filters: [{ namePrefix }],
-      optionalServices: [UUID_MIDI_SERVICE, UUID_DEBUG_SERVICE],
+      optionalServices: [UUID_MIDI_SERVICE, UUID_DEBUG_SERVICE, UUID_OTA_SERVICE],
     });
-    this.device.addEventListener('gattserverdisconnected', () => this._emit('disconnect'));
+    this.device.addEventListener('gattserverdisconnected', () => { this._ota = null; this._emit('disconnect'); });
     const server = await this.device.gatt.connect();
 
     const midiSvc = await server.getPrimaryService(UUID_MIDI_SERVICE);
@@ -210,6 +225,86 @@ class Ponkey {
     return this;
   }
   disconnect() { if (this.device && this.device.gatt.connected) this.device.gatt.disconnect(); }
+
+  // ---- OTA (v5.0.08 PT3〜) ---------------------------------------------------
+  // otaInfo()  → { partition: 'app0'|'ota_1', version: '5.0.08' }
+  // otaUpload(arrayBuffer, (done, total) => {}) — arduino-cli の *.ino.bin を送る。
+  //   成功して返ったら本体は約 1 秒後に再起動して新しいファームで立ち上がる (接続は切れる)。
+  //   失敗・切断なら本体は元のファームのまま動き続ける。
+  async _otaChars() {
+    if (this._ota) return this._ota;
+    let svc;
+    try { svc = await this.device.gatt.getPrimaryService(UUID_OTA_SERVICE); }
+    catch (e) { throw new Error('この本体のファームは BLE OTA 非対応 (v5.0.08 以降が必要。初回は USB で書く)'); }
+    const ctrl = await svc.getCharacteristic(UUID_OTA_CTRL);
+    const data = await svc.getCharacteristic(UUID_OTA_DATA);
+    this._otaMsgs = []; this._otaWake = null;
+    ctrl.addEventListener('characteristicvaluechanged', ev => {
+      const v = ev.target.value;
+      this._otaMsgs.push(new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice());
+      if (this._otaWake) this._otaWake();
+    });
+    await ctrl.startNotifications();
+    this._ota = { ctrl, data };
+    return this._ota;
+  }
+  async _otaWait(ops, timeoutMs) {
+    const t0 = performance.now();
+    for (;;) {
+      const i = this._otaMsgs.findIndex(m => ops.includes(m[0]) || m[0] === 0x9F);
+      if (i >= 0) {
+        const m = this._otaMsgs.splice(i, 1)[0];
+        if (m[0] === 0x9F) throw new Error('本体が OTA を中止: ' + (OTA_ERR[m[1]] || m[1]));
+        return m;
+      }
+      const left = timeoutMs - (performance.now() - t0);
+      if (left <= 0) throw new Error('OTA: 本体の返事がない (op ' + ops.map(o => o.toString(16)).join('/') + ')');
+      if (!this.device || !this.device.gatt.connected) throw new Error('OTA: 切断された');
+      await new Promise(r => { const t = setTimeout(r, Math.min(left, 500)); this._otaWake = () => { clearTimeout(t); r(); }; });
+      this._otaWake = null;
+    }
+  }
+  async otaInfo() {
+    const { ctrl } = await this._otaChars();
+    this._otaMsgs = [];
+    await ctrl.writeValueWithResponse(Uint8Array.of(0x04));
+    const m = await this._otaWait([0x84], 3000);
+    const z = m.indexOf(0, 2);
+    const dec = new TextDecoder();
+    return { partition: dec.decode(m.slice(2, z)), version: dec.decode(m.slice(z + 1)) };
+  }
+  async otaUpload(buf, onProgress) {
+    const { ctrl, data } = await this._otaChars();
+    const img = new Uint8Array(buf);
+    if (img[0] !== 0xE9) throw new Error('ESP32 のアプリイメージではない (arduino-cli の *.ino.bin を選ぶ。merged.bin や bootloader は不可)');
+    const head = new Uint8Array(9), dv = new DataView(head.buffer);
+    head[0] = 0x01; dv.setUint32(1, img.length, true); dv.setUint32(5, crc32(img), true);
+    this._otaMsgs = [];
+    await ctrl.writeValueWithResponse(head);
+    const r = await this._otaWait([0x81], 15000);
+    if (r[1]) throw new Error('OTA 開始できない: ' + (OTA_ERR[r[1]] || r[1]));
+    const rv = new DataView(r.buffer);
+    const chunk = rv.getUint16(2, true), win = rv.getUint32(4, true);
+    let off = 0;
+    try {
+      while (off < img.length) {
+        const end = Math.min(off + win, img.length);
+        for (let p = off; p < end; p += chunk)
+          await data.writeValueWithoutResponse(img.subarray(p, Math.min(p + chunk, end)));
+        const a = await this._otaWait([0x90], 15000);
+        const got = new DataView(a.buffer).getUint32(1, true);
+        if (got !== end) throw new Error(`OTA: ずれた (本体 ${got} / 送信 ${end})`);
+        off = end;
+        if (onProgress) onProgress(off, img.length, chunk);
+      }
+      await ctrl.writeValueWithResponse(Uint8Array.of(0x02));
+      const e = await this._otaWait([0x82], 20000);
+      if (e[1]) throw new Error('OTA 仕上げで失敗: ' + (OTA_ERR[e[1]] || e[1]));
+    } catch (err) {
+      try { if (this.device.gatt.connected) await ctrl.writeValueWithResponse(Uint8Array.of(0x03)); } catch (_) {}
+      throw err;
+    }
+  }
 
   // 既知デバイスへの再接続 (チューザーを出さない)。切断後の自動再接続用。
   // connect() で選んだ this.device を GATT から再バインドし、送信キューも作り直す。
@@ -291,7 +386,7 @@ class Ponkey {
       this.caps.version   = new TextDecoder().decode(d.slice(3));
       this._emit('caps', this.caps);
     } else if (cat === DBG_CAT.SYSTEM && ev === SYS_EV.CLAIM) {
-      this._emit('claim', { grid: !!(d[0] & 1), partKeys: !!(d[0] & 2) });
+      this._emit('claim', { grid: !!(d[0] & 1), partKeys: !!(d[0] & 2), leds: !!(d[0] & 4) });
     } else if (cat === DBG_CAT.KEY) {
       const map = { [KEY_EV.GRID_DOWN]: 'keydown', [KEY_EV.GRID_UP]: 'keyup',
                     [KEY_EV.PART_DOWN]: 'partdown', [KEY_EV.PART_UP]: 'partup',
@@ -344,6 +439,7 @@ class Ponkey {
     await this._dbgCmd(DBG_CMD.LOG_ENABLE_ALL);    // FW: debugClientConnected = true + SYS_CAPS を自己紹介
     await this._dbgCmd(DBG_CMD.LOG_DISABLE_ALL);   // 全カテゴリはうるさいので閉じる (名乗った状態は残る)
   }
+
   _song(cmd, payload = []) {
     if (!this.dbgCmdChar) throw new Error('ponkey.js: debug service not connected');
     return this._write(this.dbgCmdChar, [SONG_MAGIC, cmd, 0 /*deviceId*/, ...payload]);
@@ -408,7 +504,12 @@ class Ponkey {
   clearSwingCurve()              { return this._song(SONG_CMD.TABLE, [2, 0]); }
 
   // 入力 claim (Phase 3)。切断か Fn 2秒長押しで必ず解放される
-  claim({ grid = false, partKeys = false } = {}) { return this._song(SONG_CMD.CLAIM, [(grid ? 1 : 0) | (partKeys ? 2 : 0)]); }
+  //   leds = 光をアプリが持つ (要 LED_CLAIM)。本体は盤面16キーの自分の光 (発音・ソレノイド・インジケータ・
+  //   パート切替フラッシュ) を消し、ledFrame / led32Frame で描いた色だけを出す。入力は止めない。
+  //   claim は全体を1つのマスクで送るので、grid/partKeys と一緒に使うときは同じ呼び出しで渡す
+  claim({ grid = false, partKeys = false, leds = false } = {}) {
+    return this._song(SONG_CMD.CLAIM, [(grid ? 1 : 0) | (partKeys ? 2 : 0) | (leds ? 4 : 0)]);
+  }
   release()                                      { return this._song(SONG_CMD.CLAIM, [0]); }
 
   // v4.6.38: ステップ入力パート。part 0-6 = P1-P7。step=true でグリッド = そのパートの16ステップ
