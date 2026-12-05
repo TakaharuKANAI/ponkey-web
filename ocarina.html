@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06d</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06e</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -201,6 +201,7 @@
       </select></label>
       <label><input type="checkbox" id="xpTitle" checked> Song title</label>
       <label><input type="checkbox" id="xpSym" checked> Note names</label>
+      <label title="The sound this app played while recording (PNG: a WAV in the ZIP that starts with frame 1 / WebM: in the video). PONKEY's own speaker is not recorded"><input type="checkbox" id="xpAudio" checked> Audio</label>
     </div>
     <canvas id="xpPrev"></canvas>
     <div id="xpProg"><i></i></div>
@@ -211,7 +212,8 @@
       <button id="xpClose">Close</button>
     </div>
     <div class="hint">For Final Cut Pro, convert the PNG sequence to ProRes 4444:
-      <b>ffmpeg -framerate 30 -i frame_%05d.png -c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le ocarina.mov</b></div>
+      <b>ffmpeg -framerate 30 -i frame_%05d.png -i ocarina_audio.wav -c:v prores_ks -profile:v 4444 -pix_fmt yuva444p10le -c:a pcm_s16le ocarina.mov</b>
+      (without audio, drop <b>-i ocarina_audio.wav</b> and <b>-c:a pcm_s16le</b>)</div>
   </div>
 </div>
 
@@ -920,33 +922,105 @@ function liveLoop() {
 const mmss = ms => { const t = Math.floor(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 
 // ============================================================ 録画 → 書き出し（背景透過）
-const rec = { on: false, t0: 0, t1: 0, ev: [] };
-$('btnRec').onclick = () => {
+const rec = { on: false, t0: 0, t1: 0, ev: [], audio: null };
+// ---- 録画中の音: アプリが鳴らした音（master の出口）をそのまま PCM で取る。
+// AudioWorklet が音のフレーム番号つきで送ってくるので、録画の時刻（performance.now）へ正確に置ける。
+// 「Sound: PONKEY」のときの本体スピーカーの音は取れない（アプリが鳴らした分だけ）
+const REC_WORKLET = `class R extends AudioWorkletProcessor {
+  constructor() { super(); this.n = 0; this.f0 = 0; this.L = new Float32Array(8192); this.R = new Float32Array(8192); this.on = true;
+    this.port.onmessage = e => { if (e.data === 'stop') { this.flush(); this.on = false; this.port.postMessage({ done: true }); } }; }
+  flush() { if (this.n) { this.port.postMessage({ f: this.f0, l: this.L.slice(0, this.n), r: this.R.slice(0, this.n) }); this.n = 0; } }
+  process(inp) {
+    if (!this.on) return false;
+    const i = inp[0], l = i && i[0], r = (i && i[1]) || l;
+    if (!this.n) this.f0 = currentFrame;
+    if (l) { this.L.set(l, this.n); this.R.set(r, this.n); }
+    else { this.L.fill(0, this.n, this.n + 128); this.R.fill(0, this.n, this.n + 128); }   // 何も鳴っていない = 無音
+    this.n += 128; if (this.n >= 8192) this.flush();
+    return true;
+  }
+}
+registerProcessor('ocarina-rec', R);`;
+let recWorkletP = null;
+async function recAudioStart() {
+  rec.audio = null; rec.cap = null;
+  try {
+    audio();
+    if (!ac.audioWorklet) return;
+    recWorkletP = recWorkletP || ac.audioWorklet.addModule(URL.createObjectURL(new Blob([REC_WORKLET], { type: 'text/javascript' })));
+    await recWorkletP;
+    if (!rec.on) return;
+    const node = new AudioWorkletNode(ac, 'ocarina-rec', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: 'explicit' });
+    const cap = { node, chunks: [], sr: ac.sampleRate, c: ac.currentTime, p: performance.now(), done: null };
+    cap.done = new Promise(r => node.port.onmessage = e => { if (e.data.done) r(); else cap.chunks.push(e.data); });
+    master.connect(node); rec.cap = cap;
+  } catch (e) { console.warn('rec audio', e); rec.cap = null; }
+}
+// 止めたら余白（POST）ぶん待って、書き出しの1コマ目に合わせた PCM に切り出す
+async function recAudioStop() {
+  const cap = rec.cap; rec.cap = null;
+  if (!cap) return null;
+  await new Promise(r => setTimeout(r, POST + 120));
+  cap.node.port.postMessage('stop'); await cap.done;
+  try { master.disconnect(cap.node); } catch (_) {}
+  const c = clip(), sr = cap.sr, N = Math.round(c.len / 1000 * sr);
+  // 録画の時刻 → 音のフレーム（録り始めに取った currentTime と performance.now の組で写す）
+  const f0 = Math.round((cap.c + (c.start - cap.p) / 1000) * sr);
+  const l = new Float32Array(N), r = new Float32Array(N);
+  let peak = 0;
+  for (const k of cap.chunks) {
+    const a = Math.max(0, f0 - k.f), b = Math.min(k.l.length, f0 + N - k.f);
+    if (b <= a) continue;
+    l.set(k.l.subarray(a, b), k.f + a - f0); r.set(k.r.subarray(a, b), k.f + a - f0);
+    for (let i = a; i < b; i++) peak = Math.max(peak, Math.abs(k.l[i]), Math.abs(k.r[i]));
+  }
+  return peak > 1e-4 ? { sr, l, r, peak } : null;            // 何も鳴っていなければ音なし
+}
+// 16bit ステレオ WAV
+function wav({ sr, l, r }) {
+  const n = l.length, buf = new ArrayBuffer(44 + n * 4), v = new DataView(buf);
+  const str = (o, t) => [...t].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  str(0, 'RIFF'); v.setUint32(4, 36 + n * 4, true); str(8, 'WAVE'); str(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, sr, true);
+  v.setUint32(28, sr * 4, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); str(36, 'data'); v.setUint32(40, n * 4, true);
+  const q = x => Math.max(-32768, Math.min(32767, Math.round(x * 32767)));
+  for (let i = 0, o = 44; i < n; i++, o += 4) { v.setInt16(o, q(l[i]), true); v.setInt16(o + 2, q(r[i]), true); }
+  return new Uint8Array(buf);
+}
+$('btnRec').onclick = async () => {
   if (!rec.on) {
     rec.on = true; rec.t0 = performance.now(); hist = []; logEv('c');
     $('btnRec').textContent = '■ Stop'; $('btnRec').classList.add('rec'); $('btnXp').disabled = true;
+    recAudioStart();
   } else {
     rec.on = false; rec.t1 = performance.now();
     rec.ev = LOG.filter(e => e.t >= rec.t0 && e.t <= rec.t1);
     $('btnRec').textContent = '● Rec'; $('btnRec').classList.remove('rec');
     $('recT').textContent = mmss(rec.t1 - rec.t0);
-    $('btnXp').disabled = !rec.ev.some(e => e.k !== 'c');
-    if (!$('btnXp').disabled) openXp();
+    const any = rec.ev.some(e => e.k !== 'c');
+    if (rec.cap) {                                            // 音の余韻（POST）を録り終えるまで待つ
+      $('btnRec').disabled = true; $('recT').textContent += ' · saving audio…';
+      rec.audio = await recAudioStop();
+      $('btnRec').disabled = false; $('recT').textContent = mmss(rec.t1 - rec.t0);
+    }
+    $('btnXp').disabled = !any;
+    if (any) openXp();
   }
 };
 $('btnXp').onclick = openXp;
 
 const PRE = 500, POST = 1500;                       // 前後の余白 (ms)
 const clip = () => ({ start: rec.t0 - PRE, len: rec.t1 - rec.t0 + PRE + POST });
-pref.xp = Object.assign({ size: '1920x1080', fps: '30', theme: 'white', title: true, sym: true }, pref.xp || {});
+pref.xp = Object.assign({ size: '1920x1080', fps: '30', theme: 'white', title: true, sym: true, audio: true }, pref.xp || {});
 ['xpSize', 'xpFps', 'xpTheme'].forEach((id, i) => { $(id).value = pref.xp[['size', 'fps', 'theme'][i]]; });
-$('xpTitle').checked = pref.xp.title; $('xpSym').checked = pref.xp.sym;
+$('xpTitle').checked = pref.xp.title; $('xpSym').checked = pref.xp.sym; $('xpAudio').checked = pref.xp.audio;
 function xpOpts() {
   const [W, H] = $('xpSize').value.split('x').map(Number);
-  pref.xp = { size: $('xpSize').value, fps: $('xpFps').value, theme: $('xpTheme').value, title: $('xpTitle').checked, sym: $('xpSym').checked };
-  return { W, H, fps: +pref.xp.fps, o: { theme: pref.xp.theme, title: pref.xp.title, sym: pref.xp.sym } };
+  pref.xp = { size: $('xpSize').value, fps: $('xpFps').value, theme: $('xpTheme').value, title: $('xpTitle').checked, sym: $('xpSym').checked, audio: $('xpAudio').checked };
+  return { W, H, fps: +pref.xp.fps, o: { theme: pref.xp.theme, title: pref.xp.title, sym: pref.xp.sym }, snd: pref.xp.audio && rec.audio };
 }
 const WEBM = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+const WEBM_A = WEBM && [WEBM + ',opus'].find(t => MediaRecorder.isTypeSupported(t));   // 音つき
 let xpRaf = 0, xpBusy = false;
 function openXp() {
   $('xp').classList.add('on');
@@ -969,11 +1043,14 @@ function openXp() {
 }
 function xpInfoUpdate() {
   const { fps } = xpOpts(), c = clip();
-  $('xpInfo').textContent = `${(c.len / 1000).toFixed(1)} s · ${Math.ceil(c.len / 1000 * fps)} frames`;
+  $('xpAudio').disabled = !rec.audio || xpBusy;
+  $('xpAudio').parentElement.title = rec.audio ? 'The sound this app played while recording (PNG: a WAV in the ZIP that starts with frame 1 / WebM: in the video). PONKEY\'s own speaker is not recorded'
+    : 'No app sound was recorded (Sound: PONKEY plays on the units, which cannot be recorded here)';
+  $('xpInfo').textContent = `${(c.len / 1000).toFixed(1)} s · ${Math.ceil(c.len / 1000 * fps)} frames` + (rec.audio && $('xpAudio').checked ? ' · with audio' : rec.audio ? '' : ' · no audio');
 }
-['xpSize', 'xpFps', 'xpTheme', 'xpTitle', 'xpSym'].forEach(id => $(id).onchange = () => { xpInfoUpdate(); save(PREF_STORE, pref); });
+['xpSize', 'xpFps', 'xpTheme', 'xpTitle', 'xpSym', 'xpAudio'].forEach(id => $(id).onchange = () => { xpInfoUpdate(); save(PREF_STORE, pref); });
 $('xpClose').onclick = () => { if (xpBusy) return; cancelAnimationFrame(xpRaf); $('xp').classList.remove('on'); };
-function xpLock(on) { xpBusy = on; ['xpPng', 'xpWebm', 'xpClose', 'xpSize', 'xpFps', 'xpTheme'].forEach(id => $(id).disabled = on || (id === 'xpWebm' && !WEBM)); }
+function xpLock(on) { xpBusy = on; ['xpPng', 'xpWebm', 'xpClose', 'xpSize', 'xpFps', 'xpTheme', 'xpAudio'].forEach(id => $(id).disabled = on || (id === 'xpWebm' && !WEBM) || (id === 'xpAudio' && !rec.audio)); }
 const stamp = () => { const d = new Date(), p = v => String(v).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
 function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -982,7 +1059,7 @@ function download(blob, name) {
 
 // PNG 連番 → ZIP（無圧縮。PNG はもう圧縮されている）
 $('xpPng').onclick = async () => {
-  const { W, H, fps, o } = xpOpts(), c = clip(), N = Math.ceil(c.len / 1000 * fps);
+  const { W, H, fps, o, snd } = xpOpts(), c = clip(), N = Math.ceil(c.len / 1000 * fps);
   const can = document.createElement('canvas'); can.width = W; can.height = H;
   const ctx = can.getContext('2d');
   xpLock(true); const files = [];
@@ -995,23 +1072,34 @@ $('xpPng').onclick = async () => {
       $('xpProg').firstElementChild.style.width = ((i + 1) / N * 100) + '%';
       if (i % 8 === 7) await new Promise(r => setTimeout(r));
     }
+    if (snd) files.push({ name: 'ocarina_audio.wav', data: wav(snd) });   // 0 秒 = frame_00000
     download(makeZip(files), `ocarina_staff_${stamp()}_${W}x${H}_${fps}fps.zip`);
   } finally { xpLock(false); }
 };
 // WebM（VP9 / 透過）: 実時間で描いて撮る
 $('xpWebm').onclick = async () => {
   if (!WEBM) return;
-  const { W, H, fps, o } = xpOpts(), c = clip();
+  const { W, H, fps, o, snd } = xpOpts(), c = clip();
   const can = document.createElement('canvas'); can.width = W; can.height = H;
   const ctx = can.getContext('2d');
   xpLock(true);
+  let src = null;
   try {
     const stream = can.captureStream(fps), chunks = [];
-    const mr = new MediaRecorder(stream, { mimeType: WEBM, videoBitsPerSecond: Math.round(W * H * fps * .2) });
+    let mime = WEBM;
+    if (snd && WEBM_A) {                                      // 録った音をスピーカーには出さず、映像の録画にだけ流す
+      audio();
+      const b = ac.createBuffer(2, snd.l.length, snd.sr); b.copyToChannel(snd.l, 0); b.copyToChannel(snd.r, 1);
+      const dst = ac.createMediaStreamDestination();
+      src = ac.createBufferSource(); src.buffer = b; src.connect(dst);
+      dst.stream.getAudioTracks().forEach(t => stream.addTrack(t)); mime = WEBM_A;
+    }
+    const mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: Math.round(W * H * fps * .2), audioBitsPerSecond: 192000 });
     mr.ondataavailable = e => e.data.size && chunks.push(e.data);
     const done = new Promise(r => mr.onstop = r);
     ctx.clearRect(0, 0, W, H); drawScore(ctx, W, H, rec.ev, c.start, o);
     mr.start(250);
+    if (src) src.start();
     const t0 = performance.now();
     await new Promise(r => {
       const step = () => {
@@ -1025,7 +1113,7 @@ $('xpWebm').onclick = async () => {
     });
     mr.stop(); await done;
     download(new Blob(chunks, { type: 'video/webm' }), `ocarina_staff_${stamp()}_${W}x${H}.webm`);
-  } finally { xpLock(false); }
+  } finally { if (src) try { src.stop(); } catch (_) {} xpLock(false); }
 };
 
 // ZIP（store のみ）

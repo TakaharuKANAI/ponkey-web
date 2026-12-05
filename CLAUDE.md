@@ -332,6 +332,11 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   WebM（VP9 + alpha、`captureStream` で実時間。Chrome 系のみ）。色は 白 / 黒 / アプリ。Final Cut 向けは
   PNG連番を ffmpeg で ProRes 4444 に（コマンドは書き出し画面に書いてある。試して透過が残ることを確認済み）。
   ト音記号はフォントの 𝄞（Apple Symbols ほか）。大きさ・位置は `CLEF`。
+  **録画中の音**（2026-12-06 ユーザー指示）: 録画中はアプリが鳴らした音（`master` の出口）を AudioWorklet で PCM のまま取る
+  （`recAudioStart/Stop`。音のフレーム番号つきなので、録画の時刻へ置くずれは実測 10ms 以内）。止めてから余白 `POST` ぶん余韻を録って切り出す。
+  PNG 連番の ZIP には 1コマ目 = 0秒の `ocarina_audio.wav`（16bit ステレオ）を入れ、WebM は録った音を映像と同時に流して opus で入れる
+  （実時間の録画なので 50ms ほど遅れることがある。ぴったり合わせたいなら PNG＋WAV）。書き出し画面の「Audio」で外せる。
+  「Sound: PONKEY」のときの本体スピーカーの音は取れない（アプリが鳴らしたハイハット等だけ入る）。
 - `trance.html` — TRANCE / Translator（PONKEY → Logic・Ableton の MIDI ブリッジ。最大4台）。
   **ファーム v4.6 のパート構成が正**: PONKEY ch0-5 = P2-P7 メロディ（レイヤー1 は ch6,7,8,10,11,12 で
   同じパートへ寄せる）/ ch9 = ドラムキット。出力は **Logic の chN = PONKEY の PN** に整理してある
