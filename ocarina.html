@@ -130,7 +130,10 @@
   .unit.tap{background:rgba(111,176,184,.22)}
   .unit .no{color:var(--teal);font-weight:600}
   .unit .nm{color:var(--dim);font-size:11px}
-  .unit .pt{color:var(--txt)}
+  .unit .pt{color:var(--txt);font:inherit;font-size:12px;background:var(--bg);border:1px solid var(--line);padding:1px 4px}
+  .unit .pt:disabled{opacity:.6}
+  .umode{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim);padding:0 4px}
+  .umode button{padding:2px 8px;font-size:11px}
   .unit .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
   .unit button{padding:0 6px;font-size:12px;border:none;background:none;color:var(--dim)}
 </style>
@@ -139,11 +142,11 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06c</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06d</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
-  <button id="btnSam" class="on" title="While connected, play the ocarina and the melody on PONKEY's speaker (built-in synth, ch16). On old firmware ch16 also moves the keys, so turn this off there">Device sound</button>
+  <button id="btnSam" title="Where the sound comes from. App: this device plays everything and PONKEY's speaker is muted. PONKEY: each unit plays its own part on its speaker (built-in synth, ch16)">Sound: App</button>
   <button id="btnFull" class="on" title="After the password tune, play the full song (off = ocarina replay only)">Full song</button>
   <button id="btnLock" title="Forget the password on this device and lock again">Lock</button>
   <span class="hint how">Play the 5 holes or the <b>A ↓ → ← ↑</b> keys. PONKEY's keys work too</span>
@@ -176,7 +179,7 @@
   <div id="songs"></div>
   <div class="hint" style="max-width:760px;text-align:center">
     On PONKEY, any part works (notes in another octave count as the same note).<br>
-    Connect up to 6 PONKEYs: the one that played the tune takes the melody, the others share the rest of the song.
+    Connect up to 6 PONKEYs: the one that played the tune takes the melody, the others share the rest of the song. Pick a part on each unit to set them yourself.
   </div>
 </main>
 
@@ -246,7 +249,9 @@ const PREF_STORE = 'ponkey_ocarina_pref_v1';
 
 // ============================================================ 状態
 let songs = [], hist = [], busy = false, stopFns = [], rafBar = 0;
-const pref = Object.assign({ sam: true, full: true }, load(PREF_STORE, {}));
+const pref = Object.assign({ sam: false, full: true }, load(PREF_STORE, {}));
+// v2（2026-12-06）から既定は「アプリの音」。前の既定（本体の音）を覚えている端末も一度だけアプリの音に戻す
+if (pref.v !== 2) { pref.sam = false; pref.v = 2; save(PREF_STORE, pref); }
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (_) { return d; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
 const $ = id => document.getElementById(id);
@@ -313,12 +318,14 @@ const PRIO = ['left', 'counter', 'drumA', 'melHigh', 'drumB'];   // 6台に満�
 //   曲が終わったら、つないだときに本体が知らせてきたパート（home）へ戻す。
 const PART_MODE = { mel: 2, melHigh: 5, counter: 6, left: 3, drumA: 0, drumB: 0 };
 const DRUM_KEYS = [5, 6];                                        // ハイハットをたたく鍵（真ん中あたりの2本）
-const units = [];            // { pk, name, no, part, prog }
+const units = [];            // { pk, name, no, part, rest, prog, home, mode }
 let lastLead = null;
+// 自動（既定）: 6音を吹いた台がメロディ、ほかはつないだ順。手動: 一覧で選んだ紐付けを曲が変わっても保つ
+let manual = false;
 function addUnit(p, name) {
-  const u = { pk: p, name: name || 'PONKEY', no: 0, part: null, prog: -1, home: null, mode: null };
+  const u = { pk: p, name: name || 'PONKEY', no: 0, part: null, rest: false, prog: -1, home: null, mode: null };
   units.push(u); renumber(); assign(lastLead && units.includes(lastLead) ? lastLead : units[0]);
-  samVoice(u, GM.OCARINA); renderUnits();
+  applySound(u); samVoice(u, GM.OCARINA); renderUnits();
   return u;
 }
 function removeUnit(u) {
@@ -327,15 +334,37 @@ function removeUnit(u) {
   renumber(); assign(lastLead || units[0]); renderUnits();
 }
 function renumber() { units.forEach((u, i) => u.no = i + 1); }
+// 一覧で選んだパートにする。ほかの台が持っていたら入れ替える。rest = 休み（何もたたかない）
+function setPart(u, target) {
+  manual = true;
+  if (target === 'rest') { u.part = null; u.rest = true; }
+  else {
+    const o = units.find(x => x !== u && x.part === target);
+    if (o) { o.part = u.part; o.rest = !u.part; }
+    u.part = target; u.rest = false;
+  }
+  renderUnits();
+}
 // パートを決める: lead = メロディ。ほかはつないだ順
 function assign(lead) {
-  units.forEach(u => u.part = null);
   if (!units.length) return;
+  if (manual) {                                   // 手動: 決まっている台はそのまま。新しい台だけ空いているパートへ
+    const taken = new Set(units.map(u => u.part).filter(Boolean));
+    for (const u of units) if (!u.part && !u.rest) {
+      const p = ['mel', ...PRIO].find(x => !taken.has(x)); if (p) { u.part = p; taken.add(p); }
+    }
+    return;
+  }
+  units.forEach(u => { u.part = null; u.rest = false; });
   if (!lead || !units.includes(lead)) lead = units[0];
   lead.part = 'mel';
   units.filter(u => u !== lead).forEach((u, i) => u.part = PRIO[i] || null);
 }
 const unitOf = part => units.find(u => u.part === part) || null;
+// アプリの音のときは本体の音源をミュート（CC 0x55 = 127）。本体の鍵を押しても本体は鳴らず、アプリが鳴らす。
+// 切断すると本体が自分でミュートを外す（ファームの onDisconnect）
+const CC_SAM_MUTE = 0x55;
+function applySound(u) { writeMIDI(u, 0xB0, CC_SAM_MUTE, pref.sam ? 0 : 127); }
 // パートの並びが v4.6 以降の本体だけ切り替える（旧ファームは番号の意味が違う）
 const canColor = u => !!(u && u.pk && (typeof u.pk.hasFeature !== 'function' || u.pk.hasFeature('PART_REDESIGN')));
 function setMode(u, m) {
@@ -372,17 +401,31 @@ function renderUnits() {
   box.classList.toggle('on', units.length > 0);
   for (const u of units) {
     const d = document.createElement('div'); d.className = 'unit'; u.el = d;
-    d.innerHTML = `<span class="no"></span><span class="nm"></span><i class="dot"></i><span class="pt"></span><button title="Disconnect">×</button>`;
+    d.innerHTML = `<span class="no"></span><span class="nm"></span><i class="dot"></i><select class="pt" title="Change the part this unit plays (picking a part another unit has swaps them)"></select><button title="Disconnect">×</button>`;
     const P = window.Ponkey && Ponkey.PARTS, pm = u.part != null ? PART_MODE[u.part] : null;
     const col = P && pm != null && P[pm] && canColor(u) ? P[pm].rgb : null;
     d.querySelector('.dot').style.background = col || 'transparent';
     d.querySelector('.dot').title = col ? `Lights in the ${P[pm].name} color while the song plays` : '';
     d.querySelector('.no').textContent = u.no;
     d.querySelector('.nm').textContent = u.name;
-    d.querySelector('.pt').textContent = u.part ? PARTS[u.part].label : '—';
+    const sel = d.querySelector('.pt');
+    for (const [v, lb] of [...Object.entries(PARTS).map(([k, x]) => [k, x.label]), ['rest', 'Rest']]) {
+      const o = document.createElement('option'); o.value = v; o.textContent = lb; sel.appendChild(o);
+    }
+    sel.value = u.part || 'rest';
+    sel.disabled = busy;                                       // 曲のあいだは変えない（次の曲から）
+    sel.onchange = () => setPart(u, sel.value);
     d.querySelector('button').onclick = () => { try { u.pk.disconnect(); } catch (_) {} removeUnit(u); };
     box.appendChild(d);
   }
+  // 自動 / 手動の表示と、自動へ戻すボタン
+  const m = document.createElement('div'); m.className = 'umode';
+  m.innerHTML = manual
+    ? `<span>Parts: manual</span><button title="Go back to automatic: the unit that plays the tune takes the melody">Auto</button>`
+    : `<span title="The unit that plays the tune takes the melody. Pick a part on a unit to set them yourself">Parts: auto</span>`;
+  const b = m.querySelector('button');
+  if (b) b.onclick = () => { manual = false; assign(lastLead && units.includes(lastLead) ? lastLead : units[0]); renderUnits(); };
+  box.appendChild(m);
 }
 // 本体の内蔵音源 ch16 の音色。PC は3バイト目も同じ番号（0 だと本体経由でピアノに戻る。drawing.html 参照）
 function samVoice(u, prog) {
@@ -524,12 +567,12 @@ function input(n, from, u = null) {
   if (hist.length && now - hist[hist.length - 1].t > 8000) { hist = []; logEv('c'); }   // しばらく空いたら仕切り直し
   hist.push({ n, t: now, u }); if (hist.length > 8) hist.shift();
   logEv('n', n);
-  if (from !== 'pk') {                                                       // 本体の鍵は本体が鳴らすので重ねない
+  if (from !== 'pk') {                                                       // 本体の鍵の音は下（本体の音ならそのまま本体が鳴らす）
     const v = lastLead && units.includes(lastLead) ? lastLead : units[0];
     if (samOn(v)) { samVoice(v, GM.OCARINA); samNote(v, n, 420); }
     else { audio(); ocarina(n, ac.currentTime, .42); }
     hit(v, n);
-  }
+  } else if (!samOn(u)) { audio(); ocarina(n, ac.currentTime, .42); }       // 本体はミュート中なのでアプリが鳴らす
   simTap('mel', keyOf(n));
   flash(n);
   const s = songs.find(sg => matches(sg.trigger));
@@ -641,7 +684,7 @@ function finish() {
   busy = false; hist = [];
   $('pad').classList.remove('busy'); $('now').classList.remove('on');
   $('msg').textContent = 'Play it again'; $('msg').className = '';
-  rain(false); logEv('c');
+  rain(false); logEv('c'); renderUnits();
 }
 $('btnStop').onclick = finish;
 
@@ -670,9 +713,13 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => held.delete(e.code));
 
-$('btnSam').onclick = () => { pref.sam = !pref.sam; save(PREF_STORE, pref); $('btnSam').classList.toggle('on', pref.sam); units.forEach(u => { u.prog = -1; samVoice(u, GM.OCARINA); }); };
+function showSam() { $('btnSam').textContent = pref.sam ? 'Sound: PONKEY' : 'Sound: App'; $('btnSam').classList.toggle('on', pref.sam); }
+$('btnSam').onclick = () => {
+  pref.sam = !pref.sam; save(PREF_STORE, pref); showSam();
+  units.forEach(u => { applySound(u); u.prog = -1; samVoice(u, GM.OCARINA); });
+};
 $('btnFull').onclick = () => { pref.full = !pref.full; save(PREF_STORE, pref); $('btnFull').classList.toggle('on', pref.full); };
-$('btnSam').classList.toggle('on', pref.sam); $('btnFull').classList.toggle('on', pref.full);
+showSam(); $('btnFull').classList.toggle('on', pref.full);
 
 function symOf(n) {
   const h = HOLES.find(x => x.note === n) || (n % 12 === 2 ? HOLES[n >= 74 ? 4 : 0] : HOLES.find(x => x.note % 12 === n % 12));
