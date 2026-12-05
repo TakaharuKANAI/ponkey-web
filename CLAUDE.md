@@ -354,7 +354,11 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   **映像は入力だけ・音は全部**（2026-12-06 ユーザー指示「DL に時間がかかる。最初の入力の映像と一連の音全体が書き出せればいい」）:
   書き出し画面の「Video」= `Input only`（既定。頭から曲名が出て `INPUT_TAIL` 3秒後まで、`vclip()`）/ `Whole recording`。
   音（ZIP の WAV・「Audio only (WAV)」ボタン）は**常に録画の全部**で、頭は映像の1コマ目と同じ時刻。編集ソフトで頭をそろえるだけで合う。
-  WebM に入る音は映像の長さで切れる。五線の横の「Reset」で吹いた音を忘れて五線を新しい段から（曲のあいだは効かない）。
+  **緑の背景（クロマキー用）**（2026-12-06。CapCut は透過 WebM を読めなかった）: 色「Green screen」= 地 `#00b140` を塗り、
+  光は緑から遠いピンク・金、影なし。このときの動画は **MP4（H.264＋AAC）**（`vidFmt()`。Chrome が MP4 を録れないときは WebM）。
+  ⚠ 動画のコマは `captureStream(0)` ＋ `requestFrame()` で自分で送る。`captureStream(fps)` 任せだと画面に無いキャンバスは
+  ほとんどコマが出なかった（6秒で4コマ）。前の WebM も同じくカクついていたはず。
+    WebM に入る音は映像の長さで切れる。五線の横の「Reset」で吹いた音を忘れて五線を新しい段から（曲のあいだは効かない）。
 - `trance.html` — TRANCE / Translator（PONKEY → Logic・Ableton の MIDI ブリッジ。最大4台）。
   **ファーム v4.6 のパート構成が正**: PONKEY ch0-5 = P2-P7 メロディ（レイヤー1 は ch6,7,8,10,11,12 で
   同じパートへ寄せる）/ ch9 = ドラムキット。出力は **Logic の chN = PONKEY の PN** に整理してある
