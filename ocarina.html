@@ -54,6 +54,10 @@
 
   /* 五線（吹いた音が左から並ぶ） */
   #staffWrap{width:min(760px,100%);border:1px solid var(--line);background:var(--panel);padding:14px 16px 10px}
+  #simWrap{width:min(760px,100%);border:1px solid var(--line);background:var(--panel);padding:12px 14px 14px}
+  #simWrap .head{display:flex;gap:10px;align-items:baseline;margin-bottom:10px}
+  #simWrap .ttl{font-size:11px;letter-spacing:.12em;color:var(--dim);white-space:nowrap}
+  #sim{width:100%;display:block}
   #staffHead{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin-bottom:6px}
   #staffHead .ttl{font-size:11px;letter-spacing:.12em;color:var(--dim);margin-right:auto}
   #staffHead button{padding:4px 10px;font-size:11.5px;white-space:nowrap}
@@ -135,7 +139,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06b</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -160,6 +164,11 @@
   <div id="now">
     <div class="row"><span class="t" id="nowT"></span><span class="ph" id="nowPh"></span><span style="flex:1"></span><button id="btnStop">Stop</button></div>
     <div id="bar"><i></i></div>
+  </div>
+
+  <div id="simWrap">
+    <div class="head"><span class="ttl">PONKEY × 6</span><span class="hint">Simulator: what each unit plays. Real units take over a part when connected</span></div>
+    <canvas id="sim"></canvas>
   </div>
 
   <div id="pad"></div>
@@ -482,6 +491,7 @@ function input(n, from, u = null) {
     else { audio(); ocarina(n, ac.currentTime, .42); }
     hit(v, n);
   }
+  simTap('mel', keyOf(n));
   flash(n);
   const s = songs.find(sg => matches(sg.trigger));
   if (s) {
@@ -506,7 +516,7 @@ async function play(s, matched = 0, lead = null) {
   logEv('m', matched, nameOf(s));
   if (lead) lastLead = lead;
   assign(lastLead && units.includes(lastLead) ? lastLead : units[0]); renderUnits();
-  colorUp();
+  colorUp(); simFlashAll();
   const L = unitOf('mel');
   audio();
   const t0 = ac.currentTime + .05;
@@ -523,7 +533,7 @@ async function play(s, matched = 0, lead = null) {
   for (const [st, du, n, v] of s.replay.notes) {
     const at = replayAt + st;
     if (samOn(L)) later(at, () => samNote(L, n, du * 1000, v)); else ocarina(n, t0 + at, du, v);
-    later(at, () => { hit(L, n); flash(n); });
+    later(at, () => { hit(L, n); simTap('mel', keyOf(n)); flash(n); });
   }
   later(replayAt, () => setPhase('Ocarina'));
 
@@ -537,14 +547,17 @@ async function play(s, matched = 0, lead = null) {
         tr.notes.forEach(([st, , , v], i) => {
           const at = fullAt + st;
           tick(t0 + at, v);
-          if (drums.length) { const u = drums[i % drums.length]; later(at, () => tapKey(u, DRUM_KEYS[i % 2])); }
+          later(at, () => {
+            simTap(i % 2 ? 'drumB' : 'drumA', DRUM_KEYS[i % 2]);
+            if (drums.length) tapKey(drums[i % drums.length], DRUM_KEYS[i % 2]);
+          });
         });
         continue;
       }
-      const u = unitOf(PART_OF[tr.role]);
+      const part = PART_OF[tr.role], u = unitOf(part);
       for (const [st, du, n, v] of tr.notes) {
         const at = fullAt + st;
-        if (u) later(at, () => hit(u, n));
+        later(at, () => { simTap(part, keyOf(n)); hit(u, n); });
         if (samOn(u)) { later(at, () => samNote(u, n, du * 1000, v)); continue; }
         if (tr.role === 'mel') accordion(n, t0 + at, du, v, .075);
         else if (tr.role === 'accomp') accordion(n, t0 + at, du, v, n < 50 ? .08 : .045);
@@ -734,11 +747,70 @@ function drawScore(ctx, W, H, evs, now, o = {}) {
 
 // 画面の五線（いつも描き続ける）
 const cv = $('staff'), cx = cv.getContext('2d');
+// ============================================================ シミュレータ（6台）
+// 実機がつながっていなくても、案Bの6台がどう光るかを画面に出す。たたいた鍵は受け持ちパートの色で光って消える
+// （本体と同じく、ドラムの台は列ごとの色）。曲の始めは本体のパート切替と同じく盤面全体がふわっと光る。
+const SIM_ORDER = ['mel', 'melHigh', 'counter', 'left', 'drumA', 'drumB'];
+const simHit = Object.fromEntries(SIM_ORDER.map(p => [p, new Float64Array(16)]));
+const simFlash = Object.fromEntries(SIM_ORDER.map(p => [p, 0]));
+function simTap(part, k) { if (simHit[part] && k != null && k >= 0 && k < 16) simHit[part][k] = performance.now(); }
+function simFlashAll() { const t = performance.now(); SIM_ORDER.forEach(p => simFlash[p] = t); }
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const KIT_RGB = ((window.Ponkey && Ponkey.KIT_COL_RGB) || ['#ff2020', '#20ff40', '#2060ff', '#ff20a0']).map(hexRgb);
+function partRgb(part) {
+  const P = window.Ponkey && Ponkey.PARTS, m = PART_MODE[part];
+  return P && P[m] ? hexRgb(P[m].rgb) : [111, 176, 184];
+}
+const sc = $('sim'), sx = sc.getContext('2d');
+function drawSim(now) {
+  const dpr = devicePixelRatio || 1, W = sc.clientWidth;
+  if (!W) return;
+  const cols = W >= 520 ? 3 : 2, rows = Math.ceil(SIM_ORDER.length / cols), gap = 10;
+  const bw = (W - gap * (cols - 1)) / cols, key = Math.min(30, (bw - 24 - 3 * 5) / 4), grid = key * 4 + 3 * 5;
+  const bh = 26 + grid + 12, H = rows * bh + (rows - 1) * gap;
+  if (sc.height !== Math.round(H * dpr) || sc.width !== Math.round(W * dpr)) {
+    sc.width = Math.round(W * dpr); sc.height = Math.round(H * dpr); sc.style.height = H + 'px';
+  }
+  sx.setTransform(dpr, 0, 0, dpr, 0, 0); sx.clearRect(0, 0, W, H);
+  SIM_ORDER.forEach((part, i) => {
+    const bx = (i % cols) * (bw + gap), by = Math.floor(i / cols) * (bh + gap);
+    const [r, g, b] = partRgb(part), u = unitOf(part);
+    sx.fillStyle = '#111317'; sx.fillRect(bx, by, bw, bh);
+    sx.strokeStyle = u ? `rgba(${r},${g},${b},.55)` : '#272a30'; sx.lineWidth = 1; sx.strokeRect(bx + .5, by + .5, bw - 1, bh - 1);
+    // 見出し: パート名（色）と、受け持っている実機（無ければ virtual）
+    sx.textBaseline = 'middle'; sx.textAlign = 'left';
+    sx.fillStyle = `rgb(${r},${g},${b})`; sx.font = '500 11.5px Inter, sans-serif';
+    sx.fillText(PARTS[part].label, bx + 10, by + 14);
+    const room = bw - 30 - sx.measureText(PARTS[part].label).width;
+    sx.textAlign = 'right'; sx.fillStyle = u ? '#cbced4' : '#555a62'; sx.font = '400 10.5px Inter, sans-serif';
+    let tag = u ? `#${u.no} ${u.name}` : 'virtual';
+    if (sx.measureText(tag).width > room) tag = u ? `#${u.no}` : '';            // 狭いときは番号だけ
+    if (sx.measureText(tag).width > room) tag = '';                             // それも入らなければ出さない（実機の台は枠の色で分かる）
+    if (tag) sx.fillText(tag, bx + bw - 10, by + 14);
+    // 4×4 の鍵（鍵番号 0 が左上、行ごと）
+    const gx = bx + (bw - grid) / 2, gy = by + 26;
+    const fl = simFlash[part] ? Math.max(0, 1 - (now - simFlash[part]) / 800) : 0;
+    for (let k = 0; k < 16; k++) {
+      const x = gx + (k % 4) * (key + 5), y = gy + Math.floor(k / 4) * (key + 5);
+      const [cr, cg, cb] = part.startsWith('drum') ? KIT_RGB[k % 4] : [r, g, b];
+      const e = Math.max(0, 1 - (now - simHit[part][k]) / 220);          // たたいて 220ms で消える
+      const a = Math.max(.08, e, fl * .55);
+      sx.save();
+      if (e > .05) { sx.shadowColor = `rgba(${cr},${cg},${cb},${.8 * e})`; sx.shadowBlur = 14 * e; }
+      sx.fillStyle = `rgba(${cr},${cg},${cb},${a})`;
+      const d = e > .5 ? 1 : 0;                                          // 押し込まれた感じに1px沈む
+      sx.beginPath(); sx.roundRect ? sx.roundRect(x, y + d, key, key, 4) : sx.rect(x, y + d, key, key); sx.fill();
+      sx.restore();
+    }
+  });
+}
+
 function liveLoop() {
   const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
   cx.setTransform(dpr, 0, 0, dpr, 0, 0); cx.clearRect(0, 0, W, H);
   drawScore(cx, W, H, LOG, performance.now(), { theme: 'app' });
+  drawSim(performance.now());
   if (rec.on) $('recT').textContent = 'REC ' + mmss(performance.now() - rec.t0);
   requestAnimationFrame(liveLoop);
 }
