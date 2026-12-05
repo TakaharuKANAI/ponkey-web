@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06j</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06k</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -583,8 +583,28 @@ function pluck(n, t, dur, vel = 100, level = .08) {
   o.connect(g); o2.connect(g2).connect(g); out(g);
   [o, o2].forEach(x => { x.start(t); x.stop(end + .02); }); track(o, o2);
 }
+// オーボエ: 鼻にかかった二枚リード。のこぎり＋矩形を2つの山（フォルマント）で絞り、遅れてビブラート
+function oboe(n, t, dur, vel = 100, level = .05) {
+  const g = ac.createGain(), f1 = ac.createBiquadFilter(), f2 = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
+  f1.type = 'peaking'; f1.frequency.value = 1150; f1.Q.value = 2.2; f1.gain.value = 11;
+  f2.type = 'peaking'; f2.frequency.value = 2900; f2.Q.value = 3; f2.gain.value = 7;
+  lp.type = 'lowpass'; lp.frequency.value = 4200; lp.Q.value = .4;
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 380;
+  const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 5.4;
+  lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(hz(n) * .006, t + Math.min(.35, dur)); lfo.connect(lg);
+  const os = [['sawtooth', 0, .7], ['square', 3, .45]].map(([ty, ct, m]) => {
+    const o = ac.createOscillator(), og = ac.createGain(); o.type = ty; o.frequency.value = hz(n); o.detune.value = ct;
+    og.gain.value = m; lg.connect(o.frequency); o.connect(og).connect(hp); return o;
+  });
+  const a = level * 1.25 * vel / 127, end = t + Math.max(.07, dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a * 1.15, t + .025); g.gain.linearRampToValueAtTime(a, t + .09);
+  g.gain.setValueAtTime(a, end); g.gain.linearRampToValueAtTime(0, end + .08);
+  hp.connect(f1).connect(f2).connect(lp).connect(g); out(g);
+  [...os, lfo].forEach(o => { o.start(t); o.stop(end + .1); }); track(...os, lfo);
+}
 // 曲データの GM 番号 → ブラウザで鳴らす音
 function voiceFn(gm) {
+  if (gm === 68 || gm === 69) return oboe;
   if (gm === 79 || gm === 73) return (n, t, d, v, l) => ocarina(n, t, d, v, l / .075 * .6);
   if (gm === 60 || gm === 61) return brass;
   if (gm === 48 || gm === 49 || gm === 43 || gm === 52 || gm === 19) return strings;   // 弦・合唱・オルガン
@@ -678,7 +698,7 @@ async function play(s, matched = 0, lead = null) {
   // 2) フルで流す: 各パートを受け持つ台が鍵をたたく。「本体の音」ON ならその台のスピーカーで鳴らし、
   //    台の無いパートはブラウザで鳴らす。ハイハットはブラウザで鳴らしつつ、A・B の台が交互にたたく
   if (pref.full) {
-    const voices = s.full.voices || {};
+    const voices = s.full.voices || {}, gain = s.full.gain || {};   // gain: パートごとの音量の倍率（ブラウザの音）
     const has = new Set(s.full.tracks.map(t => PART_OF[t.role]).filter(Boolean));
     later(fullAt - .3, () => {
       units.forEach(u => { if (has.has(u.part)) samVoice(u, voices[ROLE_OF[u.part]] || GM.ACCORDION); });
@@ -690,7 +710,7 @@ async function play(s, matched = 0, lead = null) {
       if (tr.role === 'drum') {
         tr.notes.forEach(([st, , , v], i) => {
           const at = fullAt + st;
-          later(Math.max(0, at - .6), () => tick(t0 + at, v));
+          later(Math.max(0, at - .6), () => tick(t0 + at, v * (gain.drum || 1)));
           later(at, () => {
             simTap(i % 2 ? 'drumB' : 'drumA', DRUM_KEYS[i % 2]);
             if (drums.length) tapKey(drums[i % drums.length], DRUM_KEYS[i % 2]);
@@ -712,7 +732,7 @@ async function play(s, matched = 0, lead = null) {
         });
         if (samOn(u)) { later(at, () => samNote(u, n, du * 1000, v)); continue; }
         // ブラウザの音は鳴る少し前に作る（曲が長いと、最初に全部作ると重い）
-        const lv = tr.role === 'accomp' ? (n < 50 ? .08 : .045) : (LEVEL[tr.role] || .045);
+        const lv = (tr.role === 'accomp' ? (n < 50 ? .08 : .045) : (LEVEL[tr.role] || .045)) * (gain[tr.role] || 1);
         later(Math.max(0, at - .6), () => vf(n, t0 + at, du, v, lv));
       }
     }
