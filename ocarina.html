@@ -124,7 +124,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="アプリ一覧へ">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="アプリの版 (直したのに変わらないときは、ここが新しい日付になっているかを見る)">2026-12-05d</span>
+  <span class="hint" title="アプリの版 (直したのに変わらないときは、ここが新しい日付になっているかを見る)">2026-12-05e</span>
   <button class="primary" id="btnConnect">接続</button>
   <span id="conn" class="pill ng">未接続</span>
   <span class="sep"></span>
@@ -408,7 +408,7 @@ function matches(trig) {
 async function play(s, matched = 0) {
   busy = true; $('pad').classList.add('busy');
   $('msg').textContent = s.title; $('msg').className = 'hit';
-  logEv('m', matched, s.title);
+  logEv('m', matched, s.sub || s.title);   // 五線譜・書き出しの曲名は英語（sub）
   audio();
   const t0 = ac.currentTime + .05;
   sparkle(t0);
