@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06e</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06f</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -392,8 +392,8 @@ $('btnConnect').onclick = async () => {
     // 本体が今のパートを知らせる CC（つないだ直後の同期と、本体でパートを押したとき）
     p.on('cc', ({ cc, val, ch }) => { if (ch === 0 && cc <= 6 && val === 127) { home = cc; if (u) { u.home = cc; u.mode = cc; } } });
     let home = null;
-    p.on('disconnect', () => { if (u) removeUnit(u); });
-    await p.connect({ debug: false });      // MIDI だけでよい（鍵を叩く・内蔵音源のパススルー・鍵の NoteOn 受信）
+    p.on('disconnect', () => { if (u) { u.held = null; removeUnit(u); } });
+    await p.connect({ debug: true });       // デバッグサービスも: 音の長さだけ鍵を浮かせる（solHold）のに要る
     u = addUnit(p, p.device && p.device.name); u.home = u.mode = home;
   } catch (e) { console.warn(e); }
 };
@@ -448,12 +448,49 @@ function keyOf(n) {
   for (const d of [0, -12, 12, -24, 24]) { const k = KEYS_TABLE.indexOf(n + d); if (k >= 0) return k; }
   return null;
 }
+function chipTap(u) { if (u.el) { u.el.classList.add('tap'); clearTimeout(u.tapT); u.tapT = setTimeout(() => u.el && u.el.classList.remove('tap'), 90); } }
 function tapKey(u, k) {                                   // ソレノイド＋LED
   if (!u || k == null) return;
-  writeMIDI(u, 0x90, k, 100);
-  if (u.el) { u.el.classList.add('tap'); clearTimeout(u.tapT); u.tapT = setTimeout(() => u.el && u.el.classList.remove('tap'), 90); }
+  writeMIDI(u, 0x90, k, 100); chipTap(u);
 }
-const hit = (u, n) => tapKey(u, keyOf(n));
+// 鍵を浮かせる: 音が鳴っているあいだバーを上げたままにする（SONG_CMD_SOL の hold。浮いている間は本体の光も点いたまま）。
+// 本体が電源の予算で同時4本・1回2秒までに抑えるので、アプリも同じ数を数え、超える分と短い音は今までどおりたたく。
+// デバッグサービスの無い接続・SOL_API の無い旧ファームもたたくだけ
+const HOLD_MIN = .12, HOLD_MAX = 2, HOLD_BARS = 4;
+const canHold = u => !!(u && u.pk && u.pk.dbgCmdChar && typeof u.pk.solHold === 'function' &&
+  (typeof u.pk.hasFeature !== 'function' || u.pk.hasFeature('SOL_API')));
+function pressKey(u, k, sec = 0) {
+  if (!u || k == null) return;
+  if (sec >= HOLD_MIN && canHold(u)) {
+    const now = performance.now(), held = u.held || (u.held = new Map());
+    for (const [kk, t] of held) if (t <= now) held.delete(kk);
+    if (held.has(k) || held.size < HOLD_BARS) {
+      const ms = Math.round(Math.min(HOLD_MAX, sec) * 1000);
+      held.set(k, now + ms);
+      Promise.resolve(u.pk.solHold(k, ms)).catch(() => {}); chipTap(u);
+      return;
+    }
+  }
+  tapKey(u, k);
+}
+const hit = (u, n, sec = 0) => pressKey(u, keyOf(n), sec);
+function releaseAll(u) {
+  if (!u || !u.held || !u.held.size) return;
+  u.held.clear();
+  if (canHold(u)) Promise.resolve(u.pk.solAllOff()).catch(() => {});
+}
+// 浮かせる長さ = 音の長さ。ただし同じ鍵が次に鳴る少し前には降ろす（上がったままだと次の打鍵にならない）
+function holdTimes(notes) {
+  const out = new Array(notes.length), next = new Map();
+  const ord = notes.map((_, i) => i).sort((a, b) => notes[a][0] - notes[b][0]);
+  for (let j = ord.length - 1; j >= 0; j--) {
+    const i = ord[j], [st, du, n] = notes[i], k = keyOf(n);
+    const nx = k == null || !next.has(k) ? Infinity : next.get(k);
+    out[i] = Math.max(0, Math.min(du, nx - st - .07));
+    if (k != null) next.set(k, st);
+  }
+  return out;
+}
 
 // ============================================================ 音（ブラウザ）
 let ac = null, master = null, verb = null;
@@ -570,12 +607,12 @@ function input(n, from, u = null) {
   hist.push({ n, t: now, u }); if (hist.length > 8) hist.shift();
   logEv('n', n);
   if (from !== 'pk') {                                                       // 本体の鍵の音は下（本体の音ならそのまま本体が鳴らす）
-    const v = lastLead && units.includes(lastLead) ? lastLead : units[0];
+    const v = unitOf('mel') || (lastLead && units.includes(lastLead) ? lastLead : units[0]);   // 手動のときもメロディの台
     if (samOn(v)) { samVoice(v, GM.OCARINA); samNote(v, n, 420); }
     else { audio(); ocarina(n, ac.currentTime, .42); }
-    hit(v, n);
+    hit(v, n, .4);
   } else if (!samOn(u)) { audio(); ocarina(n, ac.currentTime, .42); }       // 本体はミュート中なのでアプリが鳴らす
-  simTap('mel', keyOf(n));
+  simTap('mel', keyOf(n), .4);
   flash(n);
   const s = songs.find(sg => matches(sg.trigger));
   if (s) {
@@ -619,11 +656,12 @@ async function play(s, matched = 0, lead = null) {
   // 1) オカリナでくり返す（メロディの台だけ）
   const rv = s.replay.voice || GM.OCARINA;
   if (samOn(L)) samVoice(L, rv);
-  for (const [st, du, n, v] of s.replay.notes) {
+  const rh = holdTimes(s.replay.notes);
+  s.replay.notes.forEach(([st, du, n, v], i) => {
     const at = replayAt + st;
     if (samOn(L)) later(at, () => samNote(L, n, du * 1000, v)); else ocarina(n, t0 + at, du, v);
-    later(at, () => { hit(L, n); simTap('mel', keyOf(n)); flash(n); });
-  }
+    later(at, () => { hit(L, n, rh[i]); simTap('mel', keyOf(n), rh[i]); flash(n); });
+  });
   later(replayAt, () => setPhase('Ocarina'));
 
   // 2) フルで流す: 各パートを受け持つ台が鍵をたたく。「本体の音」ON ならその台のスピーカーで鳴らし、
@@ -652,12 +690,14 @@ async function play(s, matched = 0, lead = null) {
       const part = PART_OF[tr.role], u = unitOf(part);
       const vf = voiceFn(voices[tr.role] || GM.ACCORDION);
       const also = tr.role === 'mel' ? echo : [];
-      for (const [st, du, n, v] of tr.notes) {
+      const hs = holdTimes(tr.notes);
+      for (let i = 0; i < tr.notes.length; i++) {
+        const [st, du, n, v] = tr.notes[i], hd = hs[i];
         const at = fullAt + st;
         if (part) later(at, () => {
           const k = keyOf(n);
-          simTap(part, k); hit(u, n);
-          also.forEach(p => { simTap(p, k); tapKey(unitOf(p), k); });
+          simTap(part, k, hd); pressKey(u, k, hd);
+          also.forEach(p => { simTap(p, k, hd); pressKey(unitOf(p), k, hd); });
         });
         if (samOn(u)) { later(at, () => samNote(u, n, du * 1000, v)); continue; }
         // ブラウザの音は鳴る少し前に作る（曲が長いと、最初に全部作ると重い）
@@ -681,7 +721,8 @@ function setPhase(t) { $('nowPh').textContent = t; }
 function finish() {
   stopFns.forEach(f => f()); stopFns = [];
   cancelAnimationFrame(rafBar);
-  units.forEach(u => { writeMIDI(u, 0xB0 | LIVE_CH, 123, 0); u.prog = -1; samVoice(u, GM.OCARINA); });
+  units.forEach(u => { releaseAll(u); writeMIDI(u, 0xB0 | LIVE_CH, 123, 0); u.prog = -1; samVoice(u, GM.OCARINA); });
+  SIM_ORDER.forEach(p => simUntil[p].fill(0));
   colorBack();
   busy = false; hist = [];
   $('pad').classList.remove('busy'); $('now').classList.remove('on');
@@ -857,8 +898,13 @@ const cv = $('staff'), cx = cv.getContext('2d');
 // （本体と同じく、ドラムの台は列ごとの色）。曲の始めは本体のパート切替と同じく盤面全体がふわっと光る。
 const SIM_ORDER = ['mel', 'melHigh', 'counter', 'left', 'drumA', 'drumB'];
 const simHit = Object.fromEntries(SIM_ORDER.map(p => [p, new Float64Array(16)]));
+const simUntil = Object.fromEntries(SIM_ORDER.map(p => [p, new Float64Array(16)]));   // 浮いている鍵が降りる時刻
 const simFlash = Object.fromEntries(SIM_ORDER.map(p => [p, 0]));
-function simTap(part, k) { if (simHit[part] && k != null && k >= 0 && k < 16) simHit[part][k] = performance.now(); }
+function simTap(part, k, sec = 0) {
+  if (!simHit[part] || k == null || k < 0 || k >= 16) return;
+  const t = performance.now(); simHit[part][k] = t;
+  simUntil[part][k] = sec >= HOLD_MIN ? t + Math.min(HOLD_MAX, sec) * 1000 : 0;
+}
 function simFlashAll() { const t = performance.now(); SIM_ORDER.forEach(p => simFlash[p] = t); }
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const KIT_RGB = ((window.Ponkey && Ponkey.KIT_COL_RGB) || ['#ff2020', '#20ff40', '#2060ff', '#ff20a0']).map(hexRgb);
@@ -880,11 +926,12 @@ function drawSim(now) {
   SIM_ORDER.forEach((part, i) => {
     const bx = (i % cols) * (bw + gap), by = Math.floor(i / cols) * (bh + gap);
     const [r, g, b] = partRgb(part), u = unitOf(part);
+    const dark = !busy && part !== 'mel';                  // 曲が始まるまではメロディの台だけが光る
     sx.fillStyle = '#111317'; sx.fillRect(bx, by, bw, bh);
-    sx.strokeStyle = u ? `rgba(${r},${g},${b},.55)` : '#272a30'; sx.lineWidth = 1; sx.strokeRect(bx + .5, by + .5, bw - 1, bh - 1);
+    sx.strokeStyle = u && !dark ? `rgba(${r},${g},${b},.55)` : '#272a30'; sx.lineWidth = 1; sx.strokeRect(bx + .5, by + .5, bw - 1, bh - 1);
     // 見出し: パート名（色）と、受け持っている実機（無ければ virtual）
     sx.textBaseline = 'middle'; sx.textAlign = 'left';
-    sx.fillStyle = `rgb(${r},${g},${b})`; sx.font = '500 11.5px Inter, sans-serif';
+    sx.fillStyle = dark ? '#555a62' : `rgb(${r},${g},${b})`; sx.font = '500 11.5px Inter, sans-serif';
     sx.fillText(PARTS[part].label, bx + 10, by + 14);
     const room = bw - 30 - sx.measureText(PARTS[part].label).width;
     sx.textAlign = 'right'; sx.fillStyle = u ? '#cbced4' : '#555a62'; sx.font = '400 10.5px Inter, sans-serif';
@@ -898,12 +945,16 @@ function drawSim(now) {
     for (let k = 0; k < 16; k++) {
       const x = gx + (k % 4) * (key + 5), y = gy + Math.floor(k / 4) * (key + 5);
       const [cr, cg, cb] = part.startsWith('drum') ? KIT_RGB[k % 4] : [r, g, b];
-      const e = Math.max(0, 1 - (now - simHit[part][k]) / 220);          // たたいて 220ms で消える
-      const a = Math.max(.08, e, fl * .55);
+      const up = now < simUntil[part][k];                                // 浮いている（音が鳴っているあいだ）
+      const e = up ? 1 : Math.max(0, 1 - (now - Math.max(simHit[part][k], simUntil[part][k])) / 220);   // 降りて 220ms で消える
       sx.save();
-      if (e > .05) { sx.shadowColor = `rgba(${cr},${cg},${cb},${.8 * e})`; sx.shadowBlur = 14 * e; }
-      sx.fillStyle = `rgba(${cr},${cg},${cb},${a})`;
-      const d = e > .5 ? 1 : 0;                                          // 押し込まれた感じに1px沈む
+      if (dark) sx.fillStyle = '#1a1c20';                                // 消灯
+      else {
+        const a = Math.max(.08, e, fl * .55);
+        if (e > .05) { sx.shadowColor = `rgba(${cr},${cg},${cb},${.8 * e})`; sx.shadowBlur = (up ? 20 : 14) * e; }
+        sx.fillStyle = `rgba(${cr},${cg},${cb},${a})`;
+      }
+      const d = up ? -2 : e > .5 ? 1 : 0;                                // 浮いている鍵は2px上がり、たたいた鍵は1px沈む
       sx.beginPath(); sx.roundRect ? sx.roundRect(x, y + d, key, key, 4) : sx.rect(x, y + d, key, key); sx.fill();
       sx.restore();
     }
