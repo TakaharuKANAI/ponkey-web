@@ -124,7 +124,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="アプリ一覧へ">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="アプリの版 (直したのに変わらないときは、ここが新しい日付になっているかを見る)">2026-12-05b</span>
+  <span class="hint" title="アプリの版 (直したのに変わらないときは、ここが新しい日付になっているかを見る)">2026-12-05c</span>
   <button class="primary" id="btnConnect">接続</button>
   <span id="conn" class="pill ng">未接続</span>
   <span class="sep"></span>
@@ -176,7 +176,7 @@
         <option value="app">アプリと同じ</option>
       </select></label>
       <label><input type="checkbox" id="xpTitle" checked> 曲名を出す</label>
-      <label><input type="checkbox" id="xpSym" checked> 記号を出す</label>
+      <label><input type="checkbox" id="xpSym" checked> 音名を出す</label>
     </div>
     <canvas id="xpPrev"></canvas>
     <div id="xpProg"><i></i></div>
@@ -593,11 +593,8 @@ function drawScore(ctx, W, H, evs, now, o = {}) {
       const col = glow > .5 ? th.hi : th.ink;
       ctx.save(); ctx.translate(x, y); ctx.scale(pop, pop);
       ctx.fillStyle = col; ctx.strokeStyle = col;
-      // 符頭（少し傾けた楕円）と符尾（B4 から上は下向き）
-      ctx.beginPath(); ctx.ellipse(0, 0, 7.4, 5.2, -.35, 0, Math.PI * 2); ctx.fill();
-      ctx.lineWidth = 1.6; ctx.beginPath();
-      if (n < 71) { ctx.moveTo(6.7, -1.5); ctx.lineTo(6.7, -48); } else { ctx.moveTo(-6.7, 1.5); ctx.lineTo(-6.7, 48); }
-      ctx.stroke();
+      // 符頭だけ（少し傾けた楕円。符尾は付けない）
+      ctx.beginPath(); ctx.ellipse(0, 0, 8.2, 5.8, -.35, 0, Math.PI * 2); ctx.fill();
       if (BLACK.includes(n % 12)) { ctx.font = `26px ${SYMF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('♯', -18, 0); }
       ctx.restore();
       // 合言葉が通った音は光る
@@ -605,12 +602,11 @@ function drawScore(ctx, W, H, evs, now, o = {}) {
         ctx.save(); ctx.globalAlpha = a * glow * .35; ctx.fillStyle = th.hi;
         ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       }
-      // オカリナの記号
+      // 音名（C D E F G A B。黒鍵は C♯ など）
       if (o.sym !== false) {
-        const sy = symOf(e.n);
-        ctx.fillStyle = glow > .5 ? th.hi : (sy === 'A' ? th.a : th.b);
-        ctx.font = `600 ${sy === 'A' ? 17 : 15}px ${TXTF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(sy, x, 172);
+        ctx.fillStyle = glow > .5 ? th.hi : th.ink;
+        ctx.font = `500 19px ${TXTF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(NAMES[e.n % 12].replace('#', '♯'), x, 168);
       }
     });
     ctx.globalAlpha = 1;
