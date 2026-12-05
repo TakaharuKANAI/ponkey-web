@@ -127,6 +127,7 @@
   .unit .no{color:var(--teal);font-weight:600}
   .unit .nm{color:var(--dim);font-size:11px}
   .unit .pt{color:var(--txt)}
+  .unit .dot{width:8px;height:8px;border-radius:50%;display:inline-block}
   .unit button{padding:0 6px;font-size:12px;border:none;background:none;color:var(--dim)}
 </style>
 </head>
@@ -134,7 +135,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-05g</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -298,11 +299,15 @@ const PARTS = {
   drumB:   { label: 'Hi-hat B' },
 };
 const PRIO = ['left', 'counter', 'drumA', 'melHigh', 'drumB'];   // 6台に満たないときは、この順に埋める
+// 色: 曲のあいだ各台を受け持ちに合う本体パートへ切り替える（たたいた鍵はそのパートの色で光る）。
+//   本体のパート番号 = CC 番号（v4.6 の並び: 0 DRUM / 1 KEYS / 2 LEAD / 3 BASS / 4 CHORD / 5 BELL / 6 VOICE）。
+//   曲が終わったら、つないだときに本体が知らせてきたパート（home）へ戻す。
+const PART_MODE = { mel: 2, melHigh: 5, counter: 6, left: 3, drumA: 0, drumB: 0 };
 const DRUM_KEYS = [5, 6];                                        // ハイハットをたたく鍵（真ん中あたりの2本）
 const units = [];            // { pk, name, no, part, prog }
 let lastLead = null;
 function addUnit(p, name) {
-  const u = { pk: p, name: name || 'PONKEY', no: 0, part: null, prog: -1 };
+  const u = { pk: p, name: name || 'PONKEY', no: 0, part: null, prog: -1, home: null, mode: null };
   units.push(u); renumber(); assign(lastLead && units.includes(lastLead) ? lastLead : units[0]);
   samVoice(u, GM.OCARINA); renderUnits();
   return u;
@@ -322,6 +327,14 @@ function assign(lead) {
   units.filter(u => u !== lead).forEach((u, i) => u.part = PRIO[i] || null);
 }
 const unitOf = part => units.find(u => u.part === part) || null;
+// パートの並びが v4.6 以降の本体だけ切り替える（旧ファームは番号の意味が違う）
+const canColor = u => !!(u && u.pk && (typeof u.pk.hasFeature !== 'function' || u.pk.hasFeature('PART_REDESIGN')));
+function setMode(u, m) {
+  if (!canColor(u) || m == null || u.mode === m) return;
+  u.mode = m; writeMIDI(u, 0xB0, m, 127);           // 本体は selectMode(m) するだけで、アプリへは返さない
+}
+const colorUp = () => units.forEach(u => { if (u.part) setMode(u, PART_MODE[u.part]); });
+const colorBack = () => units.forEach(u => { if (u.home != null) setMode(u, u.home); });
 function writeMIDI(u, s, d1, d2) { if (!u || !u.pk || !u.pk.midiChar) return; return Promise.resolve(u.pk.sendMIDI(s, d1, d2)).catch(() => {}); }
 function setConn() {
   const n = units.length;
@@ -336,9 +349,12 @@ $('btnConnect').onclick = async () => {
     // 本体の鍵で吹いた音 = 本体から返ってくる NoteOn。ドラム (ch10) は音高でないので聞かない
     let u = null;
     p.on('note', ({ on, ch, note }) => { if (on && ch !== 9 && u) input(note, 'pk', u); });
+    // 本体が今のパートを知らせる CC（つないだ直後の同期と、本体でパートを押したとき）
+    p.on('cc', ({ cc, val, ch }) => { if (ch === 0 && cc <= 6 && val === 127) { home = cc; if (u) { u.home = cc; u.mode = cc; } } });
+    let home = null;
     p.on('disconnect', () => { if (u) removeUnit(u); });
     await p.connect({ debug: false });      // MIDI だけでよい（鍵を叩く・内蔵音源のパススルー・鍵の NoteOn 受信）
-    u = addUnit(p, p.device && p.device.name);
+    u = addUnit(p, p.device && p.device.name); u.home = u.mode = home;
   } catch (e) { console.warn(e); }
 };
 function renderUnits() {
@@ -347,7 +363,11 @@ function renderUnits() {
   box.classList.toggle('on', units.length > 0);
   for (const u of units) {
     const d = document.createElement('div'); d.className = 'unit'; u.el = d;
-    d.innerHTML = `<span class="no"></span><span class="nm"></span><span class="pt"></span><button title="Disconnect">×</button>`;
+    d.innerHTML = `<span class="no"></span><span class="nm"></span><i class="dot"></i><span class="pt"></span><button title="Disconnect">×</button>`;
+    const P = window.Ponkey && Ponkey.PARTS, pm = u.part != null ? PART_MODE[u.part] : null;
+    const col = P && pm != null && P[pm] && canColor(u) ? P[pm].rgb : null;
+    d.querySelector('.dot').style.background = col || 'transparent';
+    d.querySelector('.dot').title = col ? `Lights in the ${P[pm].name} color while the song plays` : '';
     d.querySelector('.no').textContent = u.no;
     d.querySelector('.nm').textContent = u.name;
     d.querySelector('.pt').textContent = u.part ? PARTS[u.part].label : '—';
@@ -486,6 +506,7 @@ async function play(s, matched = 0, lead = null) {
   logEv('m', matched, nameOf(s));
   if (lead) lastLead = lead;
   assign(lastLead && units.includes(lastLead) ? lastLead : units[0]); renderUnits();
+  colorUp();
   const L = unitOf('mel');
   audio();
   const t0 = ac.currentTime + .05;
@@ -547,6 +568,7 @@ function finish() {
   stopFns.forEach(f => f()); stopFns = [];
   cancelAnimationFrame(rafBar);
   units.forEach(u => { writeMIDI(u, 0xB0 | LIVE_CH, 123, 0); u.prog = -1; samVoice(u, GM.OCARINA); });
+  colorBack();
   busy = false; hist = [];
   $('pad').classList.remove('busy'); $('now').classList.remove('on');
   $('msg').textContent = 'Play it again'; $('msg').className = '';
