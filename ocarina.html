@@ -139,7 +139,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06b</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06c</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -430,13 +430,13 @@ const hz = n => 440 * Math.pow(2, (n - 69) / 12);
 function out(node, g = 1) { const a = ac.createGain(); a.gain.value = g; node.connect(a); a.connect(master); a.connect(verb); return a; }
 function track(...nodes) { stopFns.push(() => nodes.forEach(o => { try { o.stop(); } catch (_) {} })); }
 // オカリナ: 正弦＋少しの倍音、遅れてかかるビブラート、立ち上がりに息
-function ocarina(n, t, dur, vel = 110) {
+function ocarina(n, t, dur, vel = 110, level = 1) {
   const g = ac.createGain(), o = ac.createOscillator(), o2 = ac.createOscillator(), g2 = ac.createGain();
   o.type = 'sine'; o2.type = 'triangle'; o.frequency.value = o2.frequency.value = hz(n); g2.gain.value = .12;
   const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 5.4; lg.gain.setValueAtTime(0, t);
   lg.gain.linearRampToValueAtTime(hz(n) * .006, t + Math.min(.35, dur * .6));
   lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
-  const a = .2 * vel / 127, end = t + Math.max(.08, dur);
+  const a = .2 * level * vel / 127, end = t + Math.max(.08, dur);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .035); g.gain.setValueAtTime(a * .92, end - .02);
   g.gain.linearRampToValueAtTime(0, end + .09);
   o.connect(g); o2.connect(g2).connect(g); out(g);
@@ -459,6 +459,45 @@ function accordion(n, t, dur, vel = 100, level = .07) {
   g.gain.linearRampToValueAtTime(0, end + .07);
   lp.connect(g); out(g);
   os.forEach(o => { o.start(t); o.stop(end + .1); }); track(...os);
+}
+// 金管: のこぎり波のフィルタが開いていく（ハイラル平原のホルン）
+function brass(n, t, dur, vel = 100, level = .07) {
+  const g = ac.createGain(), lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.2;
+  lp.frequency.setValueAtTime(500, t); lp.frequency.linearRampToValueAtTime(2600, t + .09); lp.frequency.linearRampToValueAtTime(1700, t + .4);
+  const os = [-5, 5].map(ct => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(n); o.detune.value = ct; o.connect(lp); return o; });
+  const a = level * vel / 127, end = t + Math.max(.06, dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .045); g.gain.setValueAtTime(a * .85, end);
+  g.gain.linearRampToValueAtTime(0, end + .12);
+  lp.connect(g); out(g);
+  os.forEach(o => { o.start(t); o.stop(end + .15); }); track(...os);
+}
+// 弦: ゆっくり立ち上がる2本ののこぎり＋ビブラート
+function strings(n, t, dur, vel = 100, level = .05) {
+  const g = ac.createGain(), lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1900; lp.Q.value = .5;
+  const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = 5; lg.gain.value = hz(n) * .004; lfo.connect(lg);
+  const os = [-9, 9].map(ct => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(n); o.detune.value = ct; lg.connect(o.frequency); o.connect(lp); return o; });
+  const a = level * vel / 127, end = t + Math.max(.08, dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + Math.min(.12, dur * .5)); g.gain.setValueAtTime(a, end);
+  g.gain.linearRampToValueAtTime(0, end + .22);
+  lp.connect(g); out(g);
+  [...os, lfo].forEach(o => { o.start(t); o.stop(end + .25); }); track(...os, lfo);
+}
+// 木琴（マリンバ）: 正弦＋4倍音がすぐ減衰する
+function pluck(n, t, dur, vel = 100, level = .08) {
+  const g = ac.createGain(), o = ac.createOscillator(), o2 = ac.createOscillator(), g2 = ac.createGain();
+  o.type = 'sine'; o2.type = 'sine'; o.frequency.value = hz(n); o2.frequency.value = hz(n) * 4; g2.gain.value = .18;
+  const a = level * 1.6 * vel / 127, end = t + Math.min(.9, Math.max(.25, dur * 1.5));
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .006); g.gain.exponentialRampToValueAtTime(.0001, end);
+  o.connect(g); o2.connect(g2).connect(g); out(g);
+  [o, o2].forEach(x => { x.start(t); x.stop(end + .02); }); track(o, o2);
+}
+// 曲データの GM 番号 → ブラウザで鳴らす音
+function voiceFn(gm) {
+  if (gm === 79 || gm === 73) return (n, t, d, v, l) => ocarina(n, t, d, v, l / .075 * .6);
+  if (gm === 60 || gm === 61) return brass;
+  if (gm === 48 || gm === 49 || gm === 43) return strings;
+  if (gm === 12 || gm === 11 || gm === 13) return pluck;
+  return accordion;
 }
 // シェイカー風のチッ
 function tick(t, vel = 90) {
@@ -508,8 +547,12 @@ function matches(trig) {
 }
 
 // ============================================================ 曲を流す
-// 曲データの role → 受け持つパート（ドラムは A・B が交互）
+// 曲データの role → 受け持つパート（ドラムは A・B が交互）。bg = 台はたたかず、ブラウザで鳴らすだけ
 const PART_OF = { mel: 'mel', melHigh: 'melHigh', counter: 'counter', accomp: 'left' };
+const ROLE_OF = { mel: 'mel', melHigh: 'melHigh', counter: 'counter', left: 'accomp' };
+// 曲にそのパートが無いときは、メロディの鍵を一緒にたたく（音は出さない）
+const FALLBACK = ['melHigh', 'counter'];
+const LEVEL = { mel: .075, melHigh: .04, counter: .045, bg: .035 };
 async function play(s, matched = 0, lead = null) {
   busy = true; $('pad').classList.add('busy');
   $('msg').textContent = nameOf(s); $('msg').className = 'hit';
@@ -529,7 +572,8 @@ async function play(s, matched = 0, lead = null) {
   rain(true);
 
   // 1) オカリナでくり返す（メロディの台だけ）
-  if (samOn(L)) samVoice(L, GM.OCARINA);
+  const rv = s.replay.voice || GM.OCARINA;
+  if (samOn(L)) samVoice(L, rv);
   for (const [st, du, n, v] of s.replay.notes) {
     const at = replayAt + st;
     if (samOn(L)) later(at, () => samNote(L, n, du * 1000, v)); else ocarina(n, t0 + at, du, v);
@@ -540,13 +584,19 @@ async function play(s, matched = 0, lead = null) {
   // 2) フルで流す: 各パートを受け持つ台が鍵をたたく。「本体の音」ON ならその台のスピーカーで鳴らし、
   //    台の無いパートはブラウザで鳴らす。ハイハットはブラウザで鳴らしつつ、A・B の台が交互にたたく
   if (pref.full) {
-    later(fullAt - .3, () => { units.forEach(u => { if (u.part && !u.part.startsWith('drum')) samVoice(u, GM.ACCORDION); }); setPhase('Full'); });
+    const voices = s.full.voices || {};
+    const has = new Set(s.full.tracks.map(t => PART_OF[t.role]).filter(Boolean));
+    later(fullAt - .3, () => {
+      units.forEach(u => { if (has.has(u.part)) samVoice(u, voices[ROLE_OF[u.part]] || GM.ACCORDION); });
+      setPhase('Full');
+    });
     const drums = [unitOf('drumA'), unitOf('drumB')].filter(Boolean);
+    const echo = FALLBACK.filter(p => !has.has(p));              // メロディの鍵を一緒にたたくパート
     for (const tr of s.full.tracks) {
       if (tr.role === 'drum') {
         tr.notes.forEach(([st, , , v], i) => {
           const at = fullAt + st;
-          tick(t0 + at, v);
+          later(Math.max(0, at - .6), () => tick(t0 + at, v));
           later(at, () => {
             simTap(i % 2 ? 'drumB' : 'drumA', DRUM_KEYS[i % 2]);
             if (drums.length) tapKey(drums[i % drums.length], DRUM_KEYS[i % 2]);
@@ -555,13 +605,19 @@ async function play(s, matched = 0, lead = null) {
         continue;
       }
       const part = PART_OF[tr.role], u = unitOf(part);
+      const vf = voiceFn(voices[tr.role] || GM.ACCORDION);
+      const also = tr.role === 'mel' ? echo : [];
       for (const [st, du, n, v] of tr.notes) {
         const at = fullAt + st;
-        later(at, () => { simTap(part, keyOf(n)); hit(u, n); });
+        if (part) later(at, () => {
+          const k = keyOf(n);
+          simTap(part, k); hit(u, n);
+          also.forEach(p => { simTap(p, k); tapKey(unitOf(p), k); });
+        });
         if (samOn(u)) { later(at, () => samNote(u, n, du * 1000, v)); continue; }
-        if (tr.role === 'mel') accordion(n, t0 + at, du, v, .075);
-        else if (tr.role === 'accomp') accordion(n, t0 + at, du, v, n < 50 ? .08 : .045);
-        else accordion(n, t0 + at, du, v, tr.role === 'melHigh' ? .04 : .045);
+        // ブラウザの音は鳴る少し前に作る（曲が長いと、最初に全部作ると重い）
+        const lv = tr.role === 'accomp' ? (n < 50 ? .08 : .045) : (LEVEL[tr.role] || .045);
+        later(Math.max(0, at - .6), () => vf(n, t0 + at, du, v, lv));
       }
     }
   }
