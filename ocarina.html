@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06p</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06q</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -744,6 +744,10 @@ async function play(s, matched = 0, lead = null) {
           later(Math.max(0, at - .6), () => kick(t0 + at, v * (gain.kick || 1)));
           later(at, () => simTap('drumA', DRUM_KEYS[0]));
         });
+        continue;
+      }
+      if (tr.role === 'drumbg') {                                // 細かすぎる打楽器はブラウザで鳴らすだけ（台はたたかない）
+        tr.notes.forEach(([st, , , v]) => { const at = fullAt + st; later(Math.max(0, at - .6), () => tick(t0 + at, v * (gain.drum || 1) * .8)); });
         continue;
       }
       if (tr.role === 'drum') {
