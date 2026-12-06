@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06m</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06n</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -642,6 +642,14 @@ function tick(t, vel = 90) {
   const g = ac.createGain(); g.gain.setValueAtTime(.09 * vel / 127, t); g.gain.exponentialRampToValueAtTime(.0001, t + .05);
   nb.connect(hp).connect(g); out(g, .9); nb.start(t); track(nb);
 }
+// キック: 正弦の音程が一気に下がる低い一打（曲データの role 'kick'。ブラウザだけで鳴らす）
+function kick(t, vel = 110) {
+  const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine';
+  o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(45, t + .12);
+  const a = .32 * Math.min(1.5, vel / 127);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + .35);
+  o.connect(g); out(g); o.start(t); o.stop(t + .4); track(o);
+}
 // 合言葉が通ったときのきらめき（このアプリのオリジナル）
 function sparkle(t) {
   [88, 91, 95, 100, 103].forEach((n, i) => {
@@ -730,6 +738,14 @@ async function play(s, matched = 0, lead = null) {
     const drums = [unitOf('drumA'), unitOf('drumB')].filter(Boolean);
     const echo = FALLBACK.filter(p => !has.has(p));              // メロディの鍵を一緒にたたくパート
     for (const tr of s.full.tracks) {
+      if (tr.role === 'kick') {                                  // キックはブラウザで鳴らし、シミュレータのハイハット A を光らせる
+        tr.notes.forEach(([st, , , v]) => {
+          const at = fullAt + st;
+          later(Math.max(0, at - .6), () => kick(t0 + at, v * (gain.kick || 1)));
+          later(at, () => simTap('drumA', DRUM_KEYS[0]));
+        });
+        continue;
+      }
       if (tr.role === 'drum') {
         tr.notes.forEach(([st, , , v], i) => {
           const at = fullAt + st;
