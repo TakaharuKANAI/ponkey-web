@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06q</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06s</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -181,6 +181,8 @@
   <div class="hint" style="max-width:760px;text-align:center">
     On PONKEY, any part works (notes in another octave count as the same note).<br>
     Connect up to 6 PONKEYs: the one that played the tune takes the melody, the others share the rest of the song. Pick a part on each unit to set them yourself.
+  <br>
+    <span style="opacity:.7">Instrument sounds: <a href="sounds/gm/CREDITS.txt" style="color:inherit">Fluid R3 GM SoundFont</a> (CC BY 3.0, via gleitz/midi-js-soundfonts)</span>
   </div>
 </main>
 
@@ -303,6 +305,8 @@ async function tryPass() {
 function unlocked(data) {
   songs = (data && data.songs) || [];
   $('lock').classList.add('off');
+  // 楽器の録音を裏で読んでおく（オカリナを先に）
+  loadVoice(GM.OCARINA).then(() => songs.forEach(sg => Object.values((sg.full && sg.full.voices) || {}).forEach(loadVoice)));
   renderSongs();
 }
 $('btnOpen').onclick = tryPass;
@@ -624,8 +628,53 @@ function bagpipe(n, t, dur, vel = 100, level = .05) {
   ws.connect(hp).connect(f1).connect(f2).connect(lp).connect(g); out(g);
   os.forEach(o => { o.start(t); o.stop(end + .07); }); track(...os);
 }
-// 曲データの GM 番号 → ブラウザで鳴らす音
+// ============================================================ 楽器の録音（サンプル）
+// sounds/gm/<GM番号>/<音高>.m4a = Fluid R3 GM（CC BY 3.0、gleitz/midi-js-soundfonts。sounds/gm/CREDITS.txt）。
+// 6半音おきの音を、いちばん近い録音から速さを変えて鳴らす。読み込めていない楽器は今までの合成音のまま
+const SAMP = {}, SAMP_LOADING = {};
+let sampIndex = null;
+const decodeCtx = () => (window.__dctx ||= new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 32000));
+async function loadVoice(gm) {
+  if (SAMP[gm] || SAMP_LOADING[gm]) return SAMP_LOADING[gm];
+  return (SAMP_LOADING[gm] = (async () => {
+    sampIndex ||= await fetch('sounds/gm/index.json').then(r => r.json()).catch(() => ({}));
+    const keys = sampIndex[gm]; if (!keys) return;
+    const bufs = await Promise.all(keys.map(m => fetch(`sounds/gm/${gm}/${m}.m4a`).then(r => r.arrayBuffer())
+      .then(a => new Promise((ok, ng) => decodeCtx().decodeAudioData(a, ok, ng))).then(b => [m, b, sampNorm(b)]).catch(() => null)));
+    const got = bufs.filter(Boolean); if (got.length) SAMP[gm] = got;
+  })());
+}
+// 録音ごとの大きさのばらつきをならす倍率（頭 0.4 秒の RMS を 0.1 に。上限 8 倍。ほぼ無音の録音を持ち上げない）
+function sampNorm(b) {
+  const d = b.getChannelData(0), n = Math.min(d.length, Math.round(b.sampleRate * .4)); let s = 0;
+  for (let i = 0; i < n; i++) s += d[i] * d[i];
+  return Math.min(8, .1 / Math.max(1e-4, Math.sqrt(s / Math.max(1, n))));
+}
+const PLUCKED = new Set([12, 24, 46]);
+function sampler(gm) {
+  return (n, t, dur, vel = 100, level = .05) => {
+    const set = SAMP[gm]; let best = set[0];
+    for (const x of set) if (Math.abs(x[0] - n) < Math.abs(best[0] - n)) best = x;
+    const [m, buf, k] = best, rate = Math.pow(2, (n - m) / 12);
+    const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; src.playbackRate.value = rate;
+    const a = level * SAMP_GAIN * (SAMP_TRIM[gm] || 1) * k * vel / 127, natural = buf.duration / rate;
+    const end = PLUCKED.has(gm) ? t + natural : t + Math.min(natural, Math.max(.08, dur));
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .006);
+    if (!PLUCKED.has(gm)) { g.gain.setValueAtTime(a, end); g.gain.linearRampToValueAtTime(0, end + .12); }
+    src.connect(g); out(g); src.start(t); src.stop(Math.min(t + natural, end + .14)); track(src);
+  };
+}
+const SAMP_GAIN = 8;   // 合成音とだいたい同じ大きさになる倍率（2026-12-06 に RMS で合わせた）
+// 楽器ごとの残りの差（同じく RMS 実測から。合成音と 1:1 になるように）
+const SAMP_TRIM = { 12: .6, 21: 1.4, 46: .6, 48: .85, 73: 1.4, 79: 2.1, 109: 1.3 };
+// 曲データの GM 番号 → ブラウザで鳴らす音（録音があれば録音、無ければ合成音）
 function voiceFn(gm) {
+  if (SAMP[gm]) return sampler(gm);
+  return synthFn(gm);
+}
+// 吹いた音・くり返しのオカリナ
+const ocarinaAny = (n, t, dur, vel = 110) => SAMP[79] ? sampler(79)(n, t, dur, vel, .075 * .9) : ocarina(n, t, dur, vel);
+function synthFn(gm) {
   if (gm === 109) return bagpipe;
   if (gm === 68 || gm === 69) return oboe;
   if (gm === 79 || gm === 73) return (n, t, d, v, l) => ocarina(n, t, d, v, l / .075 * .6);
@@ -670,9 +719,9 @@ function input(n, from, u = null) {
   if (from !== 'pk') {                                                       // 本体の鍵の音は下（本体の音ならそのまま本体が鳴らす）
     const v = unitOf('mel') || (lastLead && units.includes(lastLead) ? lastLead : units[0]);   // 手動のときもメロディの台
     if (samOn(v)) { samVoice(v, GM.OCARINA); samNote(v, n, 420); }
-    else { audio(); ocarina(n, ac.currentTime, .42); }
+    else { audio(); ocarinaAny(n, ac.currentTime, .42); }
     hit(v, n, .4);
-  } else if (!samOn(u)) { audio(); ocarina(n, ac.currentTime, .42); }       // 本体はミュート中なのでアプリが鳴らす
+  } else if (!samOn(u)) { audio(); ocarinaAny(n, ac.currentTime, .42); }       // 本体はミュート中なのでアプリが鳴らす
   if (from === 'pk' && u && keyOf(n) != null) u.touch[keyOf(n)] = performance.now() + 400;   // 押した台の光
   simTap('mel', keyOf(n), .4);
   flash(n);
@@ -698,7 +747,11 @@ const ROLE_OF = { mel: 'mel', melHigh: 'melHigh', counter: 'counter', left: 'acc
 const FALLBACK = ['melHigh', 'counter'];
 const LEVEL = { mel: .075, melHigh: .04, counter: .045, bg: .035 };
 async function play(s, matched = 0, lead = null) {
-  busy = true; $('pad').classList.add('busy');
+  if (busy) return;
+  busy = true;
+  const need = [s.replay.voice || GM.OCARINA, ...Object.values((s.full && s.full.voices) || {})];
+  await Promise.race([Promise.all(need.map(loadVoice)), new Promise(r => setTimeout(r, 2500))]);
+  $('pad').classList.add('busy');
   $('msg').textContent = nameOf(s); $('msg').className = 'hit';
   logEv('m', matched, nameOf(s));
   if (lead) lastLead = lead;
@@ -716,12 +769,12 @@ async function play(s, matched = 0, lead = null) {
   rain(true);
 
   // 1) オカリナでくり返す（メロディの台だけ）
-  const rv = s.replay.voice || GM.OCARINA;
+  const rv = s.replay.voice || GM.OCARINA, rvf = SAMP[rv] ? sampler(rv) : (n, t, d, v) => ocarina(n, t, d, v);
   if (samOn(L)) samVoice(L, rv);
   const rh = holdTimes(s.replay.notes);
   s.replay.notes.forEach(([st, du, n, v], i) => {
     const at = replayAt + st;
-    if (samOn(L)) later(at, () => samNote(L, n, du * 1000, v)); else ocarina(n, t0 + at, du, v);
+    if (samOn(L)) later(at, () => samNote(L, n, du * 1000, v)); else rvf(n, t0 + at, du, v, .075 * .9);
     later(at, () => { hit(L, n, rh[i]); simTap('mel', keyOf(n), rh[i]); flash(n); });
   });
   later(replayAt, () => setPhase('Ocarina'));

@@ -1,0 +1,6 @@
+Instrument samples in this folder are excerpts of the Fluid R3 GM SoundFont
+(FluidR3_GM.sf2, by Frank Wen and contributors), as converted to per-note MP3 by
+gleitz/midi-js-soundfonts (https://github.com/gleitz/midi-js-soundfonts).
+License: Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/).
+Changes: selected notes only (every 6 semitones), trimmed to 1.8-3.4 s with a fade-out,
+mono, re-encoded as AAC 48 kbps. Folder name = General MIDI program number, file name = MIDI note.
