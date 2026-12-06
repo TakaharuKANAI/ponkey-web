@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06n</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06o</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -629,7 +629,7 @@ function voiceFn(gm) {
   if (gm === 109) return bagpipe;
   if (gm === 68 || gm === 69) return oboe;
   if (gm === 79 || gm === 73) return (n, t, d, v, l) => ocarina(n, t, d, v, l / .075 * .6);
-  if (gm === 60 || gm === 61) return brass;
+  if (gm === 60 || gm === 61 || gm === 56 || gm === 57) return brass;   // ホルン・トランペット
   if (gm === 48 || gm === 49 || gm === 43 || gm === 52 || gm === 19) return strings;   // 弦・合唱・オルガン
   if (gm === 12 || gm === 11 || gm === 13 || gm === 46 || gm === 24) return pluck;     // 木琴・ハープ・ギター
   return accordion;
