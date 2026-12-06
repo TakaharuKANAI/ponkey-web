@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06s</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06t</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -507,7 +507,7 @@ function holdTimes(notes) {
 }
 
 // ============================================================ 音（ブラウザ）
-let ac = null, master = null, verb = null;
+let ac = null, master = null, verb = null, hall = null;
 function audio() {
   if (!ac) {
     ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -518,12 +518,23 @@ function audio() {
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
     verb.buffer = ir;
     const wet = ac.createGain(); wet.gain.value = .22; verb.connect(wet).connect(master);
+    // 遠くで鳴らす用の長い響き（3.8 秒・頭を 90ms 遅らせる）。曲データの full.hall（role → 送る量）で使う
+    hall = ac.createConvolver();
+    const hl = ac.sampleRate * 3.8, hi = ac.createBuffer(2, hl, ac.sampleRate), pre = Math.round(ac.sampleRate * .09);
+    for (let c = 0; c < 2; c++) { const d = hi.getChannelData(c); for (let i = pre; i < hl; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / hl, 2.4); }
+    hall.buffer = hi;
+    const hw = ac.createGain(); hw.gain.value = .3; hall.connect(hw).connect(master);
   }
   if (ac.state === 'suspended') ac.resume();
   return ac;
 }
 const hz = n => 440 * Math.pow(2, (n - 69) / 12);
-function out(node, g = 1) { const a = ac.createGain(); a.gain.value = g; node.connect(a); a.connect(master); a.connect(verb); return a; }
+let HALL_SEND = 0;   // 今つくっている音を長い響きへ送る量（play() がパートごとに一時的に立てる）
+function out(node, g = 1) {
+  const a = ac.createGain(); a.gain.value = g; node.connect(a); a.connect(master); a.connect(verb);
+  if (HALL_SEND > 0) { const h = ac.createGain(); h.gain.value = HALL_SEND; a.connect(h); h.connect(hall); }
+  return a;
+}
 function track(...nodes) { stopFns.push(() => nodes.forEach(o => { try { o.stop(); } catch (_) {} })); }
 // オカリナ: 正弦＋少しの倍音、遅れてかかるビブラート、立ち上がりに息
 function ocarina(n, t, dur, vel = 110, level = 1) {
@@ -783,6 +794,7 @@ async function play(s, matched = 0, lead = null) {
   //    台の無いパートはブラウザで鳴らす。ハイハットはブラウザで鳴らしつつ、A・B の台が交互にたたく
   if (pref.full) {
     const voices = s.full.voices || {}, gain = s.full.gain || {};   // gain: パートごとの音量の倍率（ブラウザの音）
+    const hallOf = s.full.hall || {};                              // hall: パートごとの長い響きの量（遠くで鳴らす）
     const has = new Set(s.full.tracks.map(t => PART_OF[t.role]).filter(Boolean));
     later(fullAt - .3, () => {
       units.forEach(u => { if (has.has(u.part)) samVoice(u, voices[ROLE_OF[u.part]] || GM.ACCORDION); });
@@ -829,7 +841,8 @@ async function play(s, matched = 0, lead = null) {
         if (samOn(u)) { later(at, () => samNote(u, n, du * 1000, v)); continue; }
         // ブラウザの音は鳴る少し前に作る（曲が長いと、最初に全部作ると重い）
         const lv = (tr.role === 'accomp' ? (n < 50 ? .08 : .045) : (LEVEL[tr.role] || .045)) * (gain[tr.role] || 1);
-        later(Math.max(0, at - .6), () => vf(n, t0 + at, du, v, lv));
+        const hs2 = hallOf[tr.role] || 0;
+        later(Math.max(0, at - .6), () => { HALL_SEND = hs2; try { vf(n, t0 + at, du, v, lv); } finally { HALL_SEND = 0; } });
       }
     }
   }
