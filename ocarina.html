@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06l</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06m</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -603,7 +603,7 @@ function oboe(n, t, dur, vel = 100, level = .05) {
   [...os, lfo].forEach(o => { o.start(t); o.stop(end + .1); }); track(...os, lfo);
 }
 // バグパイプ: ビブラート無しでまっすぐ・明るく唸るチャンター。軽く歪ませ、高い山を強く。
-// 音の頭に高い装飾音（グレース、約 35ms）。下にうっすら1オクターブ下を足して太く
+// 下にうっすら1オクターブ下を足して太く（装飾音は 2026-12-06 ユーザー指示で外した）
 const PIPE_CURVE = (() => { const c = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; c[i] = Math.tanh(2.2 * x); } return c; })();
 function bagpipe(n, t, dur, vel = 100, level = .05) {
   const g = ac.createGain(), ws = ac.createWaveShaper(), hp = ac.createBiquadFilter(), f1 = ac.createBiquadFilter(),
@@ -613,11 +613,9 @@ function bagpipe(n, t, dur, vel = 100, level = .05) {
   f1.type = 'peaking'; f1.frequency.value = 1700; f1.Q.value = 1.6; f1.gain.value = 9;
   f2.type = 'peaking'; f2.frequency.value = 3600; f2.Q.value = 2.5; f2.gain.value = 8;
   lp.type = 'lowpass'; lp.frequency.value = 6000; lp.Q.value = .3;
-  const gr = dur > .12 ? .035 : 0;                                   // 装飾音（短い音には付けない）
   const os = [['sawtooth', 0, .55, 0], ['square', 4, .4, 0], ['sawtooth', -3, .22, -12]].map(([ty, ct, m, oc]) => {
     const o = ac.createOscillator(), og = ac.createGain(); o.type = ty; o.detune.value = ct; og.gain.value = m;
-    if (gr) { o.frequency.setValueAtTime(hz(n + oc + 7), t); o.frequency.setValueAtTime(hz(n + oc), t + gr); }
-    else o.frequency.value = hz(n + oc);
+    o.frequency.value = hz(n + oc);
     o.connect(og).connect(ws); return o;
   });
   const a = level * 1.2 * vel / 127, end = t + Math.max(.07, dur);
