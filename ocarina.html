@@ -142,7 +142,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06u</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06v</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -333,11 +333,13 @@ const PART_MODE = { mel: 2, melHigh: 5, counter: 6, left: 3, drumA: 0, drumB: 0 
 const DRUM_KEYS = [5, 6];                                        // ハイハットをたたく鍵（真ん中あたりの2本）
 // 曲ごとの席（2026-12-06、3台 vs 3台）: 曲データの full.seats = { 席: { label, mode } } で6つの席の名前と色を上書きし、
 // full.seatOf = { role: 席 } でトラックを席へ送る。並びは SIM_ORDER（上の段 mel/melHigh/counter = 左の3台、下の段 = 右の3台）。
-// 曲のあいだだけ効き、終わると元に戻る。上書きした席はドラムでなくなる（列の色でなくその席の色で光る）
+// 曲のあいだだけ効き、終わると元に戻る。上書きした席はドラムでなくなる（列の色でなくその席の色で光る）。
+// rgb（'#ff0000' など）があれば、光をアプリが持つ台（LED_CLAIM）とシミュレータはその色。旧ファームの台は mode の色のまま
 let SEATS = null;
 const seatLabel = p => (SEATS && SEATS[p] && SEATS[p].label) || PARTS[p].label;
 const seatMode = p => (SEATS && SEATS[p] && SEATS[p].mode != null) ? SEATS[p].mode : PART_MODE[p];
 const isKit = p => p.startsWith('drum') && !(SEATS && SEATS[p]);
+const seatRgb = p => (SEATS && SEATS[p] && SEATS[p].rgb) || null;
 const units = [];            // { pk, name, no, part, rest, prog, home, mode }
 let lastLead = null;
 // 自動（既定）: 6音を吹いた台がメロディ、ほかはつないだ順。手動: 一覧で選んだ紐付けを曲が変わっても保つ
@@ -426,9 +428,9 @@ function renderUnits() {
     const d = document.createElement('div'); d.className = 'unit'; u.el = d;
     d.innerHTML = `<span class="no"></span><span class="nm"></span><i class="dot"></i><select class="pt" title="Change the part this unit plays (picking a part another unit has swaps them)"></select><button title="Disconnect">×</button>`;
     const P = window.Ponkey && Ponkey.PARTS, pm = u.part != null ? seatMode(u.part) : null;
-    const col = P && pm != null && P[pm] && canColor(u) ? P[pm].rgb : null;
+    const col = seatRgb(u.part) && canLight(u) ? seatRgb(u.part) : P && pm != null && P[pm] && canColor(u) ? P[pm].rgb : null;
     d.querySelector('.dot').style.background = col || 'transparent';
-    d.querySelector('.dot').title = col ? `Lights in the ${P[pm].name} color while the song plays` : '';
+    d.querySelector('.dot').title = !col ? '' : col === seatRgb(u.part) ? 'Lights in this color while the song plays' : `Lights in the ${P[pm].name} color while the song plays`;
     d.querySelector('.no').textContent = u.no;
     d.querySelector('.nm').textContent = u.name;
     const sel = d.querySelector('.pt');
@@ -1064,6 +1066,7 @@ function simFlashAll() { const t = performance.now(); SIM_ORDER.forEach(p => sim
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const KIT_RGB = ((window.Ponkey && Ponkey.KIT_COL_RGB) || ['#ff2020', '#20ff40', '#2060ff', '#ff20a0']).map(hexRgb);
 function partRgb(part) {
+  if (seatRgb(part)) return hexRgb(seatRgb(part));
   const P = window.Ponkey && Ponkey.PARTS, m = seatMode(part);
   return P && P[m] ? hexRgb(P[m].rgb) : [111, 176, 184];
 }
