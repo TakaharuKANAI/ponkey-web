@@ -821,7 +821,7 @@ async function play(s, matched = 0, lead = null) {
     s.full.tracks.forEach(t => { const p = seatOf(t.role); if (p && (s.full.seatOf || {})[t.role]) roleAt[p] = t.role; });
     const has = new Set(s.full.tracks.map(t => seatOf(t.role)).filter(Boolean));
     later(fullAt - .3, () => {
-      units.forEach(u => { if (has.has(u.part)) samVoice(u, voices[roleAt[u.part]] || GM.ACCORDION); });
+      units.forEach(u => { if (has.has(u.part)) samVoice(u, voices[roleAt[u.part]] ?? GM.ACCORDION); });
       setPhase('Full');
     });
     const drums = [unitOf('drumA'), unitOf('drumB')].filter(Boolean);
@@ -851,7 +851,7 @@ async function play(s, matched = 0, lead = null) {
         continue;
       }
       const part = seatOf(tr.role), u = unitOf(part);
-      const vf = voiceFn(voices[tr.role] || GM.ACCORDION);
+      const vf = voiceFn(voices[tr.role] ?? GM.ACCORDION);
       const also = tr.role === 'mel' ? echo : [];
       const hs = holdTimes(tr.notes);
       for (let i = 0; i < tr.notes.length; i++) {

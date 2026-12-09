@@ -415,7 +415,8 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   23曲だけの平文は `ocarina_payload_23songs.json`。音色 GM 8/9/10/14（ベル）は録音が無いので合成の `bell()`（FM）で鳴る。
   5曲目（恋人たちのクリスマス）だけは**ユーザー提供の MIDI から**作った（`xmas_mariah.py <mid> <payload>`、ponkey-midi の venv の python＝mido）。
   元は G 長調 → -7 でハ長調。ゆっくりの前奏（拍 0-60）は使わず 152 BPM の本編をフル（約171秒）。合言葉はボーカルの出だし8音（ド ミ ソ シ ド シ ラ ソ）。
-  ボーカル→mel、クリスタル→melHigh、合唱の上の声→counter、ベース→accomp、鈴（GM 83）→drum。ピアノ・弦・金管はブラウザだけ（ピアノの録音が無いのでハープの音）。
+  ボーカル→mel、クリスタル→melHigh、合唱の上の声→counter、ベース→accomp、鈴（GM 83）→drum。ピアノ・弦・金管はブラウザだけ。ピアノは GM 0 の録音（同日 `sounds/gm/0/` に足した）。
+  ⚠ GM 0 は偽なので、音色の既定は `voices[role] ?? GM.ACCORDION`（`||` だとピアノがアコーディオンになる）。
   27曲までの平文は `ocarina_payload_27songs.json`。
 - `trance.html` — TRANCE / Translator（PONKEY → Logic・Ableton の MIDI ブリッジ。最大4台）。
   **ファーム v4.6 のパート構成が正**: PONKEY ch0-5 = P2-P7 メロディ（レイヤー1 は ch6,7,8,10,11,12 で
