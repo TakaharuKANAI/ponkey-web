@@ -607,6 +607,16 @@ function pluck(n, t, dur, vel = 100, level = .08) {
   o.connect(g); o2.connect(g2).connect(g); out(g);
   [o, o2].forEach(x => { x.start(t); x.stop(end + .02); }); track(o, o2);
 }
+// ベル（グロッケン・チェレスタ・オルゴール・チューブラーベル）: FM。金属の非整数倍音が先に消え、芯の正弦が長く残る（2026-12-09 クリスマスの曲）
+function bell(n, t, dur, vel = 100, level = .05) {
+  const f = hz(n), o = ac.createOscillator(), m = ac.createOscillator(), mg = ac.createGain(), g = ac.createGain();
+  o.type = 'sine'; m.type = 'sine'; o.frequency.value = f; m.frequency.value = f * 3.5;
+  mg.gain.setValueAtTime(f * 2.2, t); mg.gain.exponentialRampToValueAtTime(f * .05, t + .35);
+  const a = level * 1.5 * vel / 127, end = t + Math.min(2.2, Math.max(.9, dur * 2));
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .003); g.gain.exponentialRampToValueAtTime(.0001, end);
+  m.connect(mg).connect(o.frequency); o.connect(g); out(g);
+  [o, m].forEach(x => { x.start(t); x.stop(end + .02); }); track(o, m);
+}
 // オーボエ: 鼻にかかった二枚リード。のこぎり＋矩形を2つの山（フォルマント）で絞り、遅れてビブラート
 function oboe(n, t, dur, vel = 100, level = .05) {
   const g = ac.createGain(), f1 = ac.createBiquadFilter(), f2 = ac.createBiquadFilter(), lp = ac.createBiquadFilter();
@@ -696,6 +706,7 @@ function voiceFn(gm) {
 const ocarinaAny = (n, t, dur, vel = 110) => SAMP[79] ? sampler(79)(n, t, dur, vel, .075 * .9) : ocarina(n, t, dur, vel);
 function synthFn(gm) {
   if (gm === 109) return bagpipe;
+  if (gm === 8 || gm === 9 || gm === 10 || gm === 14) return bell;
   if (gm === 68 || gm === 69) return oboe;
   if (gm === 79 || gm === 73) return (n, t, d, v, l) => ocarina(n, t, d, v, l / .075 * .6);
   if (gm === 60 || gm === 61 || gm === 56 || gm === 57) return brass;   // ホルン・トランペット
@@ -920,7 +931,7 @@ showSam(); $('btnFull').classList.toggle('on', pref.full);
 
 function symOf(n) {
   const h = HOLES.find(x => x.note === n) || (n % 12 === 2 ? HOLES[n >= 74 ? 4 : 0] : HOLES.find(x => x.note % 12 === n % 12));
-  return h ? h.sym : '•';
+  return h ? h.sym : nn(n).replace(/-?\d+$/, '');   // 穴に無い音（クリスマスの曲の C・E・G）は音名で。PONKEY の鍵で弾く
 }
 function renderSongs() {
   const box = $('songs'); box.innerHTML = '';
@@ -929,7 +940,9 @@ function renderSongs() {
     d.innerHTML = `<div><div class="t"></div><div class="s"></div></div><span class="sp"></span>
       <span class="seq hide" title="Click to see how to play it"></span><button>Listen</button>`;
     d.querySelector('.t').textContent = nameOf(s);
-    const seq = d.querySelector('.seq'); seq.textContent = s.trigger.map(symOf).join(' ');
+    const seq = d.querySelector('.seq'); // 穴で吹けない音を含む合言葉（クリスマスの曲）は、記号と音名を混ぜず全部音名で出す
+    const byHole = s.trigger.every(n => HOLES.some(h => h.note % 12 === n % 12));
+    seq.textContent = s.trigger.map(byHole ? symOf : n => nn(n).replace(/-?\d+$/, '')).join(' ');
     seq.onclick = () => seq.classList.toggle('hide');
     d.querySelector('button').onclick = () => { if (!busy) play(s); };
     box.appendChild(d);
