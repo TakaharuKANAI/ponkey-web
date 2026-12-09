@@ -1185,8 +1185,8 @@ function lightWhy(u) {
 }
 setInterval(() => units.forEach(u => {
   const e = u.el && u.el.querySelector('.lt'); if (!e) return;
-  const [t, why] = lightWhy(u);
-  if (e.textContent !== t) e.textContent = t;
+  const [t, why] = lightWhy(u), txt = t === 'Light: app' ? t : `${t} — ${why}`;   // 理由はホバーせずに読めるように
+  if (e.textContent !== txt) e.textContent = txt;
   e.title = why; e.classList.toggle('app', t === 'Light: app');
 }), 500);
 
