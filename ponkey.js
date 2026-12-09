@@ -76,6 +76,17 @@ const FEAT_P2 = {   // v4.5.73 (CC_FEATURES3 0x3D)
                            //   パートを扱うアプリは必ずこのビットで分岐すること (下の PARTS 参照)。
 };
 
+// 版 → features3（State Sync の CC を取りこぼしたときの補い）。ファームの PONKEY_FEATURES_P2 が5ビット全部を
+// 名乗っていると確かめた版だけ: PT2 v4.6.40〜（4.x）/ PT3 v5.0.09〜（5.x）。それより前は分からないので 0 のまま
+function features3FromVersion(v) {
+  const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v || ''); if (!m) return 0;
+  const n = (+m[1]) * 10000 + (+m[2]) * 100 + (+m[3]);
+  const all = FEAT_P2.LED32 | FEAT_P2.SOL_SING | FEAT_P2.PART_REDESIGN | FEAT_P2.STEP_PART | FEAT_P2.LED_CLAIM;
+  if (m[1] === '4' && n >= 40640) return all;
+  if (m[1] === '5' && n >= 50009) return all;
+  return 0;
+}
+
 // ============================================================================
 //  パート構成テーブル (v4.6.x / FEAT3_PART_REDESIGN)
 //  正本: ponkey-firmware/PONKEY_PT2_v4_5_34/PONKEY_V2_DATA_STRUCTURES.h と .ino
@@ -384,6 +395,10 @@ class Ponkey {
       this.caps.features  = d[1] || 0;
       this.caps.features2 = d[2] || 0;
       this.caps.version   = new TextDecoder().decode(d.slice(3));
+      // 2026-12-10: features3 は MIDI の State Sync（つながって 0.5 秒後に一度だけ）でしか届かない。アプリが MIDI の通知を
+      //   受け始める前に送られると取りこぼす（PT3 v5.0.09 で実際に起きた: 版は出るのに LED_CLAIM が無いと判断された）。
+      //   届いていなければ、全機能を名乗ると分かっている版から補う。あとで CC が届けばそちらで上書きされる。
+      if (!this.caps.features3) this.caps.features3 = features3FromVersion(this.caps.version);
       this._emit('caps', this.caps);
     } else if (cat === DBG_CAT.SYSTEM && ev === SYS_EV.CLAIM) {
       this._emit('claim', { grid: !!(d[0] & 1), partKeys: !!(d[0] & 2), leds: !!(d[0] & 4) });
