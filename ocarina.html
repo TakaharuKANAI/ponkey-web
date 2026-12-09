@@ -412,13 +412,16 @@ $('btnConnect').onclick = async () => {
     // 本体の鍵で吹いた音 = 本体から返ってくる NoteOn。ドラム (ch10) は音高でないので聞かない
     let u = null;
     p.on('note', ({ on, ch, note }) => { if (on && ch !== 9 && u) input(note, 'pk', u); });
+    // 押した鍵の光は、本体が知らせる鍵番号そのままで（2026-12-10）。音高から引き直すとパートの音域のずれ（Melody は +1 オクターブ）で
+    // 1オクターブ上の鍵が光っていた。デバッグの KEY 購読（keyEvents）が要る
+    p.on('keydown', ({ key }) => { if (u && key < 16) u.touch[key] = performance.now() + 400; });
     // 本体が今のパートを知らせる CC（つないだ直後の同期と、本体でパートを押したとき）
     p.on('cc', ({ cc, val, ch }) => { if (ch === 0 && cc <= 6 && val === 127) { home = cc; if (u) { u.home = cc; u.mode = cc; } } });
     let home = null;
     p.on('disconnect', () => { if (u) { u.held = null; removeUnit(u); } });
     // 本体の Fn 2秒長押しで claim が外れたら、その台は本体の光に戻す（取り直さない）
     p.on('claim', c => { if (u && u.lit && !c.leds) { u.lit = false; u.noLight = true; } });
-    await p.connect({ debug: true });       // デバッグサービスも: 音の長さだけ鍵を浮かせる（solHold）のに要る
+    await p.connect({ debug: true, keyEvents: true });   // デバッグサービスも: 音の長さだけ鍵を浮かせる（solHold）・押した鍵の番号に要る
     u = addUnit(p, p.device && p.device.name); u.home = u.mode = home;
   } catch (e) { console.warn(e); }
 };
@@ -755,7 +758,6 @@ function input(n, from, u = null) {
     else { audio(); ocarinaAny(n, ac.currentTime, .42); }
     hit(v, n, .4);
   } else if (!samOn(u)) { audio(); ocarinaAny(n, ac.currentTime, .42); }       // 本体はミュート中なのでアプリが鳴らす
-  if (from === 'pk' && u && keyOf(n) != null) u.touch[keyOf(n)] = performance.now() + 400;   // 押した台の光
   simTap('mel', keyOf(n), .4);
   flash(n);
   const s = songs.find(sg => matches(sg.trigger));
