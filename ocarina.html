@@ -126,6 +126,8 @@
   /* つないだ台 */
   #units{width:min(760px,100%);display:none;flex-wrap:wrap;gap:6px}
   #units.on{display:flex}
+  #units .lt{font-size:10.5px;color:var(--dim);letter-spacing:.04em;margin:0 4px;cursor:help}
+  #units .lt.app{color:var(--teal)}
   .unit{display:flex;align-items:center;gap:8px;border:1px solid var(--line);padding:4px 6px 4px 8px;font-size:12px;transition:background .08s}
   .unit.tap{background:rgba(111,176,184,.22)}
   .unit .no{color:var(--teal);font-weight:600}
@@ -426,7 +428,7 @@ function renderUnits() {
   box.classList.toggle('on', units.length > 0);
   for (const u of units) {
     const d = document.createElement('div'); d.className = 'unit'; u.el = d;
-    d.innerHTML = `<span class="no"></span><span class="nm"></span><i class="dot"></i><select class="pt" title="Change the part this unit plays (picking a part another unit has swaps them)"></select><button title="Disconnect">×</button>`;
+    d.innerHTML = `<span class="no"></span><span class="nm"></span><i class="dot"></i><span class="lt"></span><select class="pt" title="Change the part this unit plays (picking a part another unit has swaps them)"></select><button title="Disconnect">×</button>`;
     const P = window.Ponkey && Ponkey.PARTS, pm = u.part != null ? seatMode(u.part) : null;
     const col = seatRgb(u.part) && canLight(u) ? seatRgb(u.part) : P && pm != null && P[pm] && canColor(u) ? P[pm].rgb : null;
     d.querySelector('.dot').style.background = col || 'transparent';
@@ -1170,6 +1172,23 @@ function lightLoop() {
   }
 }
 setInterval(lightLoop, 50);
+// 台ごとに「光を誰が持っているか」と、持てないときの理由を出す（2026-12-10。PT3 で席の色にならず、原因が画面から分からなかった）
+function lightWhy(u) {
+  const pk = u.pk, c = (pk && pk.caps) || {};
+  const fw = c.version ? 'FW ' + c.version : 'FW ?';
+  if (u.lit) return ['Light: app', `${fw}. This unit shows the app's colors`];
+  if (u.noLight) return ['Light: unit', `${fw}. Released on the unit (Fn held 2 s). Reconnect to give it back to the app`];
+  if (!pk || !pk.dbgCmdChar) return ['Light: unit', `${fw}. No debug link to this unit, so the app cannot hold its lights`];
+  if (!c.features3) return ['Light: unit', `${fw}. The unit has not reported its features yet`];
+  if (!pk.hasFeature('LED_CLAIM')) return ['Light: unit', `${fw}, features3=0x${c.features3.toString(16)}. Needs PT2 v4.6.40 / PT3 v5.0.09 or later`];
+  return ['Light: unit', fw];
+}
+setInterval(() => units.forEach(u => {
+  const e = u.el && u.el.querySelector('.lt'); if (!e) return;
+  const [t, why] = lightWhy(u);
+  if (e.textContent !== t) e.textContent = t;
+  e.title = why; e.classList.toggle('app', t === 'Light: app');
+}), 500);
 
 function liveLoop() {
   const dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
