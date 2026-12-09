@@ -414,7 +414,7 @@ $('btnConnect').onclick = async () => {
     p.on('note', ({ on, ch, note }) => { if (on && ch !== 9 && u) input(note, 'pk', u); });
     // 押した鍵の光は、本体が知らせる鍵番号そのままで（2026-12-10）。音高から引き直すとパートの音域のずれ（Melody は +1 オクターブ）で
     // 1オクターブ上の鍵が光っていた。デバッグの KEY 購読（keyEvents）が要る
-    p.on('keydown', ({ key }) => { if (u && key < 16) u.touch[key] = performance.now() + 400; });
+    p.on('keydown', ({ key }) => { if (u && key < 16 && !busy) { u.touch[key] = performance.now() + 400; simTap('mel', key, .4); } });
     // 本体が今のパートを知らせる CC（つないだ直後の同期と、本体でパートを押したとき）
     p.on('cc', ({ cc, val, ch }) => { if (ch === 0 && cc <= 6 && val === 127) { home = cc; if (u) { u.home = cc; u.mode = cc; } } });
     let home = null;
@@ -758,7 +758,7 @@ function input(n, from, u = null) {
     else { audio(); ocarinaAny(n, ac.currentTime, .42); }
     hit(v, n, .4);
   } else if (!samOn(u)) { audio(); ocarinaAny(n, ac.currentTime, .42); }       // 本体はミュート中なのでアプリが鳴らす
-  simTap('mel', keyOf(n), .4);
+  if (from !== 'pk') simTap('mel', keyOf(n), .4);   // 本体の鍵は keydown で鍵番号のまま映す（音高から引くと1オクターブずれる）
   flash(n);
   const s = songs.find(sg => matches(sg.trigger));
   if (s) {
