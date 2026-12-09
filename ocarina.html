@@ -1150,7 +1150,8 @@ function unitFrame(u, now) {
   const f = [], part = u.part, dark = !part || (!busy && part !== 'mel');
   for (let k = 0; k < 16; k++) {
     let v = [0, 0, 0];
-    if (!dark) { const { c, a } = keyLight(part, k, now); v = c.map(x => Math.round(x * a)); }
+    // 本体は鳴っている鍵だけ光らせ、それ以外は消す（2026-12-10 ユーザー指示）。画面のシミュレータの薄い地色・曲頭の一斉の光は本体には送らない
+    if (!dark) { const { c, e } = keyLight(part, k, now); v = c.map(x => Math.round(x * e)); }
     if (now < u.touch[k]) { const m = partRgb('mel'); v = v.map((x, i) => Math.max(x, m[i])); }
     f.push(v);
   }
