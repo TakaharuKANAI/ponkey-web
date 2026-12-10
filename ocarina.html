@@ -423,6 +423,12 @@ $('btnConnect').onclick = async () => {
     p.on('claim', c => { if (u && u.lit && !c.leds) { u.lit = false; u.noLight = true; } });
     await p.connect({ debug: true, keyEvents: true });   // デバッグサービスも: 音の長さだけ鍵を浮かせる（solHold）・押した鍵の番号に要る
     u = addUnit(p, p.device && p.device.name); u.home = u.mode = home;
+    // 本体がドラム（P1）のままだと鍵の音が ch10 で来て、合言葉にも五線譜にも入らない（書き換え直後の本体は P1 で起きる）。
+    // 今のパートの知らせ（State Sync）は取りこぼすこともあるので、少し待っても分からないかドラムなら、メロディのパートへ移す
+    setTimeout(() => {
+      if (!u || !units.includes(u) || busy || !canColor(u)) return;
+      if (u.home == null || u.home === 0) { u.home = PART_MODE.mel; u.mode = null; setMode(u, u.home); }
+    }, 1500);
   } catch (e) { console.warn(e); }
 };
 function renderUnits() {
