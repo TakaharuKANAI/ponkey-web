@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>BELLS</title>
+<meta name="theme-color" content="#0e0f12">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BELLS">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<script>if('serviceWorker'in navigator)addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  /* ダーク系の共通トーン（sound-set / drawing / ocarina と同じ :root）。
+     ハンドベル式の合奏: メロディの音を PONKEY 1台 = 1人 に配り、自分の鍵が光ったら押す */
+  :root{
+    --bg:#0e0f12; --panel:#15171b; --line:#272a30; --txt:#cbced4; --dim:#6b6f76;
+    --teal:#6fb0b8; --red:#c96a5e;
+  }
+  *{box-sizing:border-box;border-radius:0}
+  html,body{height:100%}
+  body{font-family:'Inter',-apple-system,sans-serif;margin:0;background:var(--bg);color:var(--txt);
+       font-size:13px;font-weight:300;letter-spacing:.01em;-webkit-font-smoothing:antialiased;
+       display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:none}
+  header{flex:none;background:var(--bg);border-bottom:1px solid var(--line);
+         padding:8px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  h1{font-size:19px;margin:0 10px 0 0;font-weight:400;letter-spacing:.08em}
+  button,select{font:inherit;font-weight:400;font-size:12.5px;letter-spacing:.04em;padding:7px 12px;
+         border:1px solid var(--line);background:transparent;color:var(--txt);cursor:pointer;transition:background .12s,border-color .12s}
+  select{background:var(--bg)}
+  button:hover{background:#1c1f25;border-color:#3a3f47}
+  button:disabled{opacity:.4;cursor:default}
+  button.primary{border-color:var(--teal);color:var(--teal)}
+  button.on{border-color:var(--teal);color:var(--teal);background:rgba(111,176,184,.12)}
+  .pill{font-size:11px;font-weight:500;padding:3px 10px;border:1px solid var(--line);color:var(--dim);letter-spacing:.04em}
+  .pill.ok{color:var(--teal);border-color:var(--teal)}
+  .sep{width:1px;height:22px;background:var(--line);margin:0 2px}
+  .grow{flex:1}
+  .hint{color:var(--dim);font-size:12px}
+  main{flex:1;overflow:auto;padding:16px 18px 30px;display:flex;flex-direction:column;gap:16px;max-width:1100px;width:100%;margin:0 auto}
+  .box{border:1px solid var(--line);background:var(--panel);padding:14px 16px}
+  .lbl{font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase;margin-bottom:10px}
+  #songs{display:flex;flex-wrap:wrap;gap:8px}
+  #songs button .sub{color:var(--dim);margin-left:6px;font-size:11.5px}
+  #songs button.on .sub{color:var(--teal)}
+  #stage{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+  #now{font-size:44px;font-weight:300;letter-spacing:.04em;min-width:120px}
+  #nowWho{font-size:15px}
+  #status{color:var(--dim)}
+  #lane{width:100%;height:150px;display:block;background:#111317;border:1px solid var(--line)}
+  #players{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+  .pl{border:1px solid var(--line);background:#111317;padding:10px 12px;border-left:4px solid var(--c);transition:background .12s}
+  .pl.turn{background:#1b1e24}
+  .pl .hd{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .pl .nm{font-weight:500;color:var(--c)}
+  .pl .dev{color:var(--dim);font-size:11.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pl .hd button{padding:3px 8px;font-size:11px}
+  .bells{display:flex;flex-wrap:wrap;gap:6px}
+  .bell{min-width:52px;padding:8px 6px;text-align:center;border:1px solid var(--line);cursor:pointer;user-select:none;
+        font-size:14px;font-weight:400;transition:background .08s,border-color .08s}
+  /* どの鍵かを 4×4 の小さな図で（上が本体の奥） */
+  .mg{display:grid;grid-template-columns:repeat(4,5px);gap:1px;width:23px;margin:5px auto 0}
+  .mg i{width:5px;height:5px;background:#2a2e35}
+  .mg i.k{background:var(--c)}
+  .bell.now .mg i{background:rgba(0,0,0,.22)} .bell.now .mg i.k{background:#0e0f12}
+  .bell.soon{border-color:var(--c)}
+  .bell.now{background:var(--c);color:#0e0f12;border-color:var(--c)}
+  .bell.hit{background:#fff;color:#0e0f12}
+  .pl .sc{color:var(--dim);font-size:11.5px;margin-top:6px}
+  footer{flex:none;border-top:1px solid var(--line);padding:6px 14px;color:var(--dim);font-size:11px}
+</style>
+</head>
+<body>
+<header>
+  <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
+  <h1>BELLS</h1>
+  <button class="primary" id="btnConnect">Connect</button>
+  <span class="pill" id="conn">Offline</span>
+  <span class="sep"></span>
+  <span class="hint">Players</span>
+  <select id="selPlayers" title="How many players. PONKEYs join as players 1, 2, 3… in the order you connect them. Players without a PONKEY tap their bells on the screen"></select>
+  <span class="sep"></span>
+  <button id="btnWait" title="The song waits until the right bell rings. Good for small children">Wait for me</button>
+  <button id="btnTempo" title="The band keeps playing. Ring your bell when it lights">Keep going</button>
+  <select id="selSpeed" title="Speed of the band in Keep going"></select>
+  <span class="sep"></span>
+  <button id="btnSound" title="Where the bells ring: the app (this device) or each PONKEY's own speaker">Sound: App</button>
+  <span class="grow"></span>
+  <button id="btnStart" class="primary" disabled>Start</button>
+  <button id="btnStop" disabled>Stop</button>
+</header>
+<main>
+  <div class="box">
+    <div class="lbl">Song</div>
+    <div id="songs"></div>
+  </div>
+  <div class="box">
+    <div id="stage">
+      <div id="now">–</div>
+      <div><div id="nowWho">Pick a song</div><div id="status">Each player gets a few bells. When your key lights up, ring it.</div></div>
+    </div>
+    <canvas id="lane" style="margin-top:12px"></canvas>
+  </div>
+  <div id="players"></div>
+</main>
+<footer>Bell sound: Fluid R3 GM (Frank Wen et al.) via gleitz/midi-js-soundfonts, CC BY 3.0</footer>
+
+<script src="ponkey.js?v=20261210"></script>
+<script src="bells-songs.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const nn = n => NAMES[n % 12] + (Math.floor(n / 12) - 1);           // C4 = 真ん中のド
+const MAX_UNITS = 6;
+// 人ごとの色（クリスマス寄り・互いに見分けやすい6色）。画面のカードの線と、その人の鍵の光
+const PLAYER_RGB = [[255,40,40],[40,210,80],[255,176,32],[60,120,255],[255,255,255],[255,64,170]];
+const PLAYER_NAME = ['Red','Green','Gold','Blue','White','Pink'];
+// 鍵の置き場所（0 = 左上、行ごと）。真ん中の段から使い、低い音が左
+const KEY_ORDER = [5,6,4,7,9,10,8,11,1,2,0,3,13,14,12,15];
+const LIVE_CH = (window.Ponkey && Ponkey.PASSTHRU_CH) || 15;        // ch16 パススルー = 本体の内蔵音源
+const GM_BELL = 14;                                                 // Tubular Bells
+const HIT_WIN = .2;                                                 // 「伴奏が進む」で当たりとみなすずれ（秒）
+
+const PREF_STORE = 'ponkey_bells_pref_v1';
+const load = (k, d) => { try { return Object.assign(d, JSON.parse(localStorage.getItem(k)) || {}); } catch (_) { return d; } };
+const pref = load(PREF_STORE, { players: 4, mode: 'wait', speed: .85, sam: false });
+const save = () => { try { localStorage.setItem(PREF_STORE, JSON.stringify(pref)); } catch (_) {} };
+
+// ============================================================ 曲
+let songs = (window.BELLS_SONGS || []).map(s => ({ ...s }));
+let song = null;
+// OCARINA の鍵を覚えている端末なら、そちらの曲（暗号文）からクリスマスの2曲も出す。平文はこのリポジトリに置かない
+const EXTRA = { xmas_rudolph: 'Rudolph', xmas_mariah: 'All I Want' };
+async function loadExtras() {
+  const raw = localStorage.getItem('ponkey_ocarina_key_v1'); if (!raw) return;
+  try {
+    await new Promise((ok, ng) => { const s = document.createElement('script'); s.src = 'ocarina-data.js'; s.onload = ok; s.onerror = ng; document.head.appendChild(s); });
+    const S = window.OCARINA_SEALED, b64 = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('raw', b64(raw), 'AES-GCM', false, ['decrypt']);
+    const data = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(S.iv) }, key, b64(S.ct))));
+    for (const s of data.songs || []) {
+      if (!EXTRA[s.id] || !s.full) continue;
+      const tr = s.full.tracks, mel = tr.find(t => t.role === 'mel'); if (!mel) continue;
+      songs.push({ id: s.id, title: s.title, en: EXTRA[s.id], bpm: s.full.bpm, meter: s.full.meter || 4, len: s.full.len,
+        mel: mel.notes, acc: tr.filter(t => !['mel', 'melHigh', 'drumbg', 'choir'].includes(t.role)) });
+    }
+    renderSongs();
+  } catch (_) {}
+}
+function renderSongs() {
+  const box = $('songs'); box.innerHTML = '';
+  for (const s of songs) {
+    const b = document.createElement('button');
+    b.innerHTML = `<span></span><span class="sub"></span>`;
+    b.firstChild.textContent = s.title; b.lastChild.textContent = s.en;
+    b.classList.toggle('on', song === s);
+    b.onclick = () => { if (!running) pickSong(s); };
+    box.appendChild(b);
+  }
+}
+
+// ============================================================ 人と鐘の割り振り
+// 曲に出てくる音を、出番の数がそろうように人へ配る。1人の持つ鐘は鍵の真ん中の段から左→右に低→高で置く
+let players = [];                 // { i, rgb, name, bells:[{n, key}], unit, hits, total }
+function playerCount() { return Math.max(pref.players, units.length, song ? Math.ceil(pitchesOf(song).length / 16) : 1); }
+function pitchesOf(s) { return [...new Set(s.mel.map(x => x[2]))].sort((a, b) => a - b); }
+function assign() {
+  const N = playerCount(), old = players;
+  players = Array.from({ length: N }, (_, i) => ({ i, rgb: PLAYER_RGB[i % 6], name: PLAYER_NAME[i % 6], bells: [], unit: units[i] || null, hits: 0, total: 0 }));
+  if (song) {
+    // 出てくる回数の多い音から順に、いま受け持ちの少ない人へ（出番の数をそろえる。同じなら鐘の少ない人・番号の小さい人）
+    const cnt = new Map(); song.mel.forEach(x => cnt.set(x[2], (cnt.get(x[2]) || 0) + 1));
+    const load = players.map(() => 0);
+    [...cnt.keys()].sort((a, b) => cnt.get(b) - cnt.get(a) || a - b).forEach(n => {
+      let best = 0;
+      players.forEach((p, i) => { if (p.bells.length >= 16) return;
+        if (load[i] < load[best] || (load[i] === load[best] && p.bells.length < players[best].bells.length)) best = i; });
+      players[best].bells.push({ n }); load[best] += cnt.get(n);
+    });
+    players.forEach(p => p.bells.sort((a, b) => a.n - b.n));
+    for (const p of players) {
+      const keys = KEY_ORDER.slice(0, p.bells.length).sort((a, b) => a - b);
+      p.bells.forEach((b, j) => b.key = keys[j]);
+      p.total = song.mel.filter(x => p.bells.some(b => b.n === x[2])).length;
+    }
+  }
+  bellOf.clear(); players.forEach(p => p.bells.forEach(b => bellOf.set(b.n, { p, b })));
+  for (const u of units) u.player = players.find(p => p.unit === u) || null;
+  renderPlayers();
+}
+const bellOf = new Map();         // 音高 → { p, b }
+function renderPlayers() {
+  const box = $('players'); box.innerHTML = '';
+  for (const p of players) {
+    const d = document.createElement('div'); d.className = 'pl'; d.style.setProperty('--c', `rgb(${p.rgb})`);
+    d.innerHTML = `<div class="hd"><span class="nm"></span><span class="dev"></span><button title="Flash this PONKEY so the player can find it">Find</button></div><div class="bells"></div><div class="sc"></div>`;
+    d.querySelector('.nm').textContent = `${p.i + 1} ${p.name}`;
+    d.querySelector('.dev').textContent = p.unit ? p.unit.label : 'screen (tap the bells)';
+    const fb = d.querySelector('button'); fb.disabled = !p.unit; fb.onclick = () => findFlash(p);
+    const bx = d.querySelector('.bells');
+    for (const b of p.bells) {
+      const e = document.createElement('div'); e.className = 'bell';
+      e.innerHTML = `<span></span><span class="mg">${Array.from({ length: 16 }, (_, k) => `<i${k === b.key ? ' class="k"' : ''}></i>`).join('')}</span>`;
+      e.firstChild.textContent = nn(b.n);
+      e.title = `Key ${b.key + 1} (counted from the top left, row by row)`;
+      e.onpointerdown = ev => { ev.preventDefault(); ring(p, b); };
+      b.el = e; bx.appendChild(e);
+    }
+    if (!p.bells.length) bx.innerHTML = '<span class="hint">' + (song ? 'No bells in this song' : 'Pick a song') + '</span>';
+    p.el = d; p.scEl = d.querySelector('.sc'); box.appendChild(d);
+  }
+  showScore();
+}
+function showScore() {
+  for (const p of players) if (p.scEl) p.scEl.textContent = song ? (pref.mode === 'tempo' && (running || doneAt) ? `${p.hits} / ${p.total} on time` : `${p.total} notes in this song`) : '';
+}
+
+// ============================================================ 音
+let ac = null, master = null;
+function audio() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    master = ac.createGain(); master.gain.value = .9;
+    const comp = ac.createDynamicsCompressor(); master.connect(comp).connect(ac.destination);
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+const hz = n => 440 * Math.pow(2, (n - 69) / 12);
+const SAMP = {}, SAMP_LOADING = {};
+let sampIndex = null;
+async function loadVoice(gm) {
+  if (SAMP[gm] || SAMP_LOADING[gm]) return SAMP_LOADING[gm];
+  return (SAMP_LOADING[gm] = (async () => {
+    sampIndex ||= await fetch('sounds/gm/index.json').then(r => r.json()).catch(() => ({}));
+    const keys = sampIndex[gm]; if (!keys) return;
+    const ctx = audio();
+    const bufs = await Promise.all(keys.map(m => fetch(`sounds/gm/${gm}/${m}.m4a`).then(r => r.arrayBuffer())
+      .then(a => new Promise((ok, ng) => ctx.decodeAudioData(a, ok, ng))).then(b => [m, b]).catch(() => null)));
+    const got = bufs.filter(Boolean); if (got.length) SAMP[gm] = got;
+  })());
+}
+// 録音で鳴らす（無ければ false）。鐘は録音の長さまで鳴らしきる
+function sample(gm, n, t, dur, level, ring = false) {
+  const set = SAMP[gm]; if (!set) return false;
+  let best = set[0]; for (const x of set) if (Math.abs(x[0] - n) < Math.abs(best[0] - n)) best = x;
+  const [m, buf] = best, rate = Math.pow(2, (n - m) / 12), natural = buf.duration / rate;
+  const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; src.playbackRate.value = rate;
+  const end = ring ? t + natural : t + Math.min(natural, Math.max(.1, dur));
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + .005);
+  if (!ring) { g.gain.setValueAtTime(level, end); g.gain.linearRampToValueAtTime(0, end + .15); }
+  src.connect(g).connect(master); src.start(t); src.stop(Math.min(t + natural, end + .16));
+  return true;
+}
+// 録音が読めていないときの鐘（FM）
+function fmBell(n, t, level) {
+  const f = hz(n), o = ac.createOscillator(), m = ac.createOscillator(), mg = ac.createGain(), g = ac.createGain();
+  o.frequency.value = f; m.frequency.value = f * 3.5;
+  mg.gain.setValueAtTime(f * 2.2, t); mg.gain.exponentialRampToValueAtTime(f * .05, t + .4);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + .003); g.gain.exponentialRampToValueAtTime(.0001, t + 2.2);
+  m.connect(mg).connect(o.frequency); o.connect(g).connect(master);
+  o.start(t); m.start(t); o.stop(t + 2.3); m.stop(t + 2.3);
+}
+function bellSound(p, n) {
+  if (pref.sam && p.unit) { unitBell(p.unit, n); return; }
+  audio(); const t = ac.currentTime + .005;
+  if (!sample(GM_BELL, n, t, 2, .55, true)) fmBell(n, t, .25);
+}
+// 伴奏の役 → 音色（録音）。打楽器は短いノイズ
+const ACC_GM = { accomp: 0, piano: 0, counter: 73, horn: 60, strings: 48, bg: 48 };
+const ACC_LEVEL = { accomp: .16, piano: .14, counter: .12, horn: .1, strings: .08, bg: .07 };
+let noiseBuf = null;
+function shaker(t, vel, kick = false) {
+  if (kick) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(45, t + .12);
+    g.gain.setValueAtTime(.35 * vel / 127, t); g.gain.exponentialRampToValueAtTime(.0001, t + .2);
+    o.connect(g).connect(master); o.start(t); o.stop(t + .22); return;
+  }
+  if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate * .2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noiseBuf; f.type = 'highpass'; f.frequency.value = 6500;
+  g.gain.setValueAtTime(.09 * vel / 127, t); g.gain.exponentialRampToValueAtTime(.0001, t + .08);
+  s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + .1);
+}
+function accNote(role, n, t, dur, vel) {
+  if (role === 'drum' || role === 'kick') { shaker(t, vel, role === 'kick' || n <= 36); return; }
+  const gm = ACC_GM[role] ?? 0, lv = (ACC_LEVEL[role] ?? .1) * vel / 127;
+  if (!sample(gm, n, t, dur, lv)) {
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = 'triangle'; o.frequency.value = hz(n);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lv * .8, t + .01); g.gain.setValueAtTime(lv * .8, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + .1);
+    o.connect(g).connect(master); o.start(t); o.stop(t + dur + .12);
+  }
+}
+
+// ============================================================ PONKEY
+const units = [];                 // { pk, label, lit, player, ledLast, ledBusy, flashUntil, findUntil }
+function writeMIDI(u, s, d1, d2) { if (u && u.pk && u.pk.midiChar) Promise.resolve(u.pk.sendMIDI(s, d1, d2)).catch(() => {}); }
+function setConn() {
+  const n = units.length;
+  $('conn').className = 'pill ' + (n ? 'ok' : ''); $('conn').textContent = n ? `${n} connected` : 'Offline';
+  $('btnConnect').textContent = n ? `+ PONKEY (${n}/${MAX_UNITS})` : 'Connect';
+  $('btnConnect').disabled = n >= MAX_UNITS;
+}
+$('btnConnect').onclick = async () => {
+  if (units.length >= MAX_UNITS) return;
+  audio();
+  const p = new Ponkey(); let u = null;
+  // 押された鍵は本体が鍵番号で知らせる（デバッグの KEY）。グリッドをアプリが持つので本体自身は鳴らさない
+  p.on('keydown', ({ key }) => { if (!u || !u.player) return; const b = u.player.bells.find(x => x.key === key); if (b) ring(u.player, b); else u.flashKey = { key, until: performance.now() + 150 }; });
+  p.on('disconnect', () => { const i = units.indexOf(u); if (i >= 0) units.splice(i, 1); setConn(); assign(); });
+  p.on('claim', c => { if (u && !c.grid) u.lost = true; });   // 本体の Fn 2秒長押しで外れた
+  try {
+    await p.connect({ debug: true, keyEvents: true });
+    u = { pk: p, label: (p.device && p.device.name) || 'PONKEY', lit: false, ledLast: '', ledBusy: false };
+    units.push(u); setConn();
+    // 鍵を押しても本体の音・ソレノイドは動かさない（grid）、光もアプリが持つ（leds。対応ファームだけ効く）
+    setTimeout(() => { Promise.resolve(p.claim({ grid: true, leds: true })).catch(() => {}); u.lit = true; if (pref.sam) prepUnitSound(u); }, 600);
+    assign(); const pl = players.find(x => x.unit === u); if (pl) findFlash(pl);
+  } catch (e) { console.warn(e); }
+};
+function prepUnitSound(u) {
+  writeMIDI(u, 0xB0, 0x55, 0);                    // 内蔵音源のミュートを外す
+  writeMIDI(u, 0xC0 | LIVE_CH, GM_BELL, GM_BELL);
+  writeMIDI(u, 0xB0 | LIVE_CH, 7, 115); writeMIDI(u, 0xB0 | LIVE_CH, 91, 80);
+}
+function unitBell(u, n) {
+  writeMIDI(u, 0x90 | LIVE_CH, n, 110);
+  setTimeout(() => writeMIDI(u, 0x80 | LIVE_CH, n, 0), 1500);
+}
+function findFlash(p) { if (p.unit) p.unit.findUntil = performance.now() + 1800; }
+
+// 台ごとの光（16鍵 × RGB）。自分の鐘の鍵だけ: ふだんは薄く / もうすぐ = 中くらい / いま = 明るく点滅 / 鳴らした瞬間 = 白
+const scale = (c, a) => c.map(x => Math.round(x * a));
+function unitFrame(u, now) {
+  const f = Array.from({ length: 16 }, () => [0, 0, 0]), p = u.player; if (!p) return f;
+  if (u.findUntil > now) {                              // Find: その人の色で全鍵を点滅
+    const on = Math.floor((u.findUntil - now) / 220) % 2 === 0;
+    return f.map(() => on ? p.rgb.slice() : [0, 0, 0]);
+  }
+  if (doneAt && now - doneAt < 2500) {                  // 終わり: きらめき
+    return f.map((_, k) => Math.random() < .35 ? scale(PLAYER_RGB[(k + Math.floor(now / 180)) % 6], .8) : [0, 0, 0]);
+  }
+  for (const b of p.bells) {
+    const st = bellState(p, b, now);
+    let c = st === 'now' ? scale(p.rgb, pref.mode === 'wait' ? .55 + .45 * Math.abs(Math.sin(now / 180)) : 1)
+          : st === 'soon' ? scale(p.rgb, .3) : scale(p.rgb, .07);
+    if (b.flashUntil > now) c = [255, 255, 255];
+    f[b.key] = c;
+  }
+  if (u.flashKey && u.flashKey.until > now) f[u.flashKey.key] = [40, 40, 40];
+  return f;
+}
+function lightLoop() {
+  const now = performance.now();
+  for (const u of units) {
+    if (!u.lit || u.ledBusy || !u.pk.dbgCmdChar) continue;
+    const f = unitFrame(u, now), key = f.join('|');
+    if (key === u.ledLast) continue;
+    u.ledLast = key; u.ledBusy = true;
+    Promise.resolve(u.pk.ledFrame(f)).catch(() => {}).finally(() => { u.ledBusy = false; });
+  }
+}
+setInterval(lightLoop, 50);
+
+// ============================================================ 演奏
+let running = false, idx = 0, t0 = 0, doneAt = 0, accTimer = 0, accPos = [], raf = 0;
+const songTime = () => running && pref.mode === 'tempo' ? (ac.currentTime - t0) * pref.speed : 0;
+// その鐘のいまの状態: 'now'（鳴らす番）/ 'soon'（次）/ ''
+function bellState(p, b, now) {
+  if (!running || !song) return '';
+  if (pref.mode === 'wait') {
+    const cur = song.mel[idx], nxt = song.mel[idx + 1];
+    if (cur && cur[2] === b.n) return 'now';
+    if (nxt && nxt[2] === b.n) return 'soon';
+    return '';
+  }
+  const s = songTime(), lead = 60 / song.bpm;          // 1拍前から「もうすぐ」
+  for (const x of song.mel) {
+    if (x[2] !== b.n || x.hit) continue;
+    if (x[0] - .08 <= s && s <= x[0] + Math.max(.12, Math.min(x[1], .5))) return 'now';
+    if (x[0] - lead <= s && s < x[0] - .08) return 'soon';
+    if (x[0] > s + lead) break;
+  }
+  return '';
+}
+function ring(p, b) {
+  bellSound(p, b.n);
+  const now = performance.now(); b.flashUntil = now + 140;
+  if (b.el) { b.el.classList.add('hit'); setTimeout(() => b.el && b.el.classList.remove('hit'), 140); }
+  if (!running || !song) return;
+  if (pref.mode === 'wait') {
+    const cur = song.mel[idx];
+    if (cur && cur[2] === b.n) { p.hits++; idx++; if (idx >= song.mel.length) finish(); }
+    return;
+  }
+  const s = songTime(), win = HIT_WIN * pref.speed;
+  let best = null;
+  for (const x of song.mel) if (x[2] === b.n && !x.hit && Math.abs(x[0] - s) <= win && (!best || Math.abs(x[0] - s) < Math.abs(best[0] - s))) best = x;
+  if (best) { best.hit = true; p.hits++; showScore(); }
+}
+function pickSong(s) {
+  song = s; doneAt = 0; renderSongs(); assign();
+  $('btnStart').disabled = false;
+  $('now').textContent = '–'; $('nowWho').textContent = s.title;
+  $('status').textContent = `${pitchesOf(s).length} bells for ${players.length} players. Ring your bells to try them, then press Start.`;
+  loadVoice(GM_BELL);
+}
+function start() {
+  if (!song) return;
+  audio(); stop(true);
+  song.mel.forEach(x => x.hit = false); players.forEach(p => p.hits = 0);
+  running = true; doneAt = 0; idx = 0;
+  $('btnStart').disabled = true; $('btnStop').disabled = false;
+  if (pref.mode === 'tempo') {
+    [0, 73, 48, 60].forEach(loadVoice);
+    // 伴奏は先頭から（前奏がそのまま数え）。少し先まで予約して流す
+    t0 = ac.currentTime + .4; accPos = song.acc.map(() => 0);
+    accTimer = setInterval(scheduleAcc, 60); scheduleAcc();
+  }
+  showScore(); tick();
+}
+function scheduleAcc() {
+  if (!running) return;
+  const horizon = songTime() + .35 * pref.speed;
+  song.acc.forEach((tr, i) => {
+    while (accPos[i] < tr.notes.length && tr.notes[accPos[i]][0] < horizon) {
+      const [t, d, n, v] = tr.notes[accPos[i]++];
+      const at = t0 + t / pref.speed;
+      if (at >= ac.currentTime - .02) accNote(tr.role, n, Math.max(at, ac.currentTime), d / pref.speed, v ?? 100);
+    }
+  });
+  if (songTime() > song.len) finish();
+}
+function finish() {
+  running = false; doneAt = performance.now(); clearInterval(accTimer);
+  $('btnStart').disabled = false; $('btnStop').disabled = true;
+  const hit = players.reduce((a, p) => a + p.hits, 0), tot = song.mel.length;
+  $('now').textContent = '✦'; $('nowWho').textContent = 'Merry Christmas!';
+  $('status').textContent = pref.mode === 'tempo' ? `${hit} of ${tot} notes on time.` : `You played all ${tot} notes.`;
+  showScore(); renderTurn();
+}
+function stop(quiet) {
+  running = false; clearInterval(accTimer);
+  if (master && !quiet) { master.gain.setValueAtTime(0, ac.currentTime); master.gain.linearRampToValueAtTime(.9, ac.currentTime + .3); }
+  $('btnStart').disabled = !song; $('btnStop').disabled = true;
+  if (!quiet) { $('now').textContent = '–'; $('status').textContent = 'Stopped.'; renderTurn(); }
+}
+$('btnStart').onclick = start;
+$('btnStop').onclick = () => stop(false);
+
+// 画面: いまの番の人と音、カードと鐘の強調、流れてくる音（人の色）
+function renderTurn() {
+  const now = performance.now();
+  for (const p of players) {
+    let turn = false;
+    for (const b of p.bells) {
+      const st = bellState(p, b, now); if (st === 'now') turn = true;
+      if (b.el) { b.el.classList.toggle('now', st === 'now'); b.el.classList.toggle('soon', st === 'soon'); }
+    }
+    if (p.el) p.el.classList.toggle('turn', turn);
+  }
+  if (!running) return;
+  let cur = null;
+  if (pref.mode === 'wait') cur = song.mel[idx];
+  else { const s = songTime(); cur = song.mel.find(x => !x.hit && x[0] + .3 >= s); }
+  if (cur) {
+    const o = bellOf.get(cur[2]);
+    $('now').textContent = nn(cur[2]);
+    $('nowWho').textContent = o ? `${o.p.i + 1} ${o.p.name}` : '';
+    $('nowWho').style.color = o ? `rgb(${o.p.rgb})` : '';
+    $('status').textContent = pref.mode === 'wait' ? `Note ${idx + 1} of ${song.mel.length}` : `${Math.max(0, Math.floor(song.len - songTime()))} s left`;
+  }
+}
+const lane = $('lane'), lx = lane.getContext('2d');
+function drawLane() {
+  const dpr = devicePixelRatio || 1, W = lane.clientWidth, H = lane.clientHeight;
+  if (lane.width !== Math.round(W * dpr)) { lane.width = Math.round(W * dpr); lane.height = Math.round(H * dpr); }
+  lx.setTransform(dpr, 0, 0, dpr, 0, 0); lx.clearRect(0, 0, W, H);
+  const N = Math.max(1, players.length), rowH = (H - 10) / N, hitX = Math.round(W * .18);
+  players.forEach((p, i) => { lx.fillStyle = i % 2 ? '#121418' : '#101216'; lx.fillRect(0, 5 + i * rowH, W, rowH); });
+  lx.strokeStyle = '#3a3f47'; lx.beginPath(); lx.moveTo(hitX + .5, 0); lx.lineTo(hitX + .5, H); lx.stroke();
+  if (!song) return;
+  const tempo = pref.mode === 'tempo';
+  const s = tempo ? songTime() : 0, pps = 120;          // 1秒 = 120px（伴奏が進む）/ 1音 = 54px（待つ）
+  const from = tempo ? 0 : idx;
+  for (let j = from; j < song.mel.length; j++) {
+    const x = song.mel[j], o = bellOf.get(x[2]); if (!o) continue;
+    const X = tempo ? hitX + (x[0] - s) * pps : hitX + (j - idx) * 54;
+    if (X > W) break;
+    const w = tempo ? Math.max(8, x[1] * pps - 3) : 46;
+    if (X + w < 0) continue;
+    const y = 5 + o.p.i * rowH + 3, h = rowH - 6;
+    lx.globalAlpha = x.hit ? .25 : (tempo && x[0] < s - .3 ? .12 : 1);
+    lx.fillStyle = `rgb(${o.p.rgb})`; lx.fillRect(X, y, w, h);
+    if (h > 14 && w > 22) { lx.fillStyle = '#0e0f12'; lx.font = '500 11px Inter, sans-serif'; lx.textBaseline = 'middle'; lx.fillText(nn(x[2]), X + 4, y + h / 2); }
+  }
+  lx.globalAlpha = 1;
+}
+function tick() { renderTurn(); drawLane(); raf = requestAnimationFrame(tick); }
+cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
+
+// ============================================================ 設定
+for (let n = 1; n <= 6; n++) $('selPlayers').add(new Option(`${n}`, n));
+$('selPlayers').value = pref.players;
+$('selPlayers').onchange = () => { pref.players = +$('selPlayers').value; save(); if (!running) assign(); };
+[[.6, 'Slow'], [.75, 'Easy'], [.85, 'Medium'], [1, 'Full speed']].forEach(([v, t]) => $('selSpeed').add(new Option(t, v)));
+$('selSpeed').value = pref.speed;
+$('selSpeed').onchange = () => { pref.speed = +$('selSpeed').value; save(); };
+function showMode() {
+  $('btnWait').classList.toggle('on', pref.mode === 'wait'); $('btnTempo').classList.toggle('on', pref.mode === 'tempo');
+  $('selSpeed').style.display = pref.mode === 'tempo' ? '' : 'none';
+}
+$('btnWait').onclick = () => { if (running) return; pref.mode = 'wait'; save(); showMode(); showScore(); };
+$('btnTempo').onclick = () => { if (running) return; pref.mode = 'tempo'; save(); showMode(); showScore(); };
+function showSound() { $('btnSound').textContent = pref.sam ? 'Sound: PONKEY' : 'Sound: App'; $('btnSound').classList.toggle('on', pref.sam); }
+$('btnSound').onclick = () => {
+  pref.sam = !pref.sam; save(); showSound();
+  units.forEach(u => pref.sam ? prepUnitSound(u) : writeMIDI(u, 0xB0, 0x55, 127));
+};
+showMode(); showSound(); renderSongs(); assign(); loadExtras();
+</script>
+</body>
+</html>
