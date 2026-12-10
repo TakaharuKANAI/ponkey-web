@@ -948,11 +948,10 @@ function renderSongs() {
   for (const s of songs) {
     const d = document.createElement('div'); d.className = 'song';
     d.innerHTML = `<div><div class="t"></div><div class="s"></div></div><span class="sp"></span>
-      <span class="seq hide" title="Click to see how to play it"></span><button>Listen</button>`;
+      <span class="seq hide" title="Click to see the notes (C4 = middle C)"></span><button>Listen</button>`;
     d.querySelector('.t').textContent = nameOf(s);
-    const seq = d.querySelector('.seq'); // 穴で吹けない音を含む合言葉（クリスマスの曲）は、記号と音名を混ぜず全部音名で出す
-    const byHole = s.trigger.every(n => HOLES.some(h => h.note % 12 === n % 12));
-    seq.textContent = s.trigger.map(byHole ? symOf : n => nn(n).replace(/-?\d+$/, '')).join(' ');
+    const seq = d.querySelector('.seq'); // 合言葉は全曲とも音名＋オクターブで（C4 = 真ん中のド。2026-12-10 ユーザー指示）。判定はオクターブを見ない
+    seq.textContent = s.trigger.map(nn).join(' ');
     seq.onclick = () => seq.classList.toggle('hide');
     d.querySelector('button').onclick = () => { if (!busy) play(s); };
     box.appendChild(d);
