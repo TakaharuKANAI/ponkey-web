@@ -144,7 +144,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12c</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12d</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -345,11 +345,11 @@ const seatRgb = p => (SEATS && SEATS[p] && SEATS[p].rgb) || null;
 // 炎（2026-12-12、ユーザー指示「出ている音と光に対して炎っぽい揺らぎと色味に」「2個 LED があるんだから個別制御」）:
 // 席に fx: 'flame'（flame: 'red' | 'blue'）があると、曲のあいだ鳴っている鍵の光が炎になる。鳴っていない鍵は今までどおり消灯。
 //   ・鍵の下の2つの LED を別々に揺らす: 0 = 根元（深い色・ゆっくり）、1 = 先（明るい色・よくちらつく）
-//   ・音が終わったら熾火のように冷めながら消える（赤: 黄みのオレンジ → 深い赤、青: 白 → 深い青。450ms）
+//   ・音が終わったら熾火のように冷めながら消える（赤: オレンジ → 深い赤、青: 白 → 深い青。450ms）
 // 本体は LED32（v4.5.73〜）の台なら led32Frame で2つを個別に、無ければ2つの平均を ledFrame で送る。
 // 揺れは 60ms ごとに更新（BLE を詰まらせない）。シミュレータは鍵を左右半分ずつ塗って2つの LED を見せる
 const FLAME_PAL = {   // 熱 0〜1 → 色（明るさ込み。0 = 消灯）
-  red:  [[0, 0, 0], [120, 8, 0], [230, 45, 0], [255, 110, 0], [255, 175, 45]],
+  red:  [[0, 0, 0], [120, 8, 0], [230, 40, 0], [255, 85, 0], [255, 125, 5]],   // 明るい側も白っぽくせずオレンジ（2026-12-12 ユーザー指示）
   blue: [[0, 0, 0], [0, 10, 120], [20, 75, 240], [105, 165, 255], [215, 235, 255]],
 };
 const FLAME_TAIL = 450;
