@@ -149,7 +149,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12q</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12r</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -594,14 +594,29 @@ function keyMapper(part, notes) {
   const u = unitOf(part), mode = u && u.mode != null ? u.mode : seatMode(part);
   const P = window.Ponkey && Ponkey.PARTS && Ponkey.PARTS[mode];
   if (!P || !P.table || isKit(part)) return n => [keyOf(isBlack(n) ? n - 1 : n), isBlack(n)];
-  const white = n => (isBlack(n) ? n - 1 : n) - P.shift;
-  let off = 0, best = -1;
-  for (const o of [0, 12, -12, 24, -24, 36, -36]) {
-    let c = 0; for (const x of notes) if (P.table.includes(white(x[2]) + o)) c++;
-    if (c > best) { best = c; off = o; }
-  }
-  return n => {
-    const w = white(n) + off;
+  const white = n => (isBlack(n) ? n - 1 : n) - P.shift, fits = (n, o) => P.table.includes(white(n) + o);
+  // 2（同日ユーザー指示「案 2 も入れて」）: ずらす量を曲の途中で変えてよい。音（同時の和音はひとまとまり）ごとに
+  //   「収まらない音の数」＋「切り替えの手間」が一番小さくなる並びを選ぶ（動的計画法）。切り替えは休符（0.25 秒以上の空き）なら 0.6、
+  //   音が続いている途中なら 3。全曲で、鍵の上がり下がりが崩れる所 347 → 124、切り替え 54 回（2026-12-12 に曲データで試算）
+  const OFFS = [0, 12, -12, 24, -24, 36, -36], idx = notes.map((_, i) => i).sort((a, b) => notes[a][0] - notes[b][0] || notes[a][2] - notes[b][2]);
+  const groups = [];
+  for (const i of idx) { const g = groups[groups.length - 1]; if (g && Math.abs(notes[g[0]][0] - notes[i][0]) < 1e-6) g.push(i); else groups.push([i]); }
+  let cost = OFFS.map(() => 0), end = -1; const back = [];
+  groups.forEach((g, gi) => {
+    const sw = gi && notes[g[0]][0] - end >= .25 ? .6 : 3, bk = [], nc = [];
+    OFFS.forEach((o, oi) => {
+      let best = Infinity;
+      OFFS.forEach((_, pi) => { const c = cost[pi] + (pi === oi ? 0 : sw) + Math.abs(o) * 1e-4; if (c < best) { best = c; bk[oi] = pi; } });
+      nc[oi] = best + g.reduce((m, i) => m + (fits(notes[i][2], o) ? 0 : 1), 0);
+    });
+    back.push(bk); cost = nc;
+    for (const i of g) end = Math.max(end, notes[i][0] + notes[i][1]);
+  });
+  const off = new Array(notes.length).fill(0);
+  let oi = cost.indexOf(Math.min(...cost));
+  for (let gi = groups.length - 1; gi >= 0; gi--) { for (const i of groups[gi]) off[i] = OFFS[oi]; oi = back[gi][oi]; }
+  return (n, i) => {
+    const w = white(n) + (off[i] ?? 0);
     for (const d of [0, -12, 12, -24, 24, -36, 36]) { const k = P.table.indexOf(w + d); if (k >= 0) return [k, isBlack(n)]; }
     return [null, false];
   };
@@ -631,7 +646,7 @@ function pressKey(u, k, sec = 0) {
   }
   tapKey(u, k);
 }
-const hit = (u, n, sec = 0) => pressKey(u, keyMapper('mel', [[0, 0, n]])(n)[0], sec);
+const hit = (u, n, sec = 0) => pressKey(u, keyMapper('mel', [[0, 0, n]])(n, 0)[0], sec);
 function releaseAll(u) {
   if (!u || !u.held || !u.held.size) return;
   u.held.clear();
@@ -642,7 +657,7 @@ function holdTimes(notes, kf = keyOf) {
   const out = new Array(notes.length), next = new Map();
   const ord = notes.map((_, i) => i).sort((a, b) => notes[a][0] - notes[b][0]);
   for (let j = ord.length - 1; j >= 0; j--) {
-    const i = ord[j], [st, du, n] = notes[i], k = kf(n);
+    const i = ord[j], [st, du, n] = notes[i], k = kf(n, i);
     const nx = k == null || !next.has(k) ? Infinity : next.get(k);
     out[i] = Math.max(0, Math.min(du, nx - st - .07));
     if (k != null) next.set(k, st);
@@ -948,7 +963,7 @@ function input(n, from, u = null) {
     hit(v, n, .4);
   } else if (!samOn(u)) { audio(); ocarinaAny(n, ac.currentTime, .42); }       // 本体はミュート中なのでアプリが鳴らす
   else if (shifted(u)) { samVoice(u, GM.OCARINA); samNote(u, n, 420); }          // 本体の音でも、ずらしている間は本体をミュートしてずらした音を送る
-  if (from !== 'pk') { const [k, sh] = keyMapper('mel', [[0, 0, n]])(n); simTap('mel', k, .4, sh); }   // 本体の鍵は keydown で鍵番号のまま映す（音高から引くと1オクターブずれる）
+  if (from !== 'pk') { const [k, sh] = keyMapper('mel', [[0, 0, n]])(n, 0); simTap('mel', k, .4, sh); }   // 本体の鍵は keydown で鍵番号のまま映す（音高から引くと1オクターブずれる）
   flash(n);
   const s = songs.find(sg => matches(sg.trigger));
   if (s) {
@@ -1001,13 +1016,13 @@ async function play(s, matched = 0, lead = null, opt = {}) {
   // 1) オカリナでくり返す（メロディの台だけ）
   const rv = s.replay.voice || GM.OCARINA, rvf = SAMP[sk(rv)] ? sampler(rv) : (n, t, d, v) => ocarina(n, t, d, v);
   if (samOn(L)) samVoice(L, rv);
-  const rk = keyMapper('mel', s.replay.notes), rh = holdTimes(s.replay.notes, n => rk(n)[0]);
+  const rk = keyMapper('mel', s.replay.notes), rh = holdTimes(s.replay.notes, (n, i) => rk(n, i)[0]);
   const rex = EXPR ? expressTrack(s.replay.notes, 'mel', rv, 0) : null;
   s.replay.notes.forEach(([st, du, n, v], i) => {
     const at = replayAt + st, e = rex && rex[i];
     if (samOn(L)) cue(at, r => samNote(L, n, du * 1000 / r, v));
     else if (e) snd(at, (w, r) => rvf(n, w + e.dt / r, e.du / r, Math.min(127, v * e.vm), .075 * .9, e)); else snd(at, (w, r) => rvf(n, w, du / r, v, .075 * .9));
-    cue(at, r => { const [k, sh] = rk(n); pressKey(L, k, rh[i] / r); simTap('mel', k, rh[i] / r, sh); flash(n); });
+    cue(at, r => { const [k, sh] = rk(n, i); pressKey(L, k, rh[i] / r); simTap('mel', k, rh[i] / r, sh); flash(n); });
   });
   cue(replayAt, () => setPhase('Ocarina'));
 
@@ -1054,16 +1069,16 @@ async function play(s, matched = 0, lead = null, opt = {}) {
       const part = seatOf(tr.role), u = unitOf(part);
       const vf = voiceFn(voices[tr.role] ?? GM.ACCORDION);
       const also = tr.role === 'mel' ? echo : [];
-      const km = part ? keyMapper(part, tr.notes) : null, kf = n => km(n)[0], hs = part ? holdTimes(tr.notes, kf) : [];
+      const km = part ? keyMapper(part, tr.notes) : null, kf = (n, i) => km(n, i)[0], hs = part ? holdTimes(tr.notes, kf) : [];
       const alsoKm = also.map(p => [p, keyMapper(p, tr.notes)]);   // 手伝う台はその台のパートで鍵を選ぶ（修正案 4）
       const ex = EXPR ? expressTrack(tr.notes, tr.role, voices[tr.role] ?? GM.ACCORDION, panOf(s, tr.role)) : null;
       for (let i = 0; i < tr.notes.length; i++) {
         const [st, du, n, v] = tr.notes[i], hd = hs[i];
         const at = fullAt + st;
         if (part) cue(at, r => {
-          const [k, sh] = km(n), h = hd / r;
+          const [k, sh] = km(n, i), h = hd / r;
           simTap(part, k, h, sh); pressKey(u, k, h);
-          alsoKm.forEach(([p, m]) => { const [k2, sh2] = m(n); simTap(p, k2, h, sh2); pressKey(unitOf(p), k2, h); });
+          alsoKm.forEach(([p, m]) => { const [k2, sh2] = m(n, i); simTap(p, k2, h, sh2); pressKey(unitOf(p), k2, h); });
         });
         if (samOn(u)) { cue(at, r => samNote(u, n, du * 1000 / r, v)); continue; }
         // ブラウザの音は鳴る少し前に作る（曲が長いと、最初に全部作ると重い）
