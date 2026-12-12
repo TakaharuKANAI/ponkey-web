@@ -148,7 +148,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12h</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12i</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -265,7 +265,7 @@ const KEY_STORE = 'ponkey_ocarina_key_v1';
 const PREF_STORE = 'ponkey_ocarina_pref_v1';
 
 // ============================================================ 状態
-let songs = [], hist = [], busy = false, stopFns = [], rafBar = 0;
+let songs = [], hist = [], busy = false, stopFns = [], rafBar = 0, playGen = 0;
 const pref = Object.assign({ sam: false, full: true }, load(PREF_STORE, {}));
 // v2（2026-12-06）から既定は「アプリの音」。前の既定（本体の音）を覚えている端末も一度だけアプリの音に戻す
 if (pref.v !== 2) { pref.sam = false; pref.v = 2; save(PREF_STORE, pref); }
@@ -915,9 +915,11 @@ const LEVEL = { mel: .075, melHigh: .04, counter: .045, bg: .035 };
 async function play(s, matched = 0, lead = null, opt = {}) {
   if (busy) return;
   busy = true;
+  const gen = ++playGen;
   BANK = opt.bank || 'cur'; EXPR = !!opt.expr;
   const need = [s.replay.voice || GM.OCARINA, ...Object.values((s.full && s.full.voices) || {})];
   await Promise.race([Promise.all(need.map(loadVoice)), new Promise(r => setTimeout(r, 2500))]);
+  if (gen !== playGen) return;   // 読み込み中に止められた／別の Listen に切り替えられた
   $('pad').classList.add('busy');
   $('msg').textContent = nameOf(s); $('msg').className = 'hit';
   logEv('m', matched, nameOf(s));
@@ -1026,6 +1028,7 @@ const nameOf = s => s.sub || s.title;   // 画面は英語。曲名は曲デー�
 function later(sec, fn) { const id = setTimeout(fn, sec * 1000); stopFns.push(() => clearTimeout(id)); }
 function setPhase(t) { $('nowPh').textContent = t; }
 function finish() {
+  playGen++;
   stopFns.forEach(f => f()); stopFns = [];
   cancelAnimationFrame(rafBar);
   units.forEach(u => { releaseAll(u); writeMIDI(u, 0xB0 | LIVE_CH, 123, 0); u.prog = -1; samVoice(u, GM.OCARINA); });
@@ -1086,13 +1089,15 @@ function renderSongs() {
     const seq = d.querySelector('.seq'); // 合言葉は全曲とも音名＋オクターブで（C4 = 真ん中のド。2026-12-10 ユーザー指示）。判定はオクターブを見ない
     seq.textContent = s.trigger.map(nn).join(' ');
     seq.onclick = () => seq.classList.toggle('hide');
-    d.querySelector('button').onclick = () => { if (!busy) play(s); };
+    // 再生中に別の Listen を押したら、止めてそちらに切り替える（2026-12-12 ユーザー指示）
+    const listen = (o = {}) => { if (busy) finish(); play(s, 0, null, o); };
+    d.querySelector('button').onclick = () => listen();
     if (s.compare) {   // 聴き比べ: 1 = 前の録音 / 2 = 今の録音 / 3 = 今の録音＋演奏表現
       const b0 = d.querySelector('button'), box2 = document.createElement('span'); box2.className = 'cmp';
       [['Listen 1', 'Before the sound change (old samples, no expression)', { bank: 'v1' }],
        ['Listen 2', 'Current samples, no expression', {}],
        ['Listen 3', 'Current samples + expressive playing', { expr: true }]].forEach(([lb, tt, o]) => {
-        const b = document.createElement('button'); b.textContent = lb; b.title = tt; b.onclick = () => { if (!busy) play(s, 0, null, o); }; box2.appendChild(b);
+        const b = document.createElement('button'); b.textContent = lb; b.title = tt; b.onclick = () => listen(o); box2.appendChild(b);
       });
       b0.replaceWith(box2);
     }
