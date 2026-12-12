@@ -132,6 +132,8 @@
   .unit.tap{background:rgba(111,176,184,.22)}
   .unit .no{color:var(--teal);font-weight:600}
   .unit .nm{color:var(--dim);font-size:11px}
+  .unit .sh{font-size:11px;color:var(--teal);font-weight:600;min-width:0}
+  .unit .sh:empty{display:none}
   .unit .pt{color:var(--txt);font:inherit;font-size:12px;background:var(--bg);border:1px solid var(--line);padding:1px 4px}
   .unit .pt:disabled{opacity:.6}
   .umode{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim);padding:0 4px}
@@ -144,7 +146,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12e</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12f</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -419,7 +421,33 @@ const unitOf = part => units.find(u => u.part === part) || null;
 // アプリの音のときは本体の音源をミュート（CC 0x55 = 127）。本体の鍵を押しても本体は鳴らず、アプリが鳴らす。
 // 切断すると本体が自分でミュートを外す（ファームの onDisconnect）
 const CC_SAM_MUTE = 0x55;
-function applySound(u) { writeMIDI(u, 0xB0, CC_SAM_MUTE, pref.sam ? 0 : 127); }
+function applySound(u) { writeMIDI(u, 0xB0, CC_SAM_MUTE, pref.sam && !shifted(u) ? 0 : 127); }
+// パートキーで音の高さを変える（2026-12-12 ユーザー指示「パートキーの 8 が半音上げ、1/2 がオクターブを下げる/上げる」）。
+//   つないでいるあいだパートキーをアプリが借り（claim partKeys）、本体はパートを切り替えない。
+//   P1 = 1オクターブ下げ / P2 = 1オクターブ上げ（±2 まで、押すたび）/ P8（= Fn）= 押しているあいだ半音上げ。
+//   ⚠ Fn を2秒握ると本体が claim を全部外す（脱出口。光もアプリから外れる）。半音上げは短く押す。
+//   台ごとに持つ（6台で別々の人が弾ける）。「本体の音」のときは、ずらしている間だけ本体の音源をミュートしてアプリがずらした音を送る
+const OCT_KEY = { 0: -1, 1: +1 }, SHARP_KEY = 7, CC_RECORDING = 0x53;
+const shifted = u => !!(u && (u.oct || u.sharp));
+const shiftOf = u => (u ? (u.oct || 0) * 12 + (u.sharp ? 1 : 0) : 0);
+function claimUnit(u) {   // claim は全体を1つのマスクで送る（光とパートキーを一緒に）
+  if (!u || !u.pk || typeof u.pk.claim !== 'function') return;
+  Promise.resolve(u.pk.claim({ leds: !!u.lit, partKeys: !u.noPart })).catch(() => {});
+}
+function onPartKey(u, k, down) {
+  if (!u || u.noPart) return;
+  const was = shifted(u);
+  if (k === SHARP_KEY) u.sharp = down;
+  else if (down && OCT_KEY[k]) u.oct = Math.max(-2, Math.min(2, (u.oct || 0) + OCT_KEY[k]));
+  else if (!down && k < SHARP_KEY) writeMIDI(u, 0xB0, CC_RECORDING, 0);   // 旧ファームの長押し録音を止める（0 以外は送らない）
+  if (was !== shifted(u)) applySound(u);
+  renderShift(u);
+}
+function renderShift(u) {
+  const e = u && u.el && u.el.querySelector('.sh'); if (!e) return;
+  const t = (u.oct ? `Oct ${u.oct > 0 ? '+' : ''}${u.oct}` : '') + (u.sharp ? ' ♯' : '');
+  e.textContent = t.trim(); e.classList.toggle('on', !!t.trim());
+}
 // パートの並びが v4.6 以降の本体だけ切り替える（旧ファームは番号の意味が違う）
 const canColor = u => !!(u && u.pk && (typeof u.pk.hasFeature !== 'function' || u.pk.hasFeature('PART_REDESIGN')));
 function setMode(u, m) {
@@ -441,7 +469,9 @@ $('btnConnect').onclick = async () => {
     const p = new Ponkey();
     // 本体の鍵で吹いた音 = 本体から返ってくる NoteOn。ドラム (ch10) は音高でないので聞かない
     let u = null;
-    p.on('note', ({ on, ch, note }) => { if (on && ch !== 9 && u) input(note, 'pk', u); });
+    p.on('note', ({ on, ch, note }) => { if (on && ch !== 9 && u) input(note + shiftOf(u), 'pk', u); });
+    p.on('partdown', ({ key }) => onPartKey(u, key, true));
+    p.on('partup', ({ key }) => onPartKey(u, key, false));
     // 押した鍵の光は、本体が知らせる鍵番号そのままで（2026-12-10）。音高から引き直すとパートの音域のずれ（Melody は +1 オクターブ）で
     // 1オクターブ上の鍵が光っていた。デバッグの KEY 購読（keyEvents）が要る
     p.on('keydown', ({ key }) => { if (u && key < 16 && !busy) { u.touch[key] = performance.now() + 400; simTap('mel', key, .4); } });
@@ -450,9 +480,13 @@ $('btnConnect').onclick = async () => {
     let home = null;
     p.on('disconnect', () => { if (u) { u.held = null; removeUnit(u); } });
     // 本体の Fn 2秒長押しで claim が外れたら、その台は本体の光に戻す（取り直さない）
-    p.on('claim', c => { if (u && u.lit && !c.leds) { u.lit = false; u.noLight = true; } });
+    p.on('claim', c => {
+      if (u && u.lit && !c.leds) { u.lit = false; u.noLight = true; }
+      if (u && !u.noPart && !c.partKeys) { u.noPart = true; u.oct = 0; u.sharp = false; applySound(u); renderShift(u); }   // Fn 2秒で返された
+    });
     await p.connect({ debug: true, keyEvents: true });   // デバッグサービスも: 音の長さだけ鍵を浮かせる（solHold）・押した鍵の番号に要る
     u = addUnit(p, p.device && p.device.name); u.home = u.mode = home;
+    claimUnit(u);
     // 本体がドラム（P1）のままだと鍵の音が ch10 で来て、合言葉にも五線譜にも入らない（書き換え直後の本体は P1 で起きる）。
     // 今のパートの知らせ（State Sync）は取りこぼすこともあるので、少し待っても分からないかドラムなら、メロディのパートへ移す
     setTimeout(() => {
@@ -474,6 +508,7 @@ function renderUnits() {
     d.querySelector('.dot').title = !col ? '' : col === seatRgb(u.part) ? 'Lights in this color while the song plays' : `Lights in the ${P[pm].name} color while the song plays`;
     d.querySelector('.no').textContent = u.no;
     d.querySelector('.nm').textContent = u.name;
+    { const sh = document.createElement('span'); sh.className = 'sh'; sh.title = 'Part keys: P1 octave down / P2 octave up / P8 (Fn) sharp while held'; d.querySelector('.nm').after(sh); renderShift(u); }
     const sel = d.querySelector('.pt');
     for (const [v, lb] of [...Object.keys(PARTS).map(k => [k, seatLabel(k)]), ['rest', 'Rest']]) {
       const o = document.createElement('option'); o.value = v; o.textContent = lb; sel.appendChild(o);
@@ -794,6 +829,7 @@ function input(n, from, u = null) {
     else { audio(); ocarinaAny(n, ac.currentTime, .42); }
     hit(v, n, .4);
   } else if (!samOn(u)) { audio(); ocarinaAny(n, ac.currentTime, .42); }       // 本体はミュート中なのでアプリが鳴らす
+  else if (shifted(u)) { samVoice(u, GM.OCARINA); samNote(u, n, 420); }          // 本体の音でも、ずらしている間は本体をミュートしてずらした音を送る
   if (from !== 'pk') simTap('mel', keyOf(n), .4);   // 本体の鍵は keydown で鍵番号のまま映す（音高から引くと1オクターブずれる）
   flash(n);
   const s = songs.find(sg => matches(sg.trigger));
@@ -1215,7 +1251,7 @@ function lightLoop() {
     if (!u.lit) {
       if (u.noLight || !canLight(u)) continue;
       u.lit = true; u.ledLast = '';
-      Promise.resolve(u.pk.claim({ leds: true })).catch(() => {});
+      claimUnit(u);
     }
     if (u.ledBusy) continue;
     const f = unitFrame(u, now), key = f.join('|');
