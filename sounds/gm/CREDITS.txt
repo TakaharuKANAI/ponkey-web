@@ -1,6 +1,21 @@
-Instrument samples in this folder are excerpts of the Fluid R3 GM SoundFont
-(FluidR3_GM.sf2, by Frank Wen and contributors), as converted to per-note MP3 by
-gleitz/midi-js-soundfonts (https://github.com/gleitz/midi-js-soundfonts).
-License: Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/).
-Changes: selected notes only (every 6 semitones), trimmed to 1.8-3.4 s with a fade-out,
-mono, re-encoded as AAC 48 kbps. Folder name = General MIDI program number, file name = MIDI note.
+Instrument samples in this folder come from three sources. Folder name = General MIDI program number,
+file name = MIDI note.
+
+1) Versilian Studios Chamber Orchestra 2 Community Edition (VSCO 2 CE), by Sam Gossner / Versilian Studios
+   https://github.com/sgossner/VSCO-2-CE  — License: CC0 1.0 (public domain dedication)
+   Used for: 12 marimba, 19 organ, 46 harp, 48 strings (cello section below G3, violin section above),
+   56 trumpet, 60 French horn, 68 oboe, 73 flute.
+
+2) Versilian Community Sample Library (VCSL), by Versilian Studios and contributors
+   https://github.com/sgossner/VCSL  — License: CC0 1.0 (public domain dedication)
+   Used for: 0 grand piano (Steinway B, one velocity layer), 79 ocarina.
+
+   Changes to 1) and 2): one velocity layer per recorded note, leading silence removed, cut to 2.5-5 s
+   with a 0.6 s fade-out, stereo 44.1 kHz AAC 64 kbps.
+
+3) All other folders (14 tubular bells, 21 accordion, 24 nylon guitar, 52 choir, 81 saw lead, 89 pad, 109 bagpipe, and any
+   not listed above): excerpts of the Fluid R3 GM SoundFont (FluidR3_GM.sf2, by Frank Wen and contributors),
+   as converted to per-note MP3 by gleitz/midi-js-soundfonts (https://github.com/gleitz/midi-js-soundfonts).
+   License: Creative Commons Attribution 3.0 (https://creativecommons.org/licenses/by/3.0/).
+   Changes: selected notes only (every 6 semitones), trimmed to 1.8-3.4 s with a fade-out,
+   mono, re-encoded as AAC 48 kbps.

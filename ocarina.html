@@ -146,7 +146,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12f</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12g</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -186,7 +186,7 @@
     On PONKEY, any part works (notes in another octave count as the same note).<br>
     Connect up to 6 PONKEYs: the one that played the tune takes the melody, the others share the rest of the song. Pick a part on each unit to set them yourself.
   <br>
-    <span style="opacity:.7">Instrument sounds: <a href="sounds/gm/CREDITS.txt" style="color:inherit">Fluid R3 GM SoundFont</a> (CC BY 3.0, via gleitz/midi-js-soundfonts)</span>
+    <span style="opacity:.7">Instrument sounds: <a href="sounds/gm/CREDITS.txt" style="color:inherit">VSCO 2 CE / VCSL</a> (CC0, Versilian Studios) and <a href="sounds/gm/CREDITS.txt" style="color:inherit">Fluid R3 GM SoundFont</a> (CC BY 3.0, via gleitz/midi-js-soundfonts)</span>
   </div>
 </main>
 
@@ -735,7 +735,8 @@ function bagpipe(n, t, dur, vel = 100, level = .05) {
   os.forEach(o => { o.start(t); o.stop(end + .07); }); track(...os);
 }
 // ============================================================ 楽器の録音（サンプル）
-// sounds/gm/<GM番号>/<音高>.m4a = Fluid R3 GM（CC BY 3.0、gleitz/midi-js-soundfonts。sounds/gm/CREDITS.txt）。
+// sounds/gm/<GM番号>/<音高>.m4a = 管弦・ピアノ・オカリナ等は VSCO 2 CE / VCSL（CC0、2026-12-12 差し替え、ステレオ。作り方は ~/Downloads/HQ_tools/hq.py）、
+// 残りは Fluid R3 GM（CC BY 3.0、gleitz/midi-js-soundfonts）。sounds/gm/CREDITS.txt。
 // 6半音おきの音を、いちばん近い録音から速さを変えて鳴らす。読み込めていない楽器は今までの合成音のまま
 const SAMP = {}, SAMP_LOADING = {};
 let sampIndex = null;
@@ -772,7 +773,8 @@ function sampler(gm) {
 }
 const SAMP_GAIN = 8;   // 合成音とだいたい同じ大きさになる倍率（2026-12-06 に RMS で合わせた）
 // 楽器ごとの残りの差（同じく RMS 実測から。合成音と 1:1 になるように）
-const SAMP_TRIM = { 12: .6, 21: 1.4, 46: .6, 48: .85, 73: 1.4, 79: 2.1, 109: 1.3 };
+// 2026-12-12 VSCO 2 CE / VCSL へ差し替えたので測り直し（3音を鳴らした RMS をそろえた。たたく楽器 12/46 は少し小さめ、オカリナは少し前へ）
+const SAMP_TRIM = { 12: .76, 19: .9, 21: 1.4, 46: .71, 48: 1.5, 68: .84, 73: 1.04, 79: .88, 109: 1.3 };
 // 曲データの GM 番号 → ブラウザで鳴らす音（録音があれば録音、無ければ合成音）
 function voiceFn(gm) {
   if (SAMP[gm]) return sampler(gm);
