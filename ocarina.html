@@ -111,6 +111,9 @@
   #now .t{font-size:16px;letter-spacing:.08em;font-weight:400}
   #now .ph{font-size:11px;color:var(--dim);letter-spacing:.08em}
   #bar{height:2px;background:var(--line);margin-top:10px;position:relative}
+  #now .tempo{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:11px;color:var(--dim);letter-spacing:.08em}
+  #now .tempo input{flex:1;accent-color:var(--teal)}
+  #now .tempo button{min-width:58px;padding:4px 8px}
   #bar i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--teal)}
 
   /* 鍵（合言葉） */
@@ -146,7 +149,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12m</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12n</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -173,6 +176,8 @@
   <div id="now">
     <div class="row"><span class="t" id="nowT"></span><span class="ph" id="nowPh"></span><span style="flex:1"></span><button id="btnStop">Stop</button></div>
     <div id="bar"><i></i></div>
+    <div class="tempo"><span>Tempo</span><input id="tempo" type="range" min="50" max="150" step="5" value="100"
+      title="Playback speed. Works while a song plays. On PONKEY: part key 6 = slower, 7 = faster"><button id="tempoV" title="Back to 100%">100%</button></div>
   </div>
 
   <div id="simWrap">
@@ -265,7 +270,7 @@ const PREF_STORE = 'ponkey_ocarina_pref_v1';
 
 // ============================================================ 状態
 let songs = [], hist = [], busy = false, stopFns = [], rafBar = 0, playGen = 0;
-const pref = Object.assign({ sam: false, full: true, tone: 'n64' }, load(PREF_STORE, {}));
+const pref = Object.assign({ sam: false, full: true, tone: 'n64', tempo: 1 }, load(PREF_STORE, {}));
 // v2（2026-12-06）から既定は「アプリの音」。前の既定（本体の音）を覚えている端末も一度だけアプリの音に戻す
 if (pref.v !== 2) { pref.sam = false; pref.v = 2; save(PREF_STORE, pref); }
 function load(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (_) { return d; } }
@@ -438,6 +443,7 @@ function applySound(u) { writeMIDI(u, 0xB0, CC_SAM_MUTE, pref.sam && !shifted(u)
 //   ⚠ Fn を2秒握ると本体が claim を全部外す（脱出口。光もアプリから外れる）。半音上げは短く押す。
 //   台ごとに持つ（6台で別々の人が弾ける）。「本体の音」のときは、ずらしている間だけ本体の音源をミュートしてアプリがずらした音を送る
 const OCT_KEY = { 0: -1, 1: +1 }, SHARP_KEY = 7, CC_RECORDING = 0x53;
+const TEMPO_KEY = { 5: -.05, 6: +.05 };   // パートキー6 = 5% 遅く / 7 = 5% 速く（どの台でも。曲の途中でも効く）
 const shifted = u => !!(u && (u.oct || u.sharp));
 const shiftOf = u => (u ? (u.oct || 0) * 12 + (u.sharp ? 1 : 0) : 0);
 function claimUnit(u) {   // claim は全体を1つのマスクで送る（光とパートキーを一緒に）
@@ -449,6 +455,7 @@ function onPartKey(u, k, down) {
   const was = shifted(u);
   if (k === SHARP_KEY) u.sharp = down;
   else if (down && OCT_KEY[k]) u.oct = Math.max(-2, Math.min(2, (u.oct || 0) + OCT_KEY[k]));
+  else if (down && TEMPO_KEY[k]) setTempo(tempo + TEMPO_KEY[k]);
   else if (!down && k < SHARP_KEY) writeMIDI(u, 0xB0, CC_RECORDING, 0);   // 旧ファームの長押し録音を止める（0 以外は送らない）
   if (was !== shifted(u)) applySound(u);
   renderShift(u);
@@ -941,6 +948,7 @@ async function play(s, matched = 0, lead = null, opt = {}) {
   audio();
   const t0 = ac.currentTime + .05;
   sparkle(t0);
+  clkStart(t0);   // 曲の時計（速さを途中で変えられる。下の at はすべて曲の中の時刻）
   const replayAt = 1.1;
   const fullAt = replayAt + s.replay.len + .9;
   const total = pref.full ? fullAt + s.full.len + .6 : replayAt + s.replay.len + .6;
@@ -955,11 +963,11 @@ async function play(s, matched = 0, lead = null, opt = {}) {
   const rex = EXPR ? expressTrack(s.replay.notes, 'mel', rv, 0) : null;
   s.replay.notes.forEach(([st, du, n, v], i) => {
     const at = replayAt + st, e = rex && rex[i];
-    if (samOn(L)) later(at, () => samNote(L, n, du * 1000, v));
-    else if (e) rvf(n, t0 + at + e.dt, e.du, Math.min(127, v * e.vm), .075 * .9, e); else rvf(n, t0 + at, du, v, .075 * .9);
-    later(at, () => { hit(L, n, rh[i]); simTap('mel', keyOf(n), rh[i]); flash(n); });
+    if (samOn(L)) cue(at, r => samNote(L, n, du * 1000 / r, v));
+    else if (e) snd(at, (w, r) => rvf(n, w + e.dt / r, e.du / r, Math.min(127, v * e.vm), .075 * .9, e)); else snd(at, (w, r) => rvf(n, w, du / r, v, .075 * .9));
+    cue(at, r => { hit(L, n, rh[i] / r); simTap('mel', keyOf(n), rh[i] / r); flash(n); });
   });
-  later(replayAt, () => setPhase('Ocarina'));
+  cue(replayAt, () => setPhase('Ocarina'));
 
   // 2) フルで流す: 各パートを受け持つ台が鍵をたたく。「本体の音」ON ならその台のスピーカーで鳴らし、
   //    台の無いパートはブラウザで鳴らす。ハイハットはブラウザで鳴らしつつ、A・B の台が交互にたたく
@@ -970,7 +978,7 @@ async function play(s, matched = 0, lead = null, opt = {}) {
     const roleAt = { ...ROLE_OF };                                 // 席 → その席で鳴らす role（音色を決める）
     s.full.tracks.forEach(t => { const p = seatOf(t.role); if (p && (s.full.seatOf || {})[t.role]) roleAt[p] = t.role; });
     const has = new Set(s.full.tracks.map(t => seatOf(t.role)).filter(Boolean));
-    later(fullAt - .3, () => {
+    cue(fullAt - .3, () => {
       units.forEach(u => { if (has.has(u.part)) samVoice(u, voices[roleAt[u.part]] ?? GM.ACCORDION); });
       setPhase('Full');
     });
@@ -980,21 +988,21 @@ async function play(s, matched = 0, lead = null, opt = {}) {
       if (tr.role === 'kick') {                                  // キックはブラウザで鳴らし、シミュレータのハイハット A を光らせる
         tr.notes.forEach(([st, , , v]) => {
           const at = fullAt + st;
-          later(Math.max(0, at - .6), () => kick(t0 + at, v * (gain.kick || 1)));
-          later(at, () => simTap('drumA', DRUM_KEYS[0]));
+          snd(at, w => kick(w, v * (gain.kick || 1)));
+          cue(at, () => simTap('drumA', DRUM_KEYS[0]));
         });
         continue;
       }
       if (tr.role === 'drumbg') {                                // 細かすぎる打楽器はブラウザで鳴らすだけ（台はたたかない）
-        tr.notes.forEach(([st, , , v]) => { const at = fullAt + st; later(Math.max(0, at - .6), () => tick(t0 + at, v * (gain.drum || 1) * .8)); });
+        tr.notes.forEach(([st, , , v]) => { const at = fullAt + st; snd(at, w => tick(w, v * (gain.drum || 1) * .8)); });
         continue;
       }
       if (tr.role === 'drum') {
         tr.notes.forEach(([st, , , v], i) => {
           const at = fullAt + st;
           const dj = EXPR ? jit(.004) : 0, vj = EXPR ? 1 + jit(.1) : 1;
-          later(Math.max(0, at - .6), () => tick(t0 + at + dj, v * vj * (gain.drum || 1)));
-          later(at, () => {
+          snd(at, w => tick(w + dj, v * vj * (gain.drum || 1)));
+          cue(at, () => {
             simTap(i % 2 ? 'drumB' : 'drumA', DRUM_KEYS[i % 2]);
             if (drums.length) tapKey(drums[i % drums.length], DRUM_KEYS[i % 2]);
           });
@@ -1009,38 +1017,76 @@ async function play(s, matched = 0, lead = null, opt = {}) {
       for (let i = 0; i < tr.notes.length; i++) {
         const [st, du, n, v] = tr.notes[i], hd = hs[i];
         const at = fullAt + st;
-        if (part) later(at, () => {
-          const k = keyOf(n);
-          simTap(part, k, hd); pressKey(u, k, hd);
-          also.forEach(p => { simTap(p, k, hd); pressKey(unitOf(p), k, hd); });
+        if (part) cue(at, r => {
+          const k = keyOf(n), h = hd / r;
+          simTap(part, k, h); pressKey(u, k, h);
+          also.forEach(p => { simTap(p, k, h); pressKey(unitOf(p), k, h); });
         });
-        if (samOn(u)) { later(at, () => samNote(u, n, du * 1000, v)); continue; }
+        if (samOn(u)) { cue(at, r => samNote(u, n, du * 1000 / r, v)); continue; }
         // ブラウザの音は鳴る少し前に作る（曲が長いと、最初に全部作ると重い）
         const lv = (tr.role === 'accomp' || tr.role.startsWith('bass') ? (n < 50 ? .08 : .045) : (LEVEL[tr.role] || .045)) * (gain[tr.role] || 1);
         const hs2 = hallOf[tr.role] || 0;
         const e = ex && ex[i];
-        later(Math.max(0, at - .6), () => { HALL_SEND = hs2; try {
-          if (e) vf(n, t0 + at + e.dt, e.du, Math.min(127, v * e.vm), lv, e); else vf(n, t0 + at, du, v, lv);
+        snd(at, (w, r) => { HALL_SEND = hs2; try {
+          if (e) vf(n, w + e.dt / r, e.du / r, Math.min(127, v * e.vm), lv, e); else vf(n, w, du / r, v, lv);
         } finally { HALL_SEND = 0; } });
       }
     }
   }
-  const tStart = performance.now();
   const step = () => {
-    const p = Math.min(1, (performance.now() - tStart) / 1000 / total);
+    const p = Math.min(1, clkNow() / total);
     $('bar').firstElementChild.style.width = (p * 100) + '%';
     if (p < 1) rafBar = requestAnimationFrame(step);
   };
   step();
-  later(total, finish);
+  cue(total, finish);
+  clkRun();
 }
 const nameOf = s => s.sub || s.title;   // 画面は英語。曲名は曲データの sub（英語名）
 function later(sec, fn) { const id = setTimeout(fn, sec * 1000); stopFns.push(() => clearTimeout(id)); }
+// ---- 曲の時計と少しずつの予約（2026-12-12 ユーザー指示「演奏速度をリアルタイムに調整」→ 画面のスライダーとパートキーの両方）
+// 曲の中の時刻（秒）は clkNow()。速さ clk.rate（1 = 元の速さ）を変えると、その瞬間を起点に進み方だけが変わる。
+// 予約は曲の中の時刻で並べておき、30ms ごとに「いまから 0.3 秒先（実時間）まで」の分だけ本当に予約する:
+//   snd(at, (w, r) => …) = 音。w = 鳴らすオーディオ時刻、r = そのときの速さ（音の長さは /r する）
+//   cue(at, r => …)      = 光・本体への送信・表示。その時刻に setTimeout で呼ぶ
+// 音は1音ずつ鳴らしているので、速さを変えても音の高さは変わらない。すでに予約した 0.3 秒ぶんは前の速さのまま
+const clk = { rate: 1, s0: 0, a0: 0 }, EVQ = [];
+let evI = 0, evDirty = false;
+const LOOK = .3;
+const clkNow = () => clk.s0 + (ac.currentTime - clk.a0) * clk.rate;
+const acOf = at => clk.a0 + (at - clk.s0) / clk.rate;
+function clkStart(a0) { clk.s0 = 0; clk.a0 = a0; clk.rate = tempo; EVQ.length = 0; evI = 0; evDirty = false; }
+function snd(at, fn) { EVQ.push({ at, fn, ui: false }); evDirty = true; }
+function cue(at, fn) { EVQ.push({ at, fn, ui: true }); evDirty = true; }
+function clkRun() {
+  const pump = () => {
+    if (evDirty) { EVQ.sort((a, b) => a.at - b.at); evDirty = false; }
+    const horizon = clkNow() + LOOK * clk.rate;
+    while (evI < EVQ.length && EVQ[evI].at <= horizon) {
+      const e = EVQ[evI++], w = Math.max(ac.currentTime, acOf(e.at)), r = clk.rate;
+      if (e.ui) later(Math.max(0, w - ac.currentTime), () => e.fn(r));
+      else e.fn(w, r);
+    }
+  };
+  pump(); const id = setInterval(pump, 30); stopFns.push(() => clearInterval(id));
+}
+// 速さ（0.5〜1.5、5% きざみ）。曲の途中でも変えられ、次の曲もその速さ。保存される
+let tempo = Math.max(.5, Math.min(1.5, +pref.tempo || 1));
+function setTempo(r) {
+  r = Math.round(Math.max(.5, Math.min(1.5, r)) * 20) / 20;
+  if (busy && ac && EVQ.length) { clk.s0 = clkNow(); clk.a0 = ac.currentTime; clk.rate = r; }
+  tempo = r; pref.tempo = r; save(PREF_STORE, pref); showTempo();
+}
+function showTempo() {
+  const pc = Math.round(tempo * 100);
+  $('tempo').value = pc; $('tempoV').textContent = pc + '%'; $('tempoV').classList.toggle('on', pc !== 100);
+}
 function setPhase(t) { $('nowPh').textContent = t; }
 function finish() {
   playGen++;
   stopFns.forEach(f => f()); stopFns = [];
   cancelAnimationFrame(rafBar);
+  EVQ.length = 0; evI = 0;
   units.forEach(u => { releaseAll(u); writeMIDI(u, 0xB0 | LIVE_CH, 123, 0); u.prog = -1; samVoice(u, GM.OCARINA); });
   SIM_ORDER.forEach(p => simUntil[p].fill(0));
   colorBack();
@@ -1091,6 +1137,9 @@ $('btnTone').onclick = () => {
   if (!busy) { BANK = pref.tone; loadVoice(GM.OCARINA); }
 };
 showTone();
+$('tempo').oninput = e => setTempo(+e.target.value / 100);
+$('tempoV').onclick = () => setTempo(1);
+showTempo();
 $('btnFull').onclick = () => { pref.full = !pref.full; save(PREF_STORE, pref); $('btnFull').classList.toggle('on', pref.full); };
 showSam(); $('btnFull').classList.toggle('on', pref.full);
 
