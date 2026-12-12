@@ -103,8 +103,8 @@
   .song .t{font-size:15px;font-weight:400;letter-spacing:.06em}
   .song .s{font-size:11px;color:var(--dim);letter-spacing:.06em}
   .song .seq{font-size:15px;letter-spacing:.3em;color:var(--dim)}
-  .song .cmp{display:flex;gap:6px;flex-wrap:nowrap}
-  .song .cmp button{white-space:nowrap}
+  .song .cmp{display:flex;gap:5px;flex-wrap:nowrap;max-width:100%;min-width:0}
+  .song .cmp button{white-space:nowrap;flex:1 1 0;min-width:0;padding:7px 6px;font-size:clamp(10px,3vw,12.5px)}
   .song .seq.hide{filter:blur(5px)}
   .song .sp{flex:1}
   #now{width:min(760px,100%);border:1px solid var(--teal);background:rgba(111,176,184,.06);padding:12px 14px;display:none}
@@ -148,7 +148,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12i</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12j</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -746,17 +746,19 @@ let sampIndex = null;
 //   BANK = 'v1' のあいだは差し替え前の録音（sounds/gm-v1。差し替えた GM だけ置いてある）、EXPR = 演奏表現（改善版）。
 //   曲データの compare: true の曲に Listen 1 / 2 / 3 を出す（1 = 前の録音・表現なし / 2 = 今の録音・表現なし / 3 = 今の録音＋表現）。
 //   曲のあいだだけ効き、finish() で戻す
-let BANK = 'cur', EXPR = false, v1Index = null;
+//   Listen 4 = N64 風（BANK = 'n64'、sounds/gm-n64。今の録音を間引き・モノ・16kHz・こもらせたもの。伸ばす楽器は短いループで伸ばす）
+let BANK = 'cur', EXPR = false;
+const BANK_DIR = { v1: 'sounds/gm-v1', n64: 'sounds/gm-n64' }, bankIdx = {};
 const V1_TRIM = { 12: .6, 21: 1.4, 46: .6, 48: .85, 73: 1.4, 79: 2.1, 109: 1.3 };   // 差し替え前の SAMP_TRIM
-const sk = gm => (BANK === 'v1' && v1Index && v1Index[gm]) ? 'v1:' + gm : gm;
+const sk = gm => (BANK !== 'cur' && bankIdx[BANK] && bankIdx[BANK][gm]) ? BANK + ':' + gm : gm;
 const decodeCtx = () => (window.__dctx ||= new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 32000));
 async function loadVoice(gm) {
-  if (BANK === 'v1' && !v1Index) v1Index = await fetch('sounds/gm-v1/index.json').then(r => r.json()).catch(() => ({}));
-  const key = sk(gm), dir = key === gm ? 'sounds/gm' : 'sounds/gm-v1';
+  if (BANK !== 'cur' && !bankIdx[BANK]) bankIdx[BANK] = await fetch(BANK_DIR[BANK] + '/index.json').then(r => r.json()).catch(() => ({}));
+  const key = sk(gm), dir = key === gm ? 'sounds/gm' : BANK_DIR[BANK];
   if (SAMP[key] || SAMP_LOADING[key]) return SAMP_LOADING[key];
   return (SAMP_LOADING[key] = (async () => {
     sampIndex ||= await fetch('sounds/gm/index.json').then(r => r.json()).catch(() => ({}));
-    const keys = key === gm ? sampIndex[gm] : v1Index[gm]; if (!keys) return;
+    const keys = key === gm ? sampIndex[gm] : bankIdx[BANK][gm]; if (!keys) return;
     const bufs = await Promise.all(keys.map(m => fetch(`${dir}/${gm}/${m}.m4a`).then(r => r.arrayBuffer())
       .then(a => new Promise((ok, ng) => decodeCtx().decodeAudioData(a, ok, ng))).then(b => [m, b, sampNorm(b)]).catch(() => null)));
     const got = bufs.filter(Boolean); if (got.length) SAMP[key] = got;
@@ -771,13 +773,15 @@ function sampNorm(b) {
 const PLUCKED = new Set([12, 24, 46]);
 // ex（演奏表現。EXPR のときだけ）: { atk 立ち上がり秒, rel 消える秒, pan -1〜1 }。強さで音色も変える（弱いほどこもる）
 function sampler(gm) {
-  const key = sk(gm), trim = (key === gm ? SAMP_TRIM : V1_TRIM)[gm] || 1;
+  const key = sk(gm), trim = (BANK === 'v1' && key !== gm ? V1_TRIM : SAMP_TRIM)[gm] || 1;
+  const loop = BANK === 'n64' && key !== gm && SUSTAIN.has(gm);   // N64 風: 伸ばす楽器は録音の途中をループして伸ばす
   return (n, t, dur, vel = 100, level = .05, ex = null) => {
     const set = SAMP[key]; let best = set[0];
     for (const x of set) if (Math.abs(x[0] - n) < Math.abs(best[0] - n)) best = x;
     const [m, buf, k] = best, rate = Math.pow(2, (n - m) / 12);
     const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf; src.playbackRate.value = rate;
-    const a = level * SAMP_GAIN * trim * k * vel / 127, natural = buf.duration / rate;
+    if (loop) { src.loop = true; src.loopStart = .6; src.loopEnd = 1.25; }
+    const a = level * SAMP_GAIN * trim * k * vel / 127, natural = loop ? 1e4 : buf.duration / rate;
     const end = PLUCKED.has(gm) ? t + natural : t + Math.min(natural, Math.max(.08, dur));
     const atk = ex ? ex.atk : .006, rel = ex ? ex.rel : .12;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + atk);
@@ -1096,7 +1100,8 @@ function renderSongs() {
       const b0 = d.querySelector('button'), box2 = document.createElement('span'); box2.className = 'cmp';
       [['Listen 1', 'Before the sound change (old samples, no expression)', { bank: 'v1' }],
        ['Listen 2', 'Current samples, no expression', {}],
-       ['Listen 3', 'Current samples + expressive playing', { expr: true }]].forEach(([lb, tt, o]) => {
+       ['Listen 3', 'Current samples + expressive playing', { expr: true }],
+       ['Listen 4', 'N64-style (current samples made thinner, mono, 16 kHz; no expression)', { bank: 'n64' }]].forEach(([lb, tt, o]) => {
         const b = document.createElement('button'); b.textContent = lb; b.title = tt; b.onclick = () => listen(o); box2.appendChild(b);
       });
       b0.replaceWith(box2);

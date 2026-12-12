@@ -1,0 +1,5 @@
+"N64-style" versions of the instrument samples in ../gm, made 2026-12-12 for a listening comparison only:
+fewer notes, mono, 16 kHz, low-passed at 6.5 kHz, 12-bit-ish, trimmed to 1.6 s, AAC 32 kbps.
+They are derived from the same sources as ../gm and keep the same licenses (see ../gm/CREDITS.txt):
+VSCO 2 CE / VCSL (CC0) and the Fluid R3 GM SoundFont (CC BY 3.0, via gleitz/midi-js-soundfonts).
+No audio from any game is used.
