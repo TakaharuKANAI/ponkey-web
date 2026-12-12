@@ -149,7 +149,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-13a</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-13b</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -176,7 +176,7 @@
   <div id="now">
     <div class="row"><span class="t" id="nowT"></span><span class="ph" id="nowPh"></span><span style="flex:1"></span><button id="btnStop">Stop</button></div>
     <div id="bar"><i></i></div>
-    <div class="tempo"><span>Tempo</span><input id="tempo" type="range" min="50" max="150" step="5" value="100"
+    <div class="tempo"><span>Tempo</span><input id="tempo" type="range" min="50" max="300" step="5" value="100"
       title="Playback speed. Works while a song plays. On PONKEY: part key 6 = slower, 7 = faster"><button id="tempoV" title="Back to 100%">100%</button></div>
   </div>
 
@@ -1169,10 +1169,11 @@ function clkRun() {
   };
   pump(); const id = setInterval(pump, 30); stopFns.push(() => clearInterval(id));
 }
-// 速さ（0.5〜1.5、5% きざみ）。曲の途中でも変えられ、次の曲もその速さ。保存される
-let tempo = Math.max(.5, Math.min(1.5, +pref.tempo || 1));
+// 速さ（0.5〜3、5% きざみ。2026-12-13 ユーザー指示「スピード300倍まで」= 300% と受け取った）。曲の途中でも変えられ、次の曲もその速さ。保存される
+const TEMPO_MAX = 3;
+let tempo = Math.max(.5, Math.min(TEMPO_MAX, +pref.tempo || 1));
 function setTempo(r) {
-  r = Math.round(Math.max(.5, Math.min(1.5, r)) * 20) / 20;
+  r = Math.round(Math.max(.5, Math.min(TEMPO_MAX, r)) * 20) / 20;
   if (busy && ac && EVQ.length) { clk.s0 = clkNow(); clk.a0 = ac.currentTime; clk.rate = r; }
   tempo = r; pref.tempo = r; save(PREF_STORE, pref); showTempo();
 }
