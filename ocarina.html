@@ -144,7 +144,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12b</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12c</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -342,24 +342,34 @@ const seatLabel = p => (SEATS && SEATS[p] && SEATS[p].label) || PARTS[p].label;
 const seatMode = p => (SEATS && SEATS[p] && SEATS[p].mode != null) ? SEATS[p].mode : PART_MODE[p];
 const isKit = p => p.startsWith('drum') && !(SEATS && SEATS[p]);
 const seatRgb = p => (SEATS && SEATS[p] && SEATS[p].rgb) || null;
-// 炎（2026-12-12、ユーザー指示「赤い炎・青い炎がゆらめくように」）: 席に fx: 'flame' があると、曲のあいだその台の盤面が
-// 下の段から立ちのぼる炎になる（列ごとに炎の高さが揺れる）。色は flame: 'red' | 'blue'。鳴った鍵はその上に席の色で強く光る。
-// 光をアプリが持つ台（LED_CLAIM）とシミュレータだけ。BLE が詰まらないよう、揺れは 80ms ごと（約12コマ/秒）に更新する
-const FLAME_PAL = {   // 強さ 0〜1 → 色（暗い根元 → 明るい先）
-  // 2026-12-12 ユーザー指示: 赤はもう少しオレンジ寄り、青は白を入れて青い炎らしく
-  red:  [[0, 0, 0], [110, 12, 0], [225, 55, 0], [255, 115, 0], [255, 175, 45]],
-  blue: [[0, 0, 0], [0, 12, 120], [25, 80, 240], [110, 170, 255], [215, 235, 255]],
+// 炎（2026-12-12、ユーザー指示「出ている音と光に対して炎っぽい揺らぎと色味に」「2個 LED があるんだから個別制御」）:
+// 席に fx: 'flame'（flame: 'red' | 'blue'）があると、曲のあいだ鳴っている鍵の光が炎になる。鳴っていない鍵は今までどおり消灯。
+//   ・鍵の下の2つの LED を別々に揺らす: 0 = 根元（深い色・ゆっくり）、1 = 先（明るい色・よくちらつく）
+//   ・音が終わったら熾火のように冷めながら消える（赤: 黄みのオレンジ → 深い赤、青: 白 → 深い青。450ms）
+// 本体は LED32（v4.5.73〜）の台なら led32Frame で2つを個別に、無ければ2つの平均を ledFrame で送る。
+// 揺れは 60ms ごとに更新（BLE を詰まらせない）。シミュレータは鍵を左右半分ずつ塗って2つの LED を見せる
+const FLAME_PAL = {   // 熱 0〜1 → 色（明るさ込み。0 = 消灯）
+  red:  [[0, 0, 0], [120, 8, 0], [230, 45, 0], [255, 110, 0], [255, 175, 45]],
+  blue: [[0, 0, 0], [0, 10, 120], [20, 75, 240], [105, 165, 255], [215, 235, 255]],
 };
+const FLAME_TAIL = 450;
 const seatFx = p => (SEATS && SEATS[p] && SEATS[p].fx) || null;
-function flameRgb(p, k, now) {
-  const pal = FLAME_PAL[SEATS[p].flame] || FLAME_PAL.red, seed = SIM_ORDER.indexOf(p) * 7.3;
-  const t = Math.floor(now / 80) * .08, col = k % 4, h = 3 - Math.floor(k / 4);   // h: 下の段 = 0
-  // 列ごとの炎の高さ（段の数）: ゆっくりした波 + 速いちらつき
-  const top = 1.7 + .9 * Math.sin(t * 2.1 + col * 1.9 + seed) + .5 * Math.sin(t * 5.3 + col * 3.1 + seed * 2) + .3 * Math.sin(t * 11 + col * 5 + seed);
-  let i = Math.max(0, Math.min(1, (top - h) / 2.2)) * (.85 + .15 * Math.sin(t * 17 + k * 2.3 + seed));
-  i = Math.min(.999, i * i * .9 + i * .1);
-  const x = i * (pal.length - 1), j = Math.floor(x), f = x - j, a = pal[j], b = pal[Math.min(j + 1, pal.length - 1)];
-  return a.map((v, n) => Math.round((v + (b[n] - v) * f) * .55));   // 地の炎は控えめ（鳴った鍵が目立つように）
+function palAt(pal, h) {
+  const x = Math.max(0, Math.min(.999, h)) * (pal.length - 1), j = Math.floor(x), f = x - j, a = pal[j], b = pal[j + 1];
+  return a.map((v, n) => Math.round(v + (b[n] - v) * f));
+}
+// 鍵 k の2つの LED の色 [[根元], [先]]。鳴っていなければ null
+function flameLeds(p, k, now) {
+  const up = now < simUntil[p][k];
+  const tail = up ? 1 : Math.max(0, 1 - (now - Math.max(simHit[p][k], simUntil[p][k])) / FLAME_TAIL);
+  if (tail <= 0) return null;
+  const heat = up ? 1 : tail * tail * (3 - 2 * tail);                  // なめらかに冷める
+  const pal = FLAME_PAL[SEATS[p].flame] || FLAME_PAL.red, sd = SIM_ORDER.indexOf(p) * 3.7 + k * 2.3;
+  const t = Math.floor(now / 60) * .06;
+  const n = ph => .5 + .5 * (.55 * Math.sin(t * 9.7 + ph) + .3 * Math.sin(t * 23.3 + ph * 1.7) + .15 * Math.sin(t * 41 + ph * 2.9));
+  const base = heat * (.7 + .3 * n(sd)) * .85;                         // 根元: 深め・ゆっくり
+  const tip = heat * (.4 + .6 * n(sd + 4.1));                           // 先: 明るく・よく揺れる
+  return [palAt(pal, base), palAt(pal, tip)];
 }
 const units = [];            // { pk, name, no, part, rest, prog, home, mode }
 let lastLead = null;
@@ -1118,9 +1128,10 @@ function keyLight(part, k, now) {
   const up = now < simUntil[part][k];                                  // 浮いている（音が鳴っているあいだ）
   const e = up ? 1 : Math.max(0, 1 - (now - Math.max(simHit[part][k], simUntil[part][k])) / 220);   // 降りて 220ms で消える
   const fl = simFlash[part] ? Math.max(0, 1 - (now - simFlash[part]) / 800) : 0;
-  if (busy && seatFx(part) === 'flame') {                              // 炎: 色そのものを返す（a = e = 1）。he = 鳴った光（画面の輝き用）
-    const fr = flameRgb(part, k, now);
-    return { c: fr.map((v, n) => Math.max(v, Math.round(c[n] * e))), a: 1, e: 1, up, he: e };
+  if (busy && seatFx(part) === 'flame') {                              // 炎: two = 2つの LED の色、c = その平均（a = e = 1）。he = 画面の輝き
+    const two = flameLeds(part, k, now);
+    if (two) return { c: two[0].map((v, n) => Math.round((v + two[1][n]) / 2)), a: 1, e: 1, up, he: Math.max(e, .35), two };
+    return { c, a: .08, e: 0, up };
   }
   return { c, a: Math.max(.08, e, fl * .55), e, up };
 }
@@ -1156,7 +1167,7 @@ function drawSim(now) {
     const gx = bx + (bw - grid) / 2, gy = by + 26;
     for (let k = 0; k < 16; k++) {
       const x = gx + (k % 4) * (key + 5), y = gy + Math.floor(k / 4) * (key + 5);
-      const { c: [cr, cg, cb], a, up, ...L } = keyLight(part, k, now), e = L.he ?? L.e;
+      const { c: [cr, cg, cb], a, up, two, ...L } = keyLight(part, k, now), e = L.he ?? L.e;
       sx.save();
       if (dark) sx.fillStyle = '#1a1c20';                                // 消灯
       else {
@@ -1165,6 +1176,11 @@ function drawSim(now) {
       }
       const d = up ? -2 : e > .5 ? 1 : 0;                                // 浮いている鍵は2px上がり、たたいた鍵は1px沈む
       sx.beginPath(); sx.roundRect ? sx.roundRect(x, y + d, key, key, 4) : sx.rect(x, y + d, key, key); sx.fill();
+      if (two && !dark) {                                                // 炎: 2つの LED を左右半分ずつ
+        sx.shadowBlur = 0;
+        two.forEach(([r2, g2, b2], w) => { sx.fillStyle = `rgb(${r2},${g2},${b2})`; sx.beginPath();
+          sx.roundRect ? sx.roundRect(x + w * key / 2, y + d, key / 2, key, w ? [0, 4, 4, 0] : [4, 0, 0, 4]) : sx.rect(x + w * key / 2, y + d, key / 2, key); sx.fill(); });
+      }
       sx.restore();
     }
   });
@@ -1176,17 +1192,21 @@ function drawSim(now) {
 // （押した鍵だけはその台で光らせる）。送るのは変わったときだけ・1台につき1本ずつ（送信が詰まらないように）。
 // 旧ファームはこれまでどおり、曲のあいだ本体のパートを CC で切り替えて、その色で光らせる。
 const canLight = u => !!(u && u.pk && u.pk.dbgCmdChar && typeof u.pk.hasFeature === 'function' && u.pk.hasFeature('LED_CLAIM'));
+const canLed32 = u => !!(u && u.pk && typeof u.pk.led32Frame === 'function' && u.pk.hasFeature('LED32'));
+// 本体へ送る1コマ。16 色（ledFrame）か、炎の席で LED32 の台なら 32 色（led32Frame、led = 鍵×2 + 0/1）
 function unitFrame(u, now) {
   const f = [], part = u.part, dark = !part || (!busy && part !== 'mel');
+  const f32 = !dark && busy && seatFx(part) === 'flame' && canLed32(u) ? [] : null;
   for (let k = 0; k < 16; k++) {
-    let v = [0, 0, 0];
+    let v = [0, 0, 0], two = null;
     // 本体は鳴っている鍵だけ光らせ、それ以外は消す（2026-12-10 ユーザー指示）。画面のシミュレータの薄い地色・曲頭の一斉の光は本体には送らない
-    // 炎の席だけは例外で、鳴っていない鍵も炎で光らせる（keyLight が e = 1 で炎の色を返す）
-    if (!dark) { const { c, e } = keyLight(part, k, now); v = c.map(x => Math.round(x * e)); }
-    if (now < u.touch[k]) { const m = partRgb('mel'); v = v.map((x, i) => Math.max(x, m[i])); }
+    if (!dark) { const L = keyLight(part, k, now); v = L.c.map(x => Math.round(x * L.e)); two = L.two || null; }
+    const touch = now < u.touch[k] ? partRgb('mel') : null;
+    if (touch) v = v.map((x, i) => Math.max(x, touch[i]));
     f.push(v);
+    if (f32) (two || [v, v]).forEach(c => f32.push(touch ? c.map((x, i) => Math.max(x, touch[i])) : c));
   }
-  return f;
+  return f32 || f;
 }
 function lightLoop() {
   const now = performance.now();
@@ -1200,7 +1220,7 @@ function lightLoop() {
     const f = unitFrame(u, now), key = f.join('|');
     if (key === u.ledLast) continue;
     u.ledLast = key; u.ledBusy = true;
-    Promise.resolve(u.pk.ledFrame(f)).catch(() => {}).finally(() => { u.ledBusy = false; });
+    Promise.resolve(f.length === 32 ? u.pk.led32Frame(f) : u.pk.ledFrame(f)).catch(() => {}).finally(() => { u.ledBusy = false; });
   }
 }
 setInterval(lightLoop, 50);

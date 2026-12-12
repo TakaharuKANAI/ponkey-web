@@ -309,8 +309,10 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   role 名は自由（`PART_OF` に無い role はブラウザだけで鳴る。例 `horn`）。
   **曲ごとの席**（2026-12-06、ユーザー指示「3台 vs 3台」）: `full.seats`（席 → `{label, mode, rgb?}`。名前と光る色＝本体パート番号。`rgb` があれば光をアプリが持つ台（LED_CLAIM）と
   シミュレータはその色で、旧ファームの台は mode の色。23曲目の左3台は #ff4a00・右は #a8d4ff）。
-  さらに `fx: 'flame'`＋`flame: 'red'|'blue'` で、光をアプリが持つ台とシミュレータの盤面が曲のあいだ下の段から立ちのぼる炎になる
-  （`flameRgb`。80ms ごと更新で BLE を詰まらせない。鳴った鍵は rgb で上に重ねる）。23曲目は左が赤い炎・右が青い炎（2026-12-12）。
+  さらに `fx: 'flame'`＋`flame: 'red'|'blue'` で、**鳴っている鍵の光**が炎になる（鳴っていない鍵は消灯のまま。盤面全体を炎にする案は
+  ユーザーの意図と違ったので 2026-12-12 にやめた）。鍵の下の2つの LED を別々に揺らし（根元 = 深く・ゆっくり、先 = 明るく・よくちらつく）、
+  音が終わると 450ms で熾火のように冷めて消える（`flameLeds`）。LED32 の台は `led32Frame` で個別に、無ければ平均を `ledFrame` で。
+  60ms ごと更新。23曲目は左が赤い炎・右が青い炎。
   平文の payload が古い控えで上書きされたら、`~/Downloads/OoT_MIDI/tools/unseal-to-json.mjs` で HEAD の ocarina-data.js から戻せると
   `full.seatOf`（role → 席）で6つの席を曲ごとに上書きする。席の並びは `SIM_ORDER` のままで、上の段（mel/melHigh/counter）が左の3台、
   下の段（left/drumA/drumB）が右の3台。曲のあいだだけ効く（`SEATS`）。上書きした drumA/B はハイハットでなく普通の席になる。
