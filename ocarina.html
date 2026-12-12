@@ -144,7 +144,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12a</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12b</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -346,8 +346,9 @@ const seatRgb = p => (SEATS && SEATS[p] && SEATS[p].rgb) || null;
 // 下の段から立ちのぼる炎になる（列ごとに炎の高さが揺れる）。色は flame: 'red' | 'blue'。鳴った鍵はその上に席の色で強く光る。
 // 光をアプリが持つ台（LED_CLAIM）とシミュレータだけ。BLE が詰まらないよう、揺れは 80ms ごと（約12コマ/秒）に更新する
 const FLAME_PAL = {   // 強さ 0〜1 → 色（暗い根元 → 明るい先）
-  red:  [[0, 0, 0], [90, 0, 0], [200, 10, 0], [255, 60, 0], [255, 130, 10]],
-  blue: [[0, 0, 0], [0, 0, 90], [0, 20, 200], [20, 90, 255], [110, 190, 255]],
+  // 2026-12-12 ユーザー指示: 赤はもう少しオレンジ寄り、青は白を入れて青い炎らしく
+  red:  [[0, 0, 0], [110, 12, 0], [225, 55, 0], [255, 115, 0], [255, 175, 45]],
+  blue: [[0, 0, 0], [0, 12, 120], [25, 80, 240], [110, 170, 255], [215, 235, 255]],
 };
 const seatFx = p => (SEATS && SEATS[p] && SEATS[p].fx) || null;
 function flameRgb(p, k, now) {

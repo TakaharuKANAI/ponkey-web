@@ -308,7 +308,7 @@ PONKEY のエンドユーザー向け公開 Web アプリ。**GitHub Pages で�
   曲データの `full.hall`（role → 長い響き 3.8 秒へ送る量。ブラウザの `hall`／`HALL_SEND`）で「遠くで鳴らす」ができる。
   role 名は自由（`PART_OF` に無い role はブラウザだけで鳴る。例 `horn`）。
   **曲ごとの席**（2026-12-06、ユーザー指示「3台 vs 3台」）: `full.seats`（席 → `{label, mode, rgb?}`。名前と光る色＝本体パート番号。`rgb` があれば光をアプリが持つ台（LED_CLAIM）と
-  シミュレータはその色で、旧ファームの台は mode の色。23曲目の左3台は #ff0000）。
+  シミュレータはその色で、旧ファームの台は mode の色。23曲目の左3台は #ff4a00・右は #a8d4ff）。
   さらに `fx: 'flame'`＋`flame: 'red'|'blue'` で、光をアプリが持つ台とシミュレータの盤面が曲のあいだ下の段から立ちのぼる炎になる
   （`flameRgb`。80ms ごと更新で BLE を詰まらせない。鳴った鍵は rgb で上に重ねる）。23曲目は左が赤い炎・右が青い炎（2026-12-12）。
   平文の payload が古い控えで上書きされたら、`~/Downloads/OoT_MIDI/tools/unseal-to-json.mjs` で HEAD の ocarina-data.js から戻せると
