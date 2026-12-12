@@ -149,7 +149,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12n</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12o</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -564,6 +564,19 @@ function keyOf(n) {
   for (const d of [0, -12, 12, -24, 24]) { const k = KEYS_TABLE.indexOf(n + d); if (k >= 0) return k; }
   return null;
 }
+// 音高 → その席の台が「いまのパートで」その音を出す鍵（2026-12-12 ユーザー指摘「合言葉を弾くときの鍵と自動演奏の鍵が違う」）。
+//   パートごとに音域がずれる（メロディの既定 P3 LEAD は +12、P6 BELL は +24、P4 BASS は別の表）ので、keyOf（KEYS の表のまま）で引くと
+//   本人が弾く鍵と1〜2オクターブ分ちがう鍵が光っていた。台のパート（u.mode。台が無い席は席のパート）の表＋音域で引き、外れたらオクターブを寄せる
+function keyIn(mode, n) {
+  const P = window.Ponkey && Ponkey.PARTS && Ponkey.PARTS[mode];
+  if (!P || !P.table) return keyOf(n);
+  for (const d of [0, -12, 12, -24, 24, -36, 36]) { const k = P.table.indexOf(n + d - P.shift); if (k >= 0) return k; }
+  return null;
+}
+function keyAt(part, n) {
+  const u = unitOf(part);
+  return keyIn(u && u.mode != null ? u.mode : seatMode(part), n);
+}
 function chipTap(u) { if (u.el) { u.el.classList.add('tap'); clearTimeout(u.tapT); u.tapT = setTimeout(() => u.el && u.el.classList.remove('tap'), 90); } }
 function tapKey(u, k) {                                   // ソレノイド＋LED
   if (!u || k == null) return;
@@ -589,18 +602,18 @@ function pressKey(u, k, sec = 0) {
   }
   tapKey(u, k);
 }
-const hit = (u, n, sec = 0) => pressKey(u, keyOf(n), sec);
+const hit = (u, n, sec = 0) => pressKey(u, keyAt('mel', n), sec);
 function releaseAll(u) {
   if (!u || !u.held || !u.held.size) return;
   u.held.clear();
   if (canHold(u)) Promise.resolve(u.pk.solAllOff()).catch(() => {});
 }
 // 浮かせる長さ = 音の長さ。ただし同じ鍵が次に鳴る少し前には降ろす（上がったままだと次の打鍵にならない）
-function holdTimes(notes) {
+function holdTimes(notes, kf = keyOf) {
   const out = new Array(notes.length), next = new Map();
   const ord = notes.map((_, i) => i).sort((a, b) => notes[a][0] - notes[b][0]);
   for (let j = ord.length - 1; j >= 0; j--) {
-    const i = ord[j], [st, du, n] = notes[i], k = keyOf(n);
+    const i = ord[j], [st, du, n] = notes[i], k = kf(n);
     const nx = k == null || !next.has(k) ? Infinity : next.get(k);
     out[i] = Math.max(0, Math.min(du, nx - st - .07));
     if (k != null) next.set(k, st);
@@ -906,7 +919,7 @@ function input(n, from, u = null) {
     hit(v, n, .4);
   } else if (!samOn(u)) { audio(); ocarinaAny(n, ac.currentTime, .42); }       // 本体はミュート中なのでアプリが鳴らす
   else if (shifted(u)) { samVoice(u, GM.OCARINA); samNote(u, n, 420); }          // 本体の音でも、ずらしている間は本体をミュートしてずらした音を送る
-  if (from !== 'pk') simTap('mel', keyOf(n), .4);   // 本体の鍵は keydown で鍵番号のまま映す（音高から引くと1オクターブずれる）
+  if (from !== 'pk') simTap('mel', keyAt('mel', n), .4);   // 本体の鍵は keydown で鍵番号のまま映す（音高から引くと1オクターブずれる）
   flash(n);
   const s = songs.find(sg => matches(sg.trigger));
   if (s) {
@@ -959,13 +972,13 @@ async function play(s, matched = 0, lead = null, opt = {}) {
   // 1) オカリナでくり返す（メロディの台だけ）
   const rv = s.replay.voice || GM.OCARINA, rvf = SAMP[sk(rv)] ? sampler(rv) : (n, t, d, v) => ocarina(n, t, d, v);
   if (samOn(L)) samVoice(L, rv);
-  const rh = holdTimes(s.replay.notes);
+  const rh = holdTimes(s.replay.notes, n => keyAt('mel', n));
   const rex = EXPR ? expressTrack(s.replay.notes, 'mel', rv, 0) : null;
   s.replay.notes.forEach(([st, du, n, v], i) => {
     const at = replayAt + st, e = rex && rex[i];
     if (samOn(L)) cue(at, r => samNote(L, n, du * 1000 / r, v));
     else if (e) snd(at, (w, r) => rvf(n, w + e.dt / r, e.du / r, Math.min(127, v * e.vm), .075 * .9, e)); else snd(at, (w, r) => rvf(n, w, du / r, v, .075 * .9));
-    cue(at, r => { hit(L, n, rh[i] / r); simTap('mel', keyOf(n), rh[i] / r); flash(n); });
+    cue(at, r => { hit(L, n, rh[i] / r); simTap('mel', keyAt('mel', n), rh[i] / r); flash(n); });
   });
   cue(replayAt, () => setPhase('Ocarina'));
 
@@ -1012,13 +1025,13 @@ async function play(s, matched = 0, lead = null, opt = {}) {
       const part = seatOf(tr.role), u = unitOf(part);
       const vf = voiceFn(voices[tr.role] ?? GM.ACCORDION);
       const also = tr.role === 'mel' ? echo : [];
-      const hs = holdTimes(tr.notes);
+      const kf = n => keyAt(part, n), hs = holdTimes(tr.notes, kf);
       const ex = EXPR ? expressTrack(tr.notes, tr.role, voices[tr.role] ?? GM.ACCORDION, panOf(s, tr.role)) : null;
       for (let i = 0; i < tr.notes.length; i++) {
         const [st, du, n, v] = tr.notes[i], hd = hs[i];
         const at = fullAt + st;
         if (part) cue(at, r => {
-          const k = keyOf(n), h = hd / r;
+          const k = kf(n), h = hd / r;
           simTap(part, k, h); pressKey(u, k, h);
           also.forEach(p => { simTap(p, k, h); pressKey(unitOf(p), k, h); });
         });
