@@ -146,7 +146,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12l</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12m</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -357,6 +357,12 @@ const FLAME_PAL = {   // 熱 0〜1 → 色（明るさ込み。0 = 消灯）
   red:  [[0, 0, 0], [125, 4, 0], [235, 26, 0], [255, 60, 0], [255, 95, 3]],
   blue: [[0, 0, 0], [0, 5, 125], [10, 48, 245], [62, 112, 255], [142, 175, 255]],
 };
+// 薄い方（先の LED）のもう1つの色（2026-12-12 ユーザー指示「薄い方は2パターンをランダムに。今回のと、最初の黄色/白強いのと」）:
+//   最初の頃の黄色・白の強い版。音が鳴るたびに半々で FLAME_PAL か こちらかを選ぶ（1つの音のあいだは変えない）
+const FLAME_PAL_TIP2 = {
+  red:  [[0, 0, 0], [110, 12, 0], [225, 55, 0], [255, 115, 0], [255, 175, 45]],
+  blue: [[0, 0, 0], [0, 12, 120], [25, 80, 240], [110, 170, 255], [215, 235, 255]],
+};
 const FLAME_TAIL = 450;
 const seatFx = p => (SEATS && SEATS[p] && SEATS[p].fx) || null;
 function palAt(pal, h) {
@@ -369,12 +375,14 @@ function flameLeds(p, k, now) {
   const tail = up ? 1 : Math.max(0, 1 - (now - Math.max(simHit[p][k], simUntil[p][k])) / FLAME_TAIL);
   if (tail <= 0) return null;
   const heat = up ? 1 : tail * tail * (3 - 2 * tail);                  // なめらかに冷める
-  const pal = FLAME_PAL[SEATS[p].flame] || FLAME_PAL.red, sd = SIM_ORDER.indexOf(p) * 3.7 + k * 2.3;
+  const fl = FLAME_PAL[SEATS[p].flame] ? SEATS[p].flame : 'red', pal = FLAME_PAL[fl], sd = SIM_ORDER.indexOf(p) * 3.7 + k * 2.3;
+  // 先の LED の色は音の始まり（simHit）で決める: 同じ音のあいだは同じ、次の音でまた選び直す
+  const h = Math.sin(simHit[p][k] * 12.9898 + sd * 78.233) * 43758.5453, pal2 = (h - Math.floor(h)) < .5 ? pal : FLAME_PAL_TIP2[fl];
   const t = Math.floor(now / 60) * .06;
   const n = ph => .5 + .5 * (.55 * Math.sin(t * 9.7 + ph) + .3 * Math.sin(t * 23.3 + ph * 1.7) + .15 * Math.sin(t * 41 + ph * 2.9));
   const base = heat * (.7 + .3 * n(sd)) * .85;                         // 根元: 深め・ゆっくり
   const tip = heat * (.4 + .6 * n(sd + 4.1));                           // 先: 明るく・よく揺れる
-  return [palAt(pal, base), palAt(pal, tip)];
+  return [palAt(pal, base), palAt(pal2, tip)];
 }
 const units = [];            // { pk, name, no, part, rest, prog, home, mode }
 let lastLead = null;
