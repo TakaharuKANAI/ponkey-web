@@ -149,7 +149,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12o</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12p</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -572,6 +572,13 @@ function keyIn(mode, n) {
   if (!P || !P.table) return keyOf(n);
   for (const d of [0, -12, 12, -24, 24, -36, 36]) { const k = P.table.indexOf(n + d - P.shift); if (k >= 0) return k; }
   return null;
+}
+// 逆向き: 席 part の鍵 k を押すと鳴る音（台のパートの表＋音域＋パートキーのずらし）。ドラムの席・表の無いパートは null
+function noteAtKey(part, k) {
+  if (isKit(part)) return null;
+  const u = unitOf(part), P = window.Ponkey && Ponkey.PARTS && Ponkey.PARTS[u && u.mode != null ? u.mode : seatMode(part)];
+  if (!P || !P.table) return null;
+  return P.table[k] + P.shift + (u ? shiftOf(u) : 0);
 }
 function keyAt(part, n) {
   const u = unitOf(part);
@@ -1371,6 +1378,14 @@ function drawSim(now) {
           sx.roundRect ? sx.roundRect(x + w * key / 2, y + d, key / 2, key, w ? [0, 4, 4, 0] : [4, 0, 0, 4]) : sx.rect(x + w * key / 2, y + d, key / 2, key); sx.fill(); });
       }
       sx.restore();
+      // 音名（2026-12-12 ユーザー指示「各パートのグリッドにアルファベットの音階も」）。C4 = 真ん中のド（合言葉の表記と同じ）
+      const nt = noteAtKey(part, k);
+      if (nt != null && key >= 16) {
+        const lit = !dark && (a > .5 || e > .5);
+        sx.fillStyle = dark ? '#3c4048' : lit ? 'rgba(0,0,0,.62)' : 'rgba(235,238,242,.62)';
+        sx.font = `500 ${Math.max(8, Math.round(key * .32))}px Inter, sans-serif`; sx.textAlign = 'center'; sx.textBaseline = 'middle';
+        sx.fillText(nn(nt), x + key / 2, y + d + key / 2 + .5);
+      }
     }
   });
 }
