@@ -144,7 +144,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-06v</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12a</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -342,6 +342,24 @@ const seatLabel = p => (SEATS && SEATS[p] && SEATS[p].label) || PARTS[p].label;
 const seatMode = p => (SEATS && SEATS[p] && SEATS[p].mode != null) ? SEATS[p].mode : PART_MODE[p];
 const isKit = p => p.startsWith('drum') && !(SEATS && SEATS[p]);
 const seatRgb = p => (SEATS && SEATS[p] && SEATS[p].rgb) || null;
+// 炎（2026-12-12、ユーザー指示「赤い炎・青い炎がゆらめくように」）: 席に fx: 'flame' があると、曲のあいだその台の盤面が
+// 下の段から立ちのぼる炎になる（列ごとに炎の高さが揺れる）。色は flame: 'red' | 'blue'。鳴った鍵はその上に席の色で強く光る。
+// 光をアプリが持つ台（LED_CLAIM）とシミュレータだけ。BLE が詰まらないよう、揺れは 80ms ごと（約12コマ/秒）に更新する
+const FLAME_PAL = {   // 強さ 0〜1 → 色（暗い根元 → 明るい先）
+  red:  [[0, 0, 0], [90, 0, 0], [200, 10, 0], [255, 60, 0], [255, 130, 10]],
+  blue: [[0, 0, 0], [0, 0, 90], [0, 20, 200], [20, 90, 255], [110, 190, 255]],
+};
+const seatFx = p => (SEATS && SEATS[p] && SEATS[p].fx) || null;
+function flameRgb(p, k, now) {
+  const pal = FLAME_PAL[SEATS[p].flame] || FLAME_PAL.red, seed = SIM_ORDER.indexOf(p) * 7.3;
+  const t = Math.floor(now / 80) * .08, col = k % 4, h = 3 - Math.floor(k / 4);   // h: 下の段 = 0
+  // 列ごとの炎の高さ（段の数）: ゆっくりした波 + 速いちらつき
+  const top = 1.7 + .9 * Math.sin(t * 2.1 + col * 1.9 + seed) + .5 * Math.sin(t * 5.3 + col * 3.1 + seed * 2) + .3 * Math.sin(t * 11 + col * 5 + seed);
+  let i = Math.max(0, Math.min(1, (top - h) / 2.2)) * (.85 + .15 * Math.sin(t * 17 + k * 2.3 + seed));
+  i = Math.min(.999, i * i * .9 + i * .1);
+  const x = i * (pal.length - 1), j = Math.floor(x), f = x - j, a = pal[j], b = pal[Math.min(j + 1, pal.length - 1)];
+  return a.map((v, n) => Math.round((v + (b[n] - v) * f) * .55));   // 地の炎は控えめ（鳴った鍵が目立つように）
+}
 const units = [];            // { pk, name, no, part, rest, prog, home, mode }
 let lastLead = null;
 // 自動（既定）: 6音を吹いた台がメロディ、ほかはつないだ順。手動: 一覧で選んだ紐付けを曲が変わっても保つ
@@ -1099,6 +1117,10 @@ function keyLight(part, k, now) {
   const up = now < simUntil[part][k];                                  // 浮いている（音が鳴っているあいだ）
   const e = up ? 1 : Math.max(0, 1 - (now - Math.max(simHit[part][k], simUntil[part][k])) / 220);   // 降りて 220ms で消える
   const fl = simFlash[part] ? Math.max(0, 1 - (now - simFlash[part]) / 800) : 0;
+  if (busy && seatFx(part) === 'flame') {                              // 炎: 色そのものを返す（a = e = 1）。he = 鳴った光（画面の輝き用）
+    const fr = flameRgb(part, k, now);
+    return { c: fr.map((v, n) => Math.max(v, Math.round(c[n] * e))), a: 1, e: 1, up, he: e };
+  }
   return { c, a: Math.max(.08, e, fl * .55), e, up };
 }
 const sc = $('sim'), sx = sc.getContext('2d');
@@ -1133,7 +1155,7 @@ function drawSim(now) {
     const gx = bx + (bw - grid) / 2, gy = by + 26;
     for (let k = 0; k < 16; k++) {
       const x = gx + (k % 4) * (key + 5), y = gy + Math.floor(k / 4) * (key + 5);
-      const { c: [cr, cg, cb], a, e, up } = keyLight(part, k, now);
+      const { c: [cr, cg, cb], a, up, ...L } = keyLight(part, k, now), e = L.he ?? L.e;
       sx.save();
       if (dark) sx.fillStyle = '#1a1c20';                                // 消灯
       else {
@@ -1158,6 +1180,7 @@ function unitFrame(u, now) {
   for (let k = 0; k < 16; k++) {
     let v = [0, 0, 0];
     // 本体は鳴っている鍵だけ光らせ、それ以外は消す（2026-12-10 ユーザー指示）。画面のシミュレータの薄い地色・曲頭の一斉の光は本体には送らない
+    // 炎の席だけは例外で、鳴っていない鍵も炎で光らせる（keyLight が e = 1 で炎の色を返す）
     if (!dark) { const { c, e } = keyLight(part, k, now); v = c.map(x => Math.round(x * e)); }
     if (now < u.touch[k]) { const m = partRgb('mel'); v = v.map((x, i) => Math.max(x, m[i])); }
     f.push(v);
