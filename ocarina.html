@@ -146,7 +146,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12k</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-12l</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -352,9 +352,10 @@ const seatRgb = p => (SEATS && SEATS[p] && SEATS[p].rgb) || null;
 // 本体は LED32（v4.5.73〜）の台なら led32Frame で2つを個別に、無ければ2つの平均を ledFrame で送る。
 // 揺れは 60ms ごとに更新（BLE を詰まらせない）。シミュレータは鍵を左右半分ずつ塗って2つの LED を見せる
 const FLAME_PAL = {   // 熱 0〜1 → 色（明るさ込み。0 = 消灯）
-  // 2026-12-12 ユーザー指示「赤は赤みを強く、青は青みを強く」: 明るい側も白・黄に寄せず、赤は赤〜朱、青は青〜明るい青の中で揺らす
-  red:  [[0, 0, 0], [130, 0, 0], [235, 12, 0], [255, 35, 0], [255, 65, 0]],
-  blue: [[0, 0, 0], [0, 0, 130], [0, 20, 245], [20, 60, 255], [70, 115, 255]],
+  // 2026-12-12 ユーザー指示「赤は赤みを強く、青は青みを強く」のあと「もうちょっとオレンジ、白に振り戻して」:
+  //   その前（赤の先 255,125,5 / 青の先 215,235,255）と、赤み・青みを強くした版（255,65,0 / 70,115,255）のちょうど中間
+  red:  [[0, 0, 0], [125, 4, 0], [235, 26, 0], [255, 60, 0], [255, 95, 3]],
+  blue: [[0, 0, 0], [0, 5, 125], [10, 48, 245], [62, 112, 255], [142, 175, 255]],
 };
 const FLAME_TAIL = 450;
 const seatFx = p => (SEATS && SEATS[p] && SEATS[p].fx) || null;
