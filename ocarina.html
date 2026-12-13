@@ -149,7 +149,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-13b</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-14a</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -526,10 +526,15 @@ $('btnConnect').onclick = async () => {
     p.on('cc', ({ cc, val, ch }) => { if (ch === 0 && cc <= 6 && val === 127) { home = cc; if (u) { u.home = cc; u.mode = cc; } } });
     let home = null;
     p.on('disconnect', () => { if (u) { u.held = null; removeUnit(u); } });
-    // 本体の Fn 2秒長押しで claim が外れたら、その台は本体の光に戻す（取り直さない）
+    // 本体の Fn 2秒長押しで claim が外れたら、その台は本体の光に戻す（取り直さない。台の一覧の Light をタップで取り直せる）。
+    // ⚠ 本体は claim の命令1つごとにも、その時点のマスクを返事として送ってくる（ファーム SONG_CMD_CLAIM → DBG_EV_SYS_CLAIM）。
+    //   つないだ直後は「光なし」の claim → 50ms 後に「光あり」の claim と続けて送るので、1つ目の返事が遅れて届くと
+    //   「光が外された」と読んで、その台の光を手放していた（2026-12-14 ユーザー報告「光るものと光らないものがある。同じ台でも
+    //   光るときと光らないときがある」の原因）。アプリは 0（全部外す）を送らないので、外れたと読むのは 0 が返ってきたときだけ
     p.on('claim', c => {
-      if (u && u.lit && !c.leds) { u.lit = false; u.noLight = true; }
-      if (u && !u.noPart && !c.partKeys) { u.noPart = true; u.oct = 0; u.sharp = false; applySound(u); renderShift(u); }   // Fn 2秒で返された
+      if (!u || c.leds || c.partKeys || c.grid) return;                 // 自分の claim への返事（0 以外）は無視
+      if (u.lit) { u.lit = false; u.noLight = true; }
+      if (!u.noPart) { u.noPart = true; u.oct = 0; u.sharp = false; applySound(u); renderShift(u); }   // Fn 2秒で返された
     });
     await p.connect({ debug: true, keyEvents: true });   // デバッグサービスも: 音の長さだけ鍵を浮かせる（solHold）・押した鍵の番号に要る
     u = addUnit(p, p.device && p.device.name); u.home = u.mode = home;
@@ -564,6 +569,8 @@ function renderUnits() {
     sel.disabled = busy;                                       // 曲のあいだは変えない（次の曲から）
     sel.onchange = () => setPart(u, sel.value);
     d.querySelector('button').onclick = () => { try { u.pk.disconnect(); } catch (_) {} removeUnit(u); };
+    // Fn 2秒で本体に返された光・パートキーを、タップで取り直す（つなぎ直さなくていいように。2026-12-14）
+    d.querySelector('.lt').onclick = () => { if (!u.noLight && !u.noPart) return; u.noLight = false; u.noPart = false; u.lit = false; claimUnit(u); };
     box.appendChild(d);
   }
   // 自動 / 手動の表示と、自動へ戻すボタン
@@ -1538,7 +1545,7 @@ function lightWhy(u) {
   const pk = u.pk, c = (pk && pk.caps) || {};
   const fw = c.version ? 'FW ' + c.version : 'FW ?';
   if (u.lit) return ['Light: app', `${fw}. This unit shows the app's colors`];
-  if (u.noLight) return ['Light: unit', `${fw}. Released on the unit (Fn held 2 s). Reconnect to give it back to the app`];
+  if (u.noLight) return ['Light: unit', `${fw}. Released on the unit (Fn held 2 s). Tap here to give it back to the app`];
   if (!pk || !pk.dbgCmdChar) return ['Light: unit', `${fw}. No debug link to this unit, so the app cannot hold its lights`];
   if (!c.features3) return ['Light: unit', `${fw}. The unit has not reported its features yet`];
   if (!pk.hasFeature('LED_CLAIM')) return ['Light: unit', `${fw}, features3=0x${c.features3.toString(16)}. Needs PT2 v4.6.40 / PT3 v5.0.09 or later`];
