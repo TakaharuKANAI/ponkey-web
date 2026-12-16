@@ -427,10 +427,21 @@ function devFrame(){
 const canClaim=()=>pk&&pk.hasFeature('CLAIM')&&pk.hasFeature('KEY_EVENTS');
 function doClaim(){
   if(!canClaim()){msg('この本体のファームでは鍵を借りられません（v4.5.70 以降が必要）。本体で弾いた音からアルペジオを始めます');return;}
-  tx(()=>pk.claim({grid:true,partKeys:true,leds:pk.hasFeature('LED_CLAIM')}));claimed=true;setConn();
-  // ↑ 光も借りられる本体 (LED_CLAIM) なら光も借りる。本体の光と混ざらず、アプリの光り方だけになる
+  ledsClaimed=pk.hasFeature('LED_CLAIM');
+  tx(()=>pk.claim({grid:true,partKeys:true,leds:ledsClaimed}));claimed=true;setConn();
   tx(()=>pk.sendCC(S.part,0));                      // 本体の選択パートも合わせる (ソレノイドが動くパート)
   devFrame();
+  // 光も借りる (LED_CLAIM)。借りないと本体自身の光 (パートの16鍵ぜんぶの色) が下に残り、アプリの光はその上に重なるだけになる。
+  // LED_CLAIM の有無 (features3) は claim の時点ではまだ届いていないことが多い (State Sync の CC は features2 の後・
+  // 版から補う SYS_CAPS も後から来る)。届いたら光だけ借り直す。2026-12-16 実機で「16鍵がパート色のまま」になった原因
+  [300,1000,2500].forEach(ms=>setTimeout(claimLeds,ms));
+  setTimeout(()=>{if(pk&&claimed&&!ledsClaimed)msg('この本体のファームは光をアプリに任せられないので、本体の光（パートの色）の上に重ねて光ります（PT2 v4.6.40 / PT3 v5.0.09 から）');},3000);
+}
+let ledsClaimed=false;
+function claimLeds(){
+  if(!pk||!claimed||ledsClaimed||!pk.hasFeature('LED_CLAIM'))return;
+  ledsClaimed=true;frameSent='';
+  tx(()=>pk.claim({grid:true,partKeys:true,leds:true}));devFrame();
 }
 function wire(p){
   p.on('keydown',e=>{lat.inp(e.ts);if(claimed)press('d'+e.key,e.key);});
@@ -448,7 +459,8 @@ function wire(p){
     if(e.cc===CC_BPM){devBpm=e.val+60;showBpm();}
     else if(e.cc===CC_BAR_SYNC)onBarSync(e.val&15);
   });
-  p.on('claim',e=>{if(claimed&&!e.grid&&!e.partKeys){claimed=false;stopAll();setConn();msg('本体がふだんの動きに戻りました（Fn 長押し）。つなぎ直すとまた借ります');}});
+  p.on('caps',()=>claimLeds());
+  p.on('claim',e=>{if(claimed&&!e.grid&&!e.partKeys){claimed=false;ledsClaimed=false;stopAll();setConn();msg('本体がふだんの動きに戻りました（Fn 長押し）。つなぎ直すとまた借ります');}});
   // 鍵を借りられない本体: 本体が鳴らした音 → 鍵 → アルペジオ
   p.on('note',e=>{
     if(claimed)return;
@@ -465,7 +477,7 @@ $('btnConnect').onclick=async()=>{
   $('btnConnect').disabled=true;
   try{
     const p=new Ponkey();
-    p.on('disconnect',()=>{if(pk!==p)return;pk=null;claimed=false;inflight=0;devBpm=null;lat.d=[];lat.o=[];notes.clear();frameSent='';stopAll();setConn();showBpm();msg('切断しました');});
+    p.on('disconnect',()=>{if(pk!==p)return;pk=null;claimed=false;ledsClaimed=false;inflight=0;devBpm=null;lat.d=[];lat.o=[];notes.clear();frameSent='';stopAll();setConn();showBpm();msg('切断しました');});
     wire(p);await p.connect({debug:true,keyEvents:true});pk=p;
     for(let i=0;i<20&&!p.caps.features2;i++)await new Promise(r=>setTimeout(r,100));
     declarePassthru();doClaim();setConn();
