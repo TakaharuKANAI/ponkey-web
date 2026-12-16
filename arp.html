@@ -263,12 +263,13 @@ function refreshLive(){
   const live=new Set([...runs.values()].map(r=>r.part));
   document.querySelectorAll('#parts button').forEach(b=>b.classList.toggle('live',live.has(+b.dataset.p)));
   for(let k=0;k<16;k++)cells[k].classList.toggle('run',runs.has(S.part+':'+k));
+  devFrame();
 }
 function selPart(p){
   if(!MEL.includes(p))return;
   S.part=p;save();drawBoard();
   if(S.mode==='hold')for(const [id,r] of runs)if(r.src.startsWith('s')||r.src.startsWith('c'))stopRun(id);
-  devIdleLight();
+  devFrame();
   msg(`P${p+1} ${PARTS[p].name}（${PARTS[p].ja}）の 16 個`);
 }
 let msgT=null;
@@ -312,8 +313,9 @@ setInterval(()=>{
 },8);
 function onBarSync(s){lastBarSync=performance.now();step=s;tick(s);}
 
+let inTick=false;
 function tick(s){
-  lastTickAt=performance.now(); tickN++;
+  lastTickAt=performance.now(); tickN++; indKey=s; inTick=true;
   document.querySelectorAll('#strip i').forEach((e,i)=>e.classList.toggle('on',i===s));
   for(const r of runs.values()){
     // 押したときに決めた拍 (due) から r ステップごとに 1 音
@@ -321,6 +323,7 @@ function tick(s){
     r.due=tickN+r.arp.r;
     fireRun(r,stepMs()*r.arp.r);
   }
+  inTick=false; devFrame();          // インジケータの移動と、この拍で鳴った音の光を1本にまとめて送る
 }
 // アルペジオの次の1音。span = 次の音までの間 (ms)
 function fireRun(r,span){
@@ -358,7 +361,7 @@ const lat={d:[],o:[],io:null,oo:null,
 
 // ============================================================ 本体
 let pk=null, claimed=false, inflight=0, nonce=0;
-const notes=new Map(), ledSent=new Array(16).fill('');
+const notes=new Map();
 function tx(f){if(!pk)return;try{const r=f();if(r&&r.then){inflight++;r.then(()=>inflight--,()=>inflight--);}}catch(_){}}
 const devSound=()=>pk&&S.out==='dev'&&pk.hasFeature('PASSTHRU_DECL');
 function setConn(){
@@ -383,27 +386,51 @@ function devNote(part,pitch,dur,vel){
 function devFire(k,part,vel,dur){
   if(pk.hasFeature('SOL_API'))tx(()=>pk.solFire(k,clamp(Math.round(vel*.9),40,127)));
   else tx(()=>pk.noteOn(0,k,100));                  // 旧FW: data1<16 = 鍵番号直送
-  // 光は音と鍵の後ろ。送信がたまっていたら飛ばす (光のせいで次の音が遅れないように)
-  if(!pk.hasFeature('LED_RGB_FRAME')||inflight>2)return;
-  const [r,g,b]=hexRgb(PARTS[part].rgb);
-  ledSet(k,r,g,b);
-  const back=(n)=>{if(!pk)return;if(inflight<=2||n>=8)idleLight(k);else setTimeout(()=>back(n+1),40);};   // 詰まっていたら少し待って戻す
-  setTimeout(()=>back(0),clamp(dur*.7,80,220));
+  flashKey(k,part,clamp(dur*.7,80,220));
 }
-function ledSet(k,r,g,b){const s=r+','+g+','+b;if(ledSent[k]===s)return;ledSent[k]=s;tx(()=>pk.ledSet(k,r,g,b));}
-// ふだんの光: いまのパート色をうすく
-function idleLight(k){const [r,g,b]=hexRgb(PARTS[S.part].rgb).map(v=>Math.round(v*.12));ledSet(k,r,g,b);}
-function devIdleLight(){
+
+// ============================================================ 本体の光 (PONKEY のふだんの光り方に寄せる。2026-12-16)
+// ファーム (calculateKeyBrightness / updateLEDs v4.6.18) と同じ考え方:
+//   インジケータ = 16分の位置の鍵。拍の頭 (鍵 0/4/8/12) は白、それ以外はいまのパート色 70% → テンポが見える
+//   ON の鍵 = アルペジオが走っている鍵を、そのパートの色でうすく
+//   音が鳴った鍵 = そのパートの色でいっぱいに (ファームの「ソレノイド通電中 = 255」)
+// 1キーずつ ledSet するより送信が少ないので、盤面ぜんたいを ledFrame 1本で送る (変わったときだけ)。
+// 送信が3本以上たまっていたら光は後回し (音と鍵を先に通す)。
+const LV={head:26,ind:18,on:40};     // ファームの BRIGHTNESS_INDICATOR_SYNTH = 26 (拍頭以外は 70%)。ON はそれより少し明るく
+const flash=new Array(16).fill(null);  // {until, rgb}
+let indKey=-1, frameSent='', frameT=null;
+const scale=(rgb,v)=>rgb.map(c=>Math.round(c*v/255));
+function flashKey(k,part,ms){
+  flash[k]={until:performance.now()+ms,rgb:hexRgb(PARTS[part].rgb)};
+  if(!inTick)devFrame();
+  setTimeout(devFrame,ms+5);
+}
+function buildFrame(){
+  const now=performance.now(), f=[];
+  for(let k=0;k<16;k++){
+    let c=[0,0,0];
+    const up=x=>{c=c.map((v,i)=>Math.max(v,x[i]));};
+    if(k===indKey)up(k%4===0?[LV.head,LV.head,LV.head]:scale(hexRgb(PARTS[S.part].rgb),LV.ind));
+    for(const r of runs.values())if(r.k===k)up(scale(hexRgb(PARTS[r.part].rgb),LV.on));
+    if(flash[k]&&flash[k].until>now)up(flash[k].rgb);
+    f.push(c);
+  }
+  return f;
+}
+function devFrame(){
   if(!pk||!claimed||!pk.hasFeature('LED_RGB_FRAME'))return;
-  const c=hexRgb(PARTS[S.part].rgb).map(v=>Math.round(v*.12));
-  ledSent.fill(c.join(','));tx(()=>pk.ledFrame(Array(16).fill(c)));
+  if(inflight>2){if(!frameT)frameT=setTimeout(()=>{frameT=null;devFrame();},30);return;}
+  const f=buildFrame(), key=f.join(';');
+  if(key===frameSent)return;
+  frameSent=key;tx(()=>pk.ledFrame(f));
 }
 const canClaim=()=>pk&&pk.hasFeature('CLAIM')&&pk.hasFeature('KEY_EVENTS');
 function doClaim(){
   if(!canClaim()){msg('この本体のファームでは鍵を借りられません（v4.5.70 以降が必要）。本体で弾いた音からアルペジオを始めます');return;}
-  tx(()=>pk.claim({grid:true,partKeys:true}));claimed=true;setConn();
+  tx(()=>pk.claim({grid:true,partKeys:true,leds:pk.hasFeature('LED_CLAIM')}));claimed=true;setConn();
+  // ↑ 光も借りられる本体 (LED_CLAIM) なら光も借りる。本体の光と混ざらず、アプリの光り方だけになる
   tx(()=>pk.sendCC(S.part,0));                      // 本体の選択パートも合わせる (ソレノイドが動くパート)
-  devIdleLight();
+  devFrame();
 }
 function wire(p){
   p.on('keydown',e=>{lat.inp(e.ts);if(claimed)press('d'+e.key,e.key);});
@@ -438,7 +465,7 @@ $('btnConnect').onclick=async()=>{
   $('btnConnect').disabled=true;
   try{
     const p=new Ponkey();
-    p.on('disconnect',()=>{if(pk!==p)return;pk=null;claimed=false;inflight=0;devBpm=null;lat.d=[];lat.o=[];notes.clear();ledSent.fill('');stopAll();setConn();showBpm();msg('切断しました');});
+    p.on('disconnect',()=>{if(pk!==p)return;pk=null;claimed=false;inflight=0;devBpm=null;lat.d=[];lat.o=[];notes.clear();frameSent='';stopAll();setConn();showBpm();msg('切断しました');});
     wire(p);await p.connect({debug:true,keyEvents:true});pk=p;
     for(let i=0;i<20&&!p.caps.features2;i++)await new Promise(r=>setTimeout(r,100));
     declarePassthru();doClaim();setConn();
