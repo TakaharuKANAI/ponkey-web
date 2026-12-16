@@ -137,7 +137,7 @@
         <b>鳴った音の高さの鍵が本体で動く</b>。<br>
         パートを替えると 16 個がまるごと別のアルペジオになる（ベースはベースらしく、ベルはきらきら）。<br>
         「押すたび ON/OFF」にすると、パートを替えながら重ねていける。同じパートでは、離したときにいちばん新しく ON にしたものだけが残る。<br>
-        本体の<b>パートキーを押したまま</b>鍵を押すと、そのパートの ON/OFF（どちらの弾き方でも。そのパートで ON は1つだけ）。<br>
+        本体の<b>パートキーを押したまま</b>鍵を押すと、そのパートの ON/OFF（どちらの弾き方でも。そのパートで ON は1つだけ）。ON の鍵はダブルタップでも OFF。<br>
         キーボード: 1234 / QWER / ASDF / ZXCV
       </div>
     </div>
@@ -297,8 +297,20 @@ function press(src,k){
     for(const [rid,r] of runs)if(r.part===S.part){inherit=inherit==null?r.slot:Math.min(inherit,r.slot);stopRun(rid);}
     src='p'+k;
   }
-  else if(S.mode==='latch'){ if(runs.has(id)){stopRun(id);return;} }
-  else if(runs.has(id))return;
+  else{
+    // ON になっている鍵はダブルタップでも OFF (2026-12-16 ユーザー指示)。
+    //   押している間: パートキーで ON にしたもの (離しても残っている) を、その鍵の2回押し (DOUBLE_MS 以内) で止める。
+    //   押すたび ON/OFF: 1回目で OFF になるので、2回目は鳴らし直さない (ダブルタップの結果は必ず OFF)
+    const now=performance.now(), prev=lastTap.get(id)||0; lastTap.set(id,now);
+    const dbl=now-prev<DOUBLE_MS;
+    if(S.mode==='latch'){
+      if(runs.has(id)){stopRun(id);offAt.set(id,now);return;}
+      if(dbl&&now-(offAt.get(id)||0)<DOUBLE_MS)return;
+    }else if(runs.has(id)){
+      if(dbl&&!runs.get(id).held){stopRun(id);lastTap.delete(id);}
+      return;
+    }
+  }
   if(runs.size>=4){const first=runs.keys().next().value;stopRun(first);}   // 同時に走るのは 4 つまで (BLE が詰まるため)
   // 1音目は押した瞬間に鳴らす (次の16分を待つと最大1ステップ遅れて「頭が合わない」。2026-12-16)。
   // 2音目からは16分の拍に乗せる: 押した位置 + r ステップに一番近い拍。拍の直後に押したならその拍の音として扱うのと同じ
@@ -314,6 +326,7 @@ function press(src,k){
 // 押している間: 離したら止める。
 // 押すたび ON/OFF: 鍵を離したら、そのパートでいちばん新しく ON になったアルペジオだけ残す (2026-12-16 ユーザー指示)。
 //   押したままの鍵はそのまま。ほかのパートで ON にしているものは残す (パートを替えながら重ねる遊び方はそのまま)
+const DOUBLE_MS=350, lastTap=new Map(), offAt=new Map();   // ダブルタップの判定 (id ごとの前回の押した時刻 / OFF にした時刻)
 let runSeq=0, partHeld=null;   // partHeld = 本体でいま押したままのパートキー (1-6)
 function release(src){
   if(S.mode!=='latch'){for(const [id,r] of runs)if(r.src===src)stopRun(id);return;}
