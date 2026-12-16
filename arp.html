@@ -62,8 +62,8 @@
   .cell .kb{position:absolute;right:8px;bottom:5px;font-size:10px;color:var(--dim)}
   .cell .ar{position:absolute;left:8px;top:6px;font-size:10px;color:var(--dim)}
   /* このキーのアルペジオが走っている (SOUND SET の .pad と同じ、うすい色の面) */
-  .cell.run{border-color:#4a505a}
-  .cell.run::before{opacity:.08;background:var(--pc)}
+  .cell.run{border-color:var(--rc,#4a505a)}
+  .cell.run::before{opacity:.14;background:var(--rc,var(--pc))}
   .cell.run svg polyline{opacity:.85}
   /* いま鳴った音の鍵 (= 本体で動いた鍵) */
   .cell.hit::before{opacity:.85;background:var(--hc);transition:none}
@@ -162,6 +162,11 @@ const KEYLB=['1','2','3','4','Q','W','E','R','A','S','D','F','Z','X','C','V'];
 const LS='ponkey_arp_v01';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const hexRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+// 重ねたアルペジオの見分け (2026-12-16 ユーザー指示): 1本目 = パートの色、2・3・4本目 = だんだん白に寄せる。
+// 番号 (slot) は ON にしたときに空いている一番小さいものを取り、止まるまで変えない (ほかが止まっても色が入れ替わらない)
+const TINT=[0,.3,.55,.8];
+const runRgb=(part,slot)=>hexRgb(PARTS[part].rgb).map(c=>Math.round(c+(255-c)*TINT[slot||0]));
+const runHex=(part,slot)=>'#'+runRgb(part,slot).map(c=>c.toString(16).padStart(2,'0')).join('');
 
 // 鍵 ↔ はしごの段 (0 = いちばん低い鍵)。表 (NOTE_TABLE_NORMAL / BASS) は左下が低く右上が高い
 function ladderOf(part){
@@ -262,7 +267,8 @@ function drawBoard(){
 function refreshLive(){
   const live=new Set([...runs.values()].map(r=>r.part));
   document.querySelectorAll('#parts button').forEach(b=>b.classList.toggle('live',live.has(+b.dataset.p)));
-  for(let k=0;k<16;k++)cells[k].classList.toggle('run',runs.has(S.part+':'+k));
+  for(let k=0;k<16;k++){const r=runs.get(S.part+':'+k);cells[k].classList.toggle('run',!!r);
+    if(r)cells[k].style.setProperty('--rc',runHex(r.part,r.slot));else cells[k].style.removeProperty('--rc');}
   devFrame();
 }
 function selPart(p){
@@ -287,7 +293,8 @@ function press(src,k){
   if(runs.size>=4){const first=runs.keys().next().value;stopRun(first);}   // 同時に走るのは 4 つまで (BLE が詰まるため)
   // 1音目は押した瞬間に鳴らす (次の16分を待つと最大1ステップ遅れて「頭が合わない」。2026-12-16)。
   // 2音目からは16分の拍に乗せる: 押した位置 + r ステップに一番近い拍。拍の直後に押したならその拍の音として扱うのと同じ
-  const r={part:S.part,k,d0:degOf(S.part,k),arp:ARPS[S.part].list[k],i:0,src,due:0,held:true,seq:++runSeq};
+  const used=new Set([...runs.values()].map(x=>x.slot));
+  const r={part:S.part,k,d0:degOf(S.part,k),arp:ARPS[S.part].list[k],i:0,src,due:0,held:true,seq:++runSeq,slot:[0,1,2,3].find(i=>!used.has(i))??3};
   const sm=stepMs(), f=Math.min(1,Math.max(0,(performance.now()-lastTickAt)/sm));   // 直前の拍からどれだけ進んだか (0-1)
   r.due=tickN+r.arp.r+Math.round(f);                                                   // 2音目の拍 (通し番号)
   runs.set(id,r);
@@ -304,7 +311,8 @@ function release(src){
   for(const r of runs.values())if(r.src===src&&r.held){r.held=false;parts.add(r.part);}
   for(const part of parts){
     let newest=null; for(const r of runs.values())if(r.part===part&&(!newest||r.seq>newest.seq))newest=r;
-    for(const [id,r] of runs)if(r.part===part&&!r.held&&r!==newest)stopRun(id);
+    // 置き換えたものの色番号を引き継ぐ (置き換えのたびに白い方へずれていかないように)
+    for(const [id,r] of runs)if(r.part===part&&!r.held&&r!==newest){newest.slot=Math.min(newest.slot,r.slot);stopRun(id);}
   }
 }
 function stopRun(id){runs.delete(id);refreshLive();}
@@ -342,19 +350,19 @@ function fireRun(r,span){
   const deg=fold(r.d0+off);
   const dur=Math.max(40,span*(r.arp.g||ARPS[r.part].g));
   const vel=idx===0?112:88+((idx*37)%20);          // 頭を少し強く
-  playNote(r.part,deg,dur,vel);
+  playNote(r.part,deg,dur,vel,r.slot);
   if(r.part===S.part){const dot=cells[r.k].querySelector(`circle[data-i="${idx}"]`);
     if(dot){dot.classList.add('now');setTimeout(()=>dot.classList.remove('now'),Math.min(200,dur));}}
 }
-function playNote(part,deg,dur,vel){
+function playNote(part,deg,dur,vel,slot=0){
   const pitch=pitchOf(part,deg), k=keyOf(part,deg);
-  // 画面: いま見ているパートなら、鳴った音の鍵を光らせる
-  if(part===S.part){const c=cells[k];c.style.setProperty('--hc',PARTS[part].rgb);c.classList.add('hit');
+  // 画面: いま見ているパートなら、鳴った音の鍵を光らせる (重ねた何本目かで白寄りの色)
+  if(part===S.part){const c=cells[k];c.style.setProperty('--hc',runHex(part,slot));c.classList.add('hit');
     clearTimeout(c._t);c._t=setTimeout(()=>c.classList.remove('hit'),Math.min(160,dur*.8));}
   // 音を先に送る (BLE の送信は1本ずつ順番なので、後ろに並んだ命令ほど遅れる) → 鍵を動かす → 光
   if(devSound())devNote(part,pitch,dur,vel);
   else webNote(part,pitch,dur,vel);
-  if(pk&&S.sol)devFire(k,part,vel,dur);
+  if(pk&&S.sol)devFire(k,runRgb(part,slot),vel,dur);
 }
 
 // ============================================================ 遅れの表示
@@ -393,10 +401,10 @@ function devNote(part,pitch,dur,vel){
   setTimeout(()=>{if(notes.get(id)===n){notes.delete(id);tx(()=>pk.noteOff(ch,pitch));}},Math.max(70,dur));
 }
 // 鍵を動かして、その鍵をパート色で一瞬光らせる (光は送信が詰まっていたら飛ばす = 動きを優先)
-function devFire(k,part,vel,dur){
+function devFire(k,rgb,vel,dur){
   if(pk.hasFeature('SOL_API'))tx(()=>pk.solFire(k,clamp(Math.round(vel*.9),40,127)));
   else tx(()=>pk.noteOn(0,k,100));                  // 旧FW: data1<16 = 鍵番号直送
-  flashKey(k,part,clamp(dur*.7,80,220));
+  flashKey(k,rgb,clamp(dur*.7,80,220));
 }
 
 // ============================================================ 本体の光 (PONKEY のふだんの光り方に寄せる。2026-12-16)
@@ -410,8 +418,8 @@ const LV={head:26,ind:18,on:40};     // ファームの BRIGHTNESS_INDICATOR_SYN
 const flash=new Array(16).fill(null);  // {until, rgb}
 let indKey=-1, frameSent='', frameT=null;
 const scale=(rgb,v)=>rgb.map(c=>Math.round(c*v/255));
-function flashKey(k,part,ms){
-  flash[k]={until:performance.now()+ms,rgb:hexRgb(PARTS[part].rgb)};
+function flashKey(k,rgb,ms){
+  flash[k]={until:performance.now()+ms,rgb};
   if(!inTick)devFrame();
   setTimeout(devFrame,ms+5);
 }
@@ -421,7 +429,7 @@ function buildFrame(){
     let c=[0,0,0];
     const up=x=>{c=c.map((v,i)=>Math.max(v,x[i]));};
     if(k===indKey)up(k%4===0?[LV.head,LV.head,LV.head]:scale(hexRgb(PARTS[S.part].rgb),LV.ind));
-    for(const r of runs.values())if(r.k===k)up(scale(hexRgb(PARTS[r.part].rgb),LV.on));
+    for(const r of runs.values())if(r.k===k)up(scale(runRgb(r.part,r.slot),LV.on));
     if(flash[k]&&flash[k].until>now)up(flash[k].rgb);
     f.push(c);
   }
