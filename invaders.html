@@ -287,21 +287,25 @@ let best=0; try{best=+localStorage.getItem('ponkey_inv_best')||0;}catch(e){}
 function log(m){const e=document.getElementById('log');e.innerHTML+=`&gt; ${m}<br>`;e.scrollTop=e.scrollHeight;}
 function pad6(n){return String(n).padStart(6,'0');}
 
-// ============================================================ BLE (入力: NoteOn / クロック: CC_BAR_SYNC / BPM: CC_BPM)
+// ============================================================ BLE (入力: キーイベント (旧FWは NoteOn) / クロック: CC_BAR_SYNC / BPM: CC_BPM)
 function writeMIDI(e,s,d1,d2){return e.pk.sendMIDI(s,d1,d2).catch(()=>{});}
 document.getElementById('btnConnect').onclick=async()=>{ try{
   log('SCANNING...');
   const pk=new Ponkey();
   const entry={pk,name:'PONKEY'};
   pk.on('disconnect',()=>{devices=devices.filter(x=>x!==entry);renderPlayers();log(entry.name+' DISCONNECTED');});
-  pk.on('note',ev=>{ if(!ev.on)return;                     // NoteOn (vel>0) → 鍵番号へ逆引き
+  // 押された鍵は本体のキーイベント (鍵番号そのもの) で受ける。音の高さから逆算すると、本体のキー・音階・
+  // オクターブ設定を変えていたときに別の鍵に当たる (キー G で盤面が1段ずれた。2026-12-16)。
+  // キーイベントの無い古いファーム (v4.5.70 より前) だけ、従来どおり NoteOn から逆算する。
+  pk.on('keydown',ev=>{ if(ev.key>=0&&ev.key<16)hit(ev.key); });
+  pk.on('note',ev=>{ if(!ev.on||pk.hasFeature('KEY_EVENTS'))return;
     const k=lookupKey(ev.ch,ev.note); if(k!=null)hit(k); });
   pk.on('cc',ev=>{
     if(ev.cc===Ponkey.CC.VOICE_SELECT && (ev.val>>4)===0) curKit=ev.val&15;   // part0 = ドラムのキット番号
     if(entry!==devices[0]||ev.ch!==0)return;               // クロック/BPM は P1 に従属
     if(ev.cc===CC_BAR_SYNC)onStep(ev.val);
     else if(ev.cc===CC_BPM){ccBpm=ev.val+60;bpm=ccBpm;setBpmView();} });
-  await pk.connect({debug:false});                          // MIDI サービスのみ
+  await pk.connect({debug:true,keyEvents:true});           // キーイベントにデバッグサービスが要る
   entry.name=pk.device.name||'PONKEY';
   devices.push(entry); renderPlayers();
   log('P'+devices.length+' READY - '+entry.name);

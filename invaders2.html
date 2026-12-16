@@ -354,14 +354,17 @@ async function connect(p){ try{
   log('P'+(p.i+1)+' SCANNING...');
   const pk=new Ponkey();
   pk.on('disconnect',()=>{if(p.dev===pk){p.dev=null;renderDev(p);log('P'+(p.i+1)+' DISCONNECTED');}});
-  pk.on('note',ev=>{ if(!ev.on)return;
+  // 押された鍵は本体のキーイベント (鍵番号そのもの) で受ける。音の高さからの逆算は、本体のキー・音階・
+  // オクターブ設定を変えていると別の鍵に当たるため (invaders.html と同じ。2026-12-16)。旧FWだけ NoteOn から逆算
+  pk.on('keydown',ev=>{ if(ev.key>=0&&ev.key<16)hit(p,ev.key); });
+  pk.on('note',ev=>{ if(!ev.on||pk.hasFeature('KEY_EVENTS'))return;
     const k=Ponkey.keyFromNote(ev.ch,ev.note,p.curKit); if(k!=null)hit(p,k); });
   pk.on('cc',ev=>{
     if(ev.cc===Ponkey.CC.VOICE_SELECT && (ev.val>>4)===0) p.curKit=ev.val&15;
     if(p.i!==0||ev.ch!==0)return;
     if(ev.cc===CC_BAR_SYNC)onStep(ev.val);
     else if(ev.cc===CC_BPM){ccBpm=ev.val+60;bpm=ccBpm;setBpmView();} });
-  await pk.connect({debug:false});
+  await pk.connect({debug:true,keyEvents:true});
   p.dev=pk;renderDev(p);
   log('P'+(p.i+1)+' READY - '+(pk.device.name||'PONKEY'));
 }catch(e){log('ERROR: '+e);} }
