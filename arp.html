@@ -137,7 +137,7 @@
         <b>鳴った音の高さの鍵が本体で動く</b>。<br>
         パートを替えると 16 個がまるごと別のアルペジオになる（ベースはベースらしく、ベルはきらきら）。<br>
         「押すたび ON/OFF」にすると、パートを替えながら重ねていける。同じパートでは、離したときにいちばん新しく ON にしたものだけが残る。<br>
-        本体の<b>パートキーを押したまま</b>鍵を押すと、そのパートの ON/OFF（どちらの弾き方でも。そのパートで ON は1つだけ）。ON の鍵はダブルタップでも OFF。<br>
+        本体の<b>パートキーを押したまま</b>鍵を押すと、そのパートの ON/OFF（どちらの弾き方でも。そのパートで ON は1つだけ）。ON の鍵はダブルタップでも OFF。パートキーのダブルタップで、そのパートを全部 OFF。<br>
         キーボード: 1234 / QWER / ASDF / ZXCV
       </div>
     </div>
@@ -491,7 +491,13 @@ function wire(p){
     if(!claimed)return;
     if(e.key===7){stopAll();msg('全部とめました');return;}           // Fn
     if(e.key===0){msg('P1（ドラム）にはアルペジオがありません');return;}
-    if(e.key>=1&&e.key<=6){selPart(e.key);partHeld=e.key;}
+    if(e.key>=1&&e.key<=6){
+      selPart(e.key);partHeld=e.key;
+      // パートキーのダブルタップ = そのパートで鳴っているものを全部止める (2026-12-17 ユーザー指示)
+      const now=performance.now(), tk='P'+e.key, dbl=now-(lastTap.get(tk)||0)<DOUBLE_MS; lastTap.set(tk,now);
+      if(dbl){let n=0;for(const [id,r] of runs)if(r.part===e.key){stopRun(id);n++;}
+        lastTap.delete(tk);if(n)msg(`P${e.key+1} ${PARTS[e.key].name} をとめました`);}
+    }
   });
   p.on('partup',e=>{if(e.key===partHeld)partHeld=null;if(claimed)tx(()=>p.sendCC(CC_RECORDING,0));});
   p.on('cc',e=>{
