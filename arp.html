@@ -112,6 +112,7 @@
         <h3>テンポ</h3>
         <div class="row"><span class="bpm" id="bpmv">112</span><input type="range" id="bpm" min="60" max="180" value="112"></div>
         <div class="row" style="margin-top:6px;font-size:11.5px;color:var(--dim)" id="bpmSrc">アプリの時計</div>
+        <div class="row" style="margin-top:4px;font-size:11.5px;color:var(--dim)" id="lat" title="届く = 本体が押した時刻から見た、いちばん速く届いたときより何 ms 遅れたか（BLE の揺れ）。送る = 音の命令を出してから送り終わるまで（前に並んだ命令の待ちを含む）">遅れ: 本体をつなぐと出ます</div>
       </div>
       <div class="box">
         <h3>弾き方</h3>
@@ -219,6 +220,7 @@ const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}};
 // 走っているアルペジオ。id = 'パート:鍵'。それぞれ自分のパートを覚えているので、パートを替えても鳴り続ける (ラッチ時)
 const runs=new Map();
 let step=0, nextAt=0, devBpm=null, lastBarSync=0, prevBarStep=null;
+let lastTickAt=0, tickN=0;   // 直前の16分がいつだったか・通し番号 (押した瞬間の位置を出す。16 で折り返さない)
 
 // ============================================================ 画面
 const cells=[];
@@ -281,7 +283,13 @@ function press(src,k){
   if(S.mode==='latch'){ if(runs.has(id)){stopRun(id);return;} }
   else if(runs.has(id))return;
   if(runs.size>=4){const first=runs.keys().next().value;stopRun(first);}   // 同時に走るのは 4 つまで (BLE が詰まるため)
-  runs.set(id,{part:S.part,k,d0:degOf(S.part,k),arp:ARPS[S.part].list[k],i:0,src,phase:null});
+  // 1音目は押した瞬間に鳴らす (次の16分を待つと最大1ステップ遅れて「頭が合わない」。2026-12-16)。
+  // 2音目からは16分の拍に乗せる: 押した位置 + r ステップに一番近い拍。拍の直後に押したならその拍の音として扱うのと同じ
+  const r={part:S.part,k,d0:degOf(S.part,k),arp:ARPS[S.part].list[k],i:0,src,due:0};
+  const sm=stepMs(), f=Math.min(1,Math.max(0,(performance.now()-lastTickAt)/sm));   // 直前の拍からどれだけ進んだか (0-1)
+  r.due=tickN+r.arp.r+Math.round(f);                                                   // 2音目の拍 (通し番号)
+  runs.set(id,r);
+  fireRun(r,(r.due-tickN-f)*sm);                       // 1音目の長さは2音目までの実際の間から
   refreshLive();
 }
 function release(src){
@@ -303,32 +311,50 @@ setInterval(()=>{
   while(now>=nextAt){tick(step);step=(step+1)%16;nextAt+=stepMs();}
 },8);
 function onBarSync(s){lastBarSync=performance.now();step=s;tick(s);}
+
 function tick(s){
+  lastTickAt=performance.now(); tickN++;
   document.querySelectorAll('#strip i').forEach((e,i)=>e.classList.toggle('on',i===s));
   for(const r of runs.values()){
-    // 押した次の 16 分から始め、r ステップごとに 1 音
-    if(r.phase==null)r.phase=s%r.arp.r;
-    if((s-r.phase+16)%r.arp.r!==0)continue;
-    const off=r.arp.s[r.i%r.arp.s.length], idx=r.i%r.arp.s.length; r.i++;
-    if(off==null)continue;
-    const deg=fold(r.d0+off);
-    const dur=stepMs()*r.arp.r*(r.arp.g||ARPS[r.part].g);
-    const vel=idx===0?112:88+((idx*37)%20);          // 頭を少し強く
-    playNote(r.part,deg,dur,vel);
-    if(r.part===S.part){const dot=cells[r.k].querySelector(`circle[data-i="${idx}"]`);
-      if(dot){dot.classList.add('now');setTimeout(()=>dot.classList.remove('now'),Math.min(200,dur));}}
+    // 押したときに決めた拍 (due) から r ステップごとに 1 音
+    if(tickN<r.due)continue;
+    r.due=tickN+r.arp.r;
+    fireRun(r,stepMs()*r.arp.r);
   }
+}
+// アルペジオの次の1音。span = 次の音までの間 (ms)
+function fireRun(r,span){
+  const off=r.arp.s[r.i%r.arp.s.length], idx=r.i%r.arp.s.length; r.i++;
+  if(off==null)return;
+  const deg=fold(r.d0+off);
+  const dur=Math.max(40,span*(r.arp.g||ARPS[r.part].g));
+  const vel=idx===0?112:88+((idx*37)%20);          // 頭を少し強く
+  playNote(r.part,deg,dur,vel);
+  if(r.part===S.part){const dot=cells[r.k].querySelector(`circle[data-i="${idx}"]`);
+    if(dot){dot.classList.add('now');setTimeout(()=>dot.classList.remove('now'),Math.min(200,dur));}}
 }
 function playNote(part,deg,dur,vel){
   const pitch=pitchOf(part,deg), k=keyOf(part,deg);
   // 画面: いま見ているパートなら、鳴った音の鍵を光らせる
   if(part===S.part){const c=cells[k];c.style.setProperty('--hc',PARTS[part].rgb);c.classList.add('hit');
     clearTimeout(c._t);c._t=setTimeout(()=>c.classList.remove('hit'),Math.min(160,dur*.8));}
-  // 本体: 鍵を動かす → 音
-  if(pk&&S.sol)devFire(k,part,vel,dur);
+  // 音を先に送る (BLE の送信は1本ずつ順番なので、後ろに並んだ命令ほど遅れる) → 鍵を動かす → 光
   if(devSound())devNote(part,pitch,dur,vel);
   else webNote(part,pitch,dur,vel);
+  if(pk&&S.sol)devFire(k,part,vel,dur);
 }
+
+// ============================================================ 遅れの表示
+// 本体の時計とアプリの時計は合っていないので、片道の遅れそのものは測れない。
+// 届く = (着いた時刻 − 本体の押した時刻) のうち、最近いちばん速かったものとの差 = BLE の揺れ
+const lat={d:[],o:[],io:null,oo:null,
+  inp(ts){if(ts==null)return;const d=performance.now()-ts;this.d.push(d);if(this.d.length>40)this.d.shift();
+    this.io=d-Math.min(...this.d);this.show();},
+  out(ms){this.o.push(ms);if(this.o.length>20)this.o.shift();this.oo=ms;this.show();},
+  show(){const avg=a=>a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null;
+    const base=this.d.length?this.d.map(x=>x-Math.min(...this.d)):[];
+    $('lat').textContent='遅れ: 届く +'+(this.io==null?'–':Math.round(this.io))+'ms（平均 +'+(avg(base)??'–')+'）'
+      +' · 送る '+(this.oo==null?'–':Math.round(this.oo))+'ms（平均 '+(avg(this.o)??'–')+'）';}};
 
 // ============================================================ 本体
 let pk=null, claimed=false, inflight=0, nonce=0;
@@ -349,17 +375,20 @@ function declarePassthru(){
 function devNote(part,pitch,dur,vel){
   const ch=PARTS[part].chL2, id=ch+':'+pitch, n=++nonce;
   notes.set(id,n);
-  tx(()=>pk.noteOn(ch,pitch,clamp(vel,45,127)));
+  const t0=performance.now();
+  tx(()=>{const p=pk.noteOn(ch,pitch,clamp(vel,45,127));if(p&&p.then)p.then(()=>lat.out(performance.now()-t0),()=>{});return p;});
   setTimeout(()=>{if(notes.get(id)===n){notes.delete(id);tx(()=>pk.noteOff(ch,pitch));}},Math.max(70,dur));
 }
 // 鍵を動かして、その鍵をパート色で一瞬光らせる (光は送信が詰まっていたら飛ばす = 動きを優先)
 function devFire(k,part,vel,dur){
   if(pk.hasFeature('SOL_API'))tx(()=>pk.solFire(k,clamp(Math.round(vel*.9),40,127)));
   else tx(()=>pk.noteOn(0,k,100));                  // 旧FW: data1<16 = 鍵番号直送
-  if(!pk.hasFeature('LED_RGB_FRAME')||inflight>8)return;
+  // 光は音と鍵の後ろ。送信がたまっていたら飛ばす (光のせいで次の音が遅れないように)
+  if(!pk.hasFeature('LED_RGB_FRAME')||inflight>2)return;
   const [r,g,b]=hexRgb(PARTS[part].rgb);
   ledSet(k,r,g,b);
-  setTimeout(()=>{if(inflight<10)idleLight(k);},clamp(dur*.7,80,220));
+  const back=(n)=>{if(!pk)return;if(inflight<=2||n>=8)idleLight(k);else setTimeout(()=>back(n+1),40);};   // 詰まっていたら少し待って戻す
+  setTimeout(()=>back(0),clamp(dur*.7,80,220));
 }
 function ledSet(k,r,g,b){const s=r+','+g+','+b;if(ledSent[k]===s)return;ledSent[k]=s;tx(()=>pk.ledSet(k,r,g,b));}
 // ふだんの光: いまのパート色をうすく
@@ -377,7 +406,7 @@ function doClaim(){
   devIdleLight();
 }
 function wire(p){
-  p.on('keydown',e=>{if(claimed)press('d'+e.key,e.key);});
+  p.on('keydown',e=>{lat.inp(e.ts);if(claimed)press('d'+e.key,e.key);});
   p.on('keyup',e=>release('d'+e.key));
   p.on('partdown',e=>{
     if(!claimed)return;
@@ -409,7 +438,7 @@ $('btnConnect').onclick=async()=>{
   $('btnConnect').disabled=true;
   try{
     const p=new Ponkey();
-    p.on('disconnect',()=>{if(pk!==p)return;pk=null;claimed=false;inflight=0;devBpm=null;notes.clear();ledSent.fill('');stopAll();setConn();showBpm();msg('切断しました');});
+    p.on('disconnect',()=>{if(pk!==p)return;pk=null;claimed=false;inflight=0;devBpm=null;lat.d=[];lat.o=[];notes.clear();ledSent.fill('');stopAll();setConn();showBpm();msg('切断しました');});
     wire(p);await p.connect({debug:true,keyEvents:true});pk=p;
     for(let i=0;i<20&&!p.caps.features2;i++)await new Promise(r=>setTimeout(r,100));
     declarePassthru();doClaim();setConn();
