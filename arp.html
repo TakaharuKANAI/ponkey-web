@@ -412,6 +412,23 @@ function setConn(){
   $('conn').textContent=!pk?'未接続':claimed?'接続中':'接続中（鍵を借りられない本体）';
   $('btnConnect').textContent=pk?'切断':'本体につなぐ';
 }
+// 切断の前に、本体をアプリが借りる前の状態へ自分で戻す (2026-12-17 ユーザー指示「切断時にアルペジオを全部止めて本体の光も戻して」)。
+// ファームも BLE が切れたら claim・素通し・光を戻すが、PC 側で同じ本体を別のもの (OS の MIDI・別タブ) がつかんでいると
+// このページが切っても BLE の接続そのものは切れず、本体は借りられたまま・光ったままになる。だからアプリから明示的に戻す。
+async function devRestore(){
+  stopAll(); flash.fill(null); indKey=-1;
+  if(!pk)return;
+  const p=pk; const wasClaimed=claimed; claimed=false; ledsClaimed=false;   // ここから先は光を描き直さない
+  for(const id of notes.keys()){const [ch,pitch]=id.split(':').map(Number);tx(()=>p.noteOff(ch,pitch));}
+  notes.clear();
+  if(p.hasFeature('PASSTHRU_DECL')){MEL.forEach(q=>tx(()=>p.sendMIDI(0xB0|PARTS[q].chL2,123,0)));tx(()=>p.passthru([16]));}
+  if(p.hasFeature('LED_RGB_FRAME'))tx(()=>p.ledFrame(Array(16).fill([0,0,0])));   // アプリの光を消す
+  if(wasClaimed)tx(()=>p.release());                                                // 鍵・パートキー・光を本体へ返す
+  frameSent='';
+  // 送信が終わるまで待つ (最大 1 秒)
+  await Promise.race([p._sendQueue,new Promise(r=>setTimeout(r,1000))]);
+}
+window.addEventListener('pagehide',()=>{if(pk)devRestore();});   // タブを閉じたとき: 送れるところまで送る
 function declarePassthru(){
   if(!pk||!pk.hasFeature('PASSTHRU_DECL'))return;
   const L2=MEL.map(p=>PARTS[p].chL2);
@@ -521,12 +538,12 @@ function wire(p){
 }
 $('btnConnect').onclick=async()=>{
   ensureAudio();
-  if(pk){try{pk.disconnect();}catch(_){}return;}       // 切断でファームが claim・素通し・光を全部戻す
+  if(pk){$('btnConnect').disabled=true;await devRestore();try{pk&&pk.disconnect();}catch(_){}$('btnConnect').disabled=false;return;}
   if(!navigator.bluetooth){msg('このブラウザでは本体につなげません。PC の Chrome / Edge で開いてください（画面とキーボードでは遊べます）');return;}
   $('btnConnect').disabled=true;
   try{
     const p=new Ponkey();
-    p.on('disconnect',()=>{if(pk!==p)return;pk=null;claimed=false;ledsClaimed=false;partHeld=null;inflight=0;devBpm=null;lat.d=[];lat.o=[];notes.clear();frameSent='';stopAll();setConn();showBpm();msg('切断しました');});
+    p.on('disconnect',()=>{if(pk!==p)return;pk=null;claimed=false;ledsClaimed=false;partHeld=null;inflight=0;devBpm=null;lat.d=[];lat.o=[];notes.clear();frameSent='';flash.fill(null);stopAll();setConn();showBpm();msg('切断しました');});
     wire(p);await p.connect({debug:true,keyEvents:true});pk=p;
     for(let i=0;i<20&&!p.caps.features2;i++)await new Promise(r=>setTimeout(r,100));
     declarePassthru();doClaim();setConn();
