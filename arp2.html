@@ -63,7 +63,8 @@ h1{margin:0 auto 0 0;font:900 25px/1 Arial,sans-serif;letter-spacing:-1.5px}
 .strip i.on{height:14px;width:3px;opacity:1}
 
 .parts{display:flex;justify-content:space-between;margin:14px 0 0}
-.parts button{position:relative;min-width:44px;display:grid;place-items:center;line-height:1}
+.parts{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.parts button{touch-action:none;position:relative;min-width:44px;display:grid;place-items:center;line-height:1}
 .parts button:first-child{justify-items:start}.parts button:last-child{justify-items:end}
 .parts b{font:400 11px/1 var(--mono);opacity:.62;transition:opacity .2s}
 .parts button.sel b{font-weight:700;opacity:1}
@@ -237,7 +238,7 @@ const ARPS={
 let S={part:1,mode:'hold',out:'dev',sol:true,bpm:112};
 try{Object.assign(S,JSON.parse(localStorage.getItem(LS)||'{}'));}catch(e){}
 if(!MEL.includes(S.part))S.part=1;
-S.out='web';S.mode='latch';S.sol=true;
+S.out='web';S.mode='hold';S.sol=true;
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S));}catch(e){}};
 // 走っているアルペジオ。id = 'パート:鍵'。それぞれ自分のパートを覚えているので、パートを替えても鳴り続ける (ラッチ時)
 const runs=new Map();
@@ -260,7 +261,12 @@ function buildBoard(){
   MEL.forEach(p=>{const P=PARTS[p],bt=document.createElement('button');
     bt.style.setProperty('--c',P.rgb);bt.dataset.p=p;
     bt.innerHTML=`<b><span class="num">P${p+1}</span>${P.name}<span class="dot"></span></b>`;
-    bt.onclick=()=>selPart(p);ps.appendChild(bt);});
+    // 本体のパートキーと同じ: 押したまま鍵 = ON/OFF、ダブルタップ = そのパートを全部 OFF
+    bt.addEventListener('pointerdown',e=>{if(e.button)return;bt.setPointerCapture&&bt.setPointerCapture(e.pointerId);selPart(p);scrPart=p;scrPtr=e.pointerId;partTap(p);});
+    for(const ev of ['pointerup','pointercancel','lostpointercapture'])bt.addEventListener(ev,e=>{if(e.pointerId===scrPtr)scrPart=scrPtr=null;});
+    bt.oncontextmenu=e=>e.preventDefault();
+    bt.onclick=e=>{if(!e.detail)selPart(p);};   // キーボードの Enter / Space で選ぶとき
+    ps.appendChild(bt);});
 }
 // 各マスに「そのキーのアルペジオの形」を描く (音の上下を線で)
 function drawBoard(){
@@ -306,7 +312,7 @@ function press(src,k){
   // パートキーを押したまま鍵を押す = そのパートの ON/OFF (弾き方の設定に関係なく)。そのパートで ON にできるのは1つだけ
   //   (2026-12-16 ユーザー指示)。ON にしたものは鍵を離しても止まらない (src を 'p' にして離す処理から外す)
   let inherit=null;
-  if(partHeld===S.part&&src[0]==='d'){
+  if((partHeld===S.part||scrPart===S.part)&&src[0]!=='n'){
     if(runs.has(id)){stopRun(id);return;}
     for(const [rid,r] of runs)if(r.part===S.part){inherit=inherit==null?r.slot:Math.min(inherit,r.slot);stopRun(rid);}
     src='p'+k;
@@ -342,6 +348,14 @@ function press(src,k){
 //   押したままの鍵はそのまま。ほかのパートで ON にしているものは残す (パートを替えながら重ねる遊び方はそのまま)
 const DOUBLE_MS=350, lastTap=new Map(), offAt=new Map();   // ダブルタップの判定 (id ごとの前回の押した時刻 / OFF にした時刻)
 let runSeq=0, partHeld=null;   // partHeld = 本体でいま押したままのパートキー (1-6)
+let scrPart=null, scrPtr=null;  // 画面でいま押したままのパート名と、その指
+// パートキーのダブルタップ = そのパートで鳴っているものを全部止める (2026-12-17 ユーザー指示)
+function partTap(p){
+  const now=performance.now(), tk='P'+p, dbl=now-(lastTap.get(tk)||0)<DOUBLE_MS; lastTap.set(tk,now);
+  if(!dbl)return;
+  let n=0;for(const [id,r] of runs)if(r.part===p){stopRun(id);n++;}
+  lastTap.delete(tk);if(n)msg(`Stopped ${PARTS[p].name}`);
+}
 function release(src){
   if(S.mode!=='latch'){for(const [id,r] of runs)if(r.src===src)stopRun(id);return;}
   const parts=new Set();
@@ -523,11 +537,7 @@ function wire(p){
     if(e.key===7){stopAll();msg('Stopped all');return;}           // Fn
     if(e.key===0){msg('P1 (DRUM) has no arpeggios');return;}
     if(e.key>=1&&e.key<=6){
-      selPart(e.key);partHeld=e.key;
-      // パートキーのダブルタップ = そのパートで鳴っているものを全部止める (2026-12-17 ユーザー指示)
-      const now=performance.now(), tk='P'+e.key, dbl=now-(lastTap.get(tk)||0)<DOUBLE_MS; lastTap.set(tk,now);
-      if(dbl){let n=0;for(const [id,r] of runs)if(r.part===e.key){stopRun(id);n++;}
-        lastTap.delete(tk);if(n)msg(`Stopped ${PARTS[e.key].name}`);}
+      selPart(e.key);partHeld=e.key;partTap(e.key);
     }
   });
   p.on('partup',e=>{if(e.key===partHeld)partHeld=null;if(claimed)tx(()=>p.sendCC(CC_RECORDING,0));});
@@ -627,7 +637,8 @@ addEventListener('keydown',e=>{
   else if(e.code==='Space'){e.preventDefault();stopAll();}
 });
 addEventListener('keyup',e=>{const k=KEYS.indexOf(e.code);if(k>=0)release('c'+k);});
-addEventListener('blur',()=>{if(S.mode==='hold')stopAll();});
+// 離した知らせが来なくなるので、画面・キーボードで押していたものだけ止める (パートキーで ON にしたものは残す)
+addEventListener('blur',()=>{scrPart=scrPtr=null;if(S.mode==='hold')for(const [id,r] of runs)if(r.held&&(r.src[0]==='s'||r.src[0]==='c'))stopRun(id);});
 
 buildBoard();drawBoard();showBpm();setConn();
 
