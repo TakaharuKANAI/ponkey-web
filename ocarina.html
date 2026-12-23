@@ -149,7 +149,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-23f</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-23g</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -1124,7 +1124,8 @@ async function play(s, matched = 0, lead = null, opt = {}) {
     const hallOf = s.full.hall || {};                              // hall: パートごとの長い響きの量（遠くで鳴らす）
     const seatOf = r => (s.full.seatOf && s.full.seatOf[r]) || PART_OF[r];
     const roleAt = { ...ROLE_OF };                                 // 席 → その席で鳴らす role（音色を決める）
-    s.full.tracks.forEach(t => { const p = seatOf(t.role); if (p && (s.full.seatOf || {})[t.role] && !s.full.tracks.some(x => x.role === ROLE_OF[p])) roleAt[p] = t.role; });   // 1つの席に2パート乗るときは、もとのパートの音色
+    const roles = new Set(s.full.tracks.map(t => t.role)), named = new Set();   // 1つの席に2パート乗るときは、いつものパート、無ければ seatOf で先に書いたパートの音色
+    Object.entries(s.full.seatOf || {}).forEach(([r, p]) => { if (roles.has(r) && !(roles.has(ROLE_OF[p]) && seatOf(ROLE_OF[p]) === p) && !named.has(p)) { roleAt[p] = r; named.add(p); } });
     const has = new Set(s.full.tracks.map(t => seatOf(t.role)).filter(Boolean));
     cue(fullAt - .3, () => {
       units.forEach(u => { if (has.has(u.part)) samVoice(u, voices[roleAt[u.part]] ?? GM.ACCORDION); });
