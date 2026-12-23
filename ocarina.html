@@ -149,7 +149,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-23d</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-23e</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -702,6 +702,29 @@ function holdTimes(notes, kf = keyOf) {
   return out;
 }
 
+// 曲の全トラックの { km: 鍵の選び方, hs: 浮かせる長さ, dup: たたかなくてよい音 }。1つの席に2パート乗るときは、
+// 同じ鍵を別のパートが次に鳴らす前に降ろし、同時（30ms 以内）に同じ鍵なら1回だけたたく（2026-12-23）
+function seatPlan(tracks, seatOf) {
+  const plan = tracks.map(tr => {
+    const part = seatOf(tr.role); if (!part) return null;
+    const km = keyMapper(part, tr.notes); return { part, km, hs: holdTimes(tr.notes, (n, i) => km(n, i)[0]), dup: [] };
+  });
+  for (const part of new Set(plan.map(p => p && p.part).filter(Boolean))) {
+    const ts = plan.map((p, t) => p && p.part === part ? t : -1).filter(t => t >= 0); if (ts.length < 2) continue;
+    const by = new Map();
+    for (const t of ts) tracks[t].notes.forEach((n, i) => { const k = plan[t].km(n[2], i)[0]; if (k != null) (by.get(k) || by.set(k, []).get(k)).push([n[0], t, i]); });
+    for (const ev of by.values()) {
+      ev.sort((a, b) => a[0] - b[0]); let next = Infinity;
+      for (let j = ev.length - 1; j >= 0; j--) {
+        const [st, t, i] = ev[j], first = !j || st - ev[j - 1][0] > .03 || ev[j - 1][1] === t;
+        if (next < Infinity) plan[t].hs[i] = Math.max(0, Math.min(plan[t].hs[i], next - st - .07));
+        if (first) next = st; else plan[t].dup[i] = true;
+      }
+    }
+  }
+  return plan;
+}
+
 // ============================================================ 音（ブラウザ）
 let ac = null, master = null, verb = null, hall = null;
 function audio() {
@@ -976,6 +999,35 @@ function kick(t, vel = 110) {
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .004); g.gain.exponentialRampToValueAtTime(.0001, t + .35);
   o.connect(g); out(g); o.start(t); o.stop(t + .4); track(o);
 }
+// 打楽器いろいろ（曲データの role 'perc'。音の高さの欄 = GM の打楽器番号。2026-12-23、元データから落としていた打楽器を戻すため）。
+// 録音は使わず、ノイズと正弦から作る。kind → [ノイズの量, フィルタ種, 周波数, 長さ, 音程の量, 音程 Hz, 音程の長さ, 音程の下がり方]
+const PERC = {
+  38: [.10, 'bandpass', 2600, .13, .07, 190, .07, .8],                                     // スネア
+  42: [.09, 'highpass', 6500, .05, 0, 0, 0, 1],                                            // ハット
+  49: [.075, 'highpass', 4200, 1.1, 0, 0, 0, 1],                                           // シンバル
+  56: [.02, 'bandpass', 3000, .03, .05, 960, .24, 1], 80: [0, '', 0, 0, .035, 2290, .2, 1], 81: [.02, 'highpass', 5000, .03, .03, 3300, .11, 1],   // 金物（低・中・高）
+  64: [.01, 'bandpass', 900, .02, .14, 230, .13, .85],                                     // コンガ
+  75: [.02, 'bandpass', 1500, .02, .08, 1050, .045, 1], 76: [.02, 'bandpass', 900, .02, .09, 620, .05, 1],   // 木（高・低）
+};
+[[41, 82], [43, 98], [45, 115], [47, 135], [48, 155], [50, 180]].forEach(([k, f]) => PERC[k] = [.02, 'bandpass', 500, .04, .2, f * 1.3, .28, .7]);   // タム
+const PERC_KEYS = { 36: 0, 38: 1, 42: 2, 41: 4, 43: 4, 56: 7, 64: 8, 75: 9, 49: 10, 76: 11, 45: 12, 47: 12, 48: 12, 50: 12, 81: 14, 80: 15 };   // 種類ごとの鍵（本体のドラムの並びに合わせる）
+function perc(t, k, v) {
+  if (k === 36) return kick(t, v);
+  const [na, ft, ff, nl, ta, tf, tl, dr] = PERC[k] || PERC[42], lv = Math.min(1.5, v / 127);
+  if (na) {
+    const b = ac.createBufferSource(), buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * (nl + .02)), ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    b.buffer = buf; const f = ac.createBiquadFilter(); f.type = ft; f.frequency.value = ff;
+    const g = ac.createGain(); g.gain.setValueAtTime(na * lv, t); g.gain.exponentialRampToValueAtTime(.0001, t + nl);
+    b.connect(f).connect(g); out(g, .9); b.start(t); track(b);
+  }
+  if (ta) for (const [m, a] of k === 56 || k >= 80 ? [[1, 1], [2.76, .5]] : [[1, 1]]) {      // 金物は倍音をずらして金属らしく
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine';
+    o.frequency.setValueAtTime(tf * m, t); if (dr < 1) o.frequency.exponentialRampToValueAtTime(tf * m * dr, t + tl);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(ta * a * lv, t + .002); g.gain.exponentialRampToValueAtTime(.0001, t + tl);
+    o.connect(g); out(g); o.start(t); o.stop(t + tl + .02); track(o);
+  }
+}
 // 合言葉が通ったときのきらめき（このアプリのオリジナル）
 function sparkle(t) {
   [88, 91, 95, 100, 103].forEach((n, i) => {
@@ -1071,7 +1123,7 @@ async function play(s, matched = 0, lead = null, opt = {}) {
     const hallOf = s.full.hall || {};                              // hall: パートごとの長い響きの量（遠くで鳴らす）
     const seatOf = r => (s.full.seatOf && s.full.seatOf[r]) || PART_OF[r];
     const roleAt = { ...ROLE_OF };                                 // 席 → その席で鳴らす role（音色を決める）
-    s.full.tracks.forEach(t => { const p = seatOf(t.role); if (p && (s.full.seatOf || {})[t.role]) roleAt[p] = t.role; });
+    s.full.tracks.forEach(t => { const p = seatOf(t.role); if (p && (s.full.seatOf || {})[t.role] && !s.full.tracks.some(x => x.role === ROLE_OF[p])) roleAt[p] = t.role; });   // 1つの席に2パート乗るときは、もとのパートの音色
     const has = new Set(s.full.tracks.map(t => seatOf(t.role)).filter(Boolean));
     cue(fullAt - .3, () => {
       units.forEach(u => { if (has.has(u.part)) samVoice(u, voices[roleAt[u.part]] ?? GM.ACCORDION); });
@@ -1079,7 +1131,16 @@ async function play(s, matched = 0, lead = null, opt = {}) {
     });
     const drums = [unitOf('drumA'), unitOf('drumB')].filter(Boolean);
     const echo = FALLBACK.filter(p => !has.has(p));              // メロディの鍵を一緒にたたくパート
-    for (const tr of s.full.tracks) {
+    const plan = seatPlan(s.full.tracks, seatOf);                // 鍵と浮かせる長さ（同じ席の別パートとの取り合いも見る）
+    for (const [ti, tr] of s.full.tracks.entries()) {
+      if (tr.role === 'perc') {                                  // 種類のある打楽器: 種類ごとに決まった鍵を、A・B の台が交互にたたく
+        tr.notes.forEach(([st, , kd, v], i) => {
+          const at = fullAt + st, k = PERC_KEYS[kd] ?? DRUM_KEYS[i % 2];
+          snd(at, w => perc(w, kd, v * (gain.perc || 1)));
+          cue(at, () => { simTap(i % 2 ? 'drumB' : 'drumA', k); if (drums.length) tapKey(drums[i % drums.length], k); });
+        });
+        continue;
+      }
       if (tr.role === 'kick') {                                  // キックはブラウザで鳴らし、シミュレータのハイハット A を光らせる
         tr.notes.forEach(([st, , , v]) => {
           const at = fullAt + st;
@@ -1105,10 +1166,10 @@ async function play(s, matched = 0, lead = null, opt = {}) {
         continue;
       }
       const part = seatOf(tr.role), u = unitOf(part), man = part && isManual(part);
-      if (man) manVoice[part] = { gm: voices[tr.role] ?? GM.ACCORDION, role: tr.role };
+      if (man && roleAt[part] === tr.role) manVoice[part] = { gm: voices[tr.role] ?? GM.ACCORDION, role: tr.role };
       const vf = voiceFn(voices[tr.role] ?? GM.ACCORDION);
       const also = tr.role === 'mel' ? echo : [];
-      const km = part ? keyMapper(part, tr.notes) : null, kf = (n, i) => km(n, i)[0], hs = part ? holdTimes(tr.notes, kf) : [];
+      const { km, hs = [], dup = [] } = plan[ti] || {};
       const alsoKm = also.map(p => [p, keyMapper(p, tr.notes)]);   // 手伝う台はその台のパートで鍵を選ぶ（修正案 4）
       const ex = EXPR ? expressTrack(tr.notes, tr.role, voices[tr.role] ?? GM.ACCORDION, panOf(s, tr.role)) : null;
       for (let i = 0; i < tr.notes.length; i++) {
@@ -1125,7 +1186,7 @@ async function play(s, matched = 0, lead = null, opt = {}) {
         }
         if (part) cue(at, r => {
           const [k, sh] = km(n, i), h = hd / r;
-          simTap(part, k, h, sh); pressKey(u, k, h);
+          simTap(part, k, h, sh); if (!dup[i]) pressKey(u, k, h);
           alsoKm.forEach(([p, m]) => { const [k2, sh2] = m(n, i); simTap(p, k2, h, sh2); pressKey(unitOf(p), k2, h); });
         });
         if (samOn(u)) { cue(at, r => samNote(u, n, du * 1000 / r, v)); continue; }
