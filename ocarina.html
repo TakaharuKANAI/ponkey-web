@@ -149,7 +149,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-23g</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-23h</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -669,9 +669,9 @@ function tapKey(u, k) {                                   // ソレノイド＋L
 const HOLD_MIN = .12, HOLD_MAX = 2, HOLD_BARS = 4;
 const canHold = u => !!(u && u.pk && u.pk.dbgCmdChar && typeof u.pk.solHold === 'function' &&
   (typeof u.pk.hasFeature !== 'function' || u.pk.hasFeature('SOL_API')));
-function pressKey(u, k, sec = 0) {
+function pressKey(u, k, sec = 0, min = HOLD_MIN) {
   if (!u || k == null) return;
-  if (sec >= HOLD_MIN && canHold(u)) {
+  if (sec > 0 && sec >= min && canHold(u)) {
     const now = performance.now(), held = u.held || (u.held = new Map());
     for (const [kk, t] of held) if (t <= now) held.delete(kk);
     if (held.has(k) || held.size < HOLD_BARS) {
@@ -1132,6 +1132,8 @@ async function play(s, matched = 0, lead = null, opt = {}) {
       setPhase('Full');
     });
     const drums = [unitOf('drumA'), unitOf('drumB')].filter(Boolean);
+    // full.drumHold = { 席: 秒 } の台は、打鍵（100% 通電が最大 0.1 秒）の代わりに短く浮かせる（100% は最初の 25ms だけ）。発熱を減らす試し（2026-12-23）
+    const drumHold = s.full.drumHold || {}, hitDrum = (u, k, r = 1) => pressKey(u, k, (drumHold[u.part] || 0) / Math.max(1, r), 0);
     const tapDrum = (i, k) => { simTap(i % 2 ? 'drumB' : 'drumA', k); if (drums.length) tapKey(drums[i % drums.length], k); };   // A・B の台が交互に
     const echo = FALLBACK.filter(p => !has.has(p));              // メロディの鍵を一緒にたたくパート
     const plan = seatPlan(s.full.tracks, seatOf);                // 鍵と浮かせる長さ（同じ席の別パートとの取り合いも見る）
@@ -1165,9 +1167,9 @@ async function play(s, matched = 0, lead = null, opt = {}) {
           const at = fullAt + st;
           const dj = EXPR ? jit(.004) : 0, vj = EXPR ? 1 + jit(.1) : 1;
           snd(at, w => tick(w + dj, v * vj * (gain.drum || 1)));
-          cue(at, () => {
+          cue(at, r => {
             simTap(i % 2 ? 'drumB' : 'drumA', DRUM_KEYS[i % 2]);
-            if (drums.length) tapKey(drums[i % drums.length], DRUM_KEYS[i % 2]);
+            if (drums.length) hitDrum(drums[i % drums.length], DRUM_KEYS[i % 2], r);
           });
         });
         continue;
