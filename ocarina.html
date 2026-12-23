@@ -149,7 +149,7 @@
 <header>
   <a href="index.html" style="font-size:12px;letter-spacing:.1em;color:var(--dim);text-decoration:none" title="Back to apps">‹</a>
   <h1>OCARINA</h1>
-  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-23e</span>
+  <span class="hint" title="App version (if a fix doesn't show up, check that this date is new)">2026-12-23f</span>
   <button class="primary" id="btnConnect">Connect</button>
   <span id="conn" class="pill ng">Offline</span>
   <span class="sep"></span>
@@ -703,7 +703,7 @@ function holdTimes(notes, kf = keyOf) {
 }
 
 // 曲の全トラックの { km: 鍵の選び方, hs: 浮かせる長さ, dup: たたかなくてよい音 }。1つの席に2パート乗るときは、
-// 同じ鍵を別のパートが次に鳴らす前に降ろし、同時（30ms 以内）に同じ鍵なら1回だけたたく（2026-12-23）
+// 同じ鍵を別のパートが次に鳴らす前に降ろし、70ms 以内に同じ鍵が続くなら1回だけたたく（2026-12-23）
 function seatPlan(tracks, seatOf) {
   const plan = tracks.map(tr => {
     const part = seatOf(tr.role); if (!part) return null;
@@ -714,11 +714,12 @@ function seatPlan(tracks, seatOf) {
     const by = new Map();
     for (const t of ts) tracks[t].notes.forEach((n, i) => { const k = plan[t].km(n[2], i)[0]; if (k != null) (by.get(k) || by.set(k, []).get(k)).push([n[0], t, i]); });
     for (const ev of by.values()) {
-      ev.sort((a, b) => a[0] - b[0]); let next = Infinity;
+      ev.sort((a, b) => a[0] - b[0]); let last = -1, next = Infinity;
+      for (const [st, t, i] of ev) if (st - last < .07) plan[t].dup[i] = true; else last = st;
       for (let j = ev.length - 1; j >= 0; j--) {
-        const [st, t, i] = ev[j], first = !j || st - ev[j - 1][0] > .03 || ev[j - 1][1] === t;
+        const [st, t, i] = ev[j]; if (plan[t].dup[i]) continue;
         if (next < Infinity) plan[t].hs[i] = Math.max(0, Math.min(plan[t].hs[i], next - st - .07));
-        if (first) next = st; else plan[t].dup[i] = true;
+        next = st;
       }
     }
   }
@@ -1130,6 +1131,7 @@ async function play(s, matched = 0, lead = null, opt = {}) {
       setPhase('Full');
     });
     const drums = [unitOf('drumA'), unitOf('drumB')].filter(Boolean);
+    const tapDrum = (i, k) => { simTap(i % 2 ? 'drumB' : 'drumA', k); if (drums.length) tapKey(drums[i % drums.length], k); };   // A・B の台が交互に
     const echo = FALLBACK.filter(p => !has.has(p));              // メロディの鍵を一緒にたたくパート
     const plan = seatPlan(s.full.tracks, seatOf);                // 鍵と浮かせる長さ（同じ席の別パートとの取り合いも見る）
     for (const [ti, tr] of s.full.tracks.entries()) {
@@ -1141,16 +1143,20 @@ async function play(s, matched = 0, lead = null, opt = {}) {
         });
         continue;
       }
-      if (tr.role === 'kick') {                                  // キックはブラウザで鳴らし、シミュレータのハイハット A を光らせる
-        tr.notes.forEach(([st, , , v]) => {
+      if (tr.role === 'kick') {                                  // キックはブラウザで鳴らし、シミュレータのハイハット A を光らせる（full.drumTap の曲は台もたたく）
+        tr.notes.forEach(([st, , , v], i) => {
           const at = fullAt + st;
           snd(at, w => kick(w, v * (gain.kick || 1)));
-          cue(at, () => simTap('drumA', DRUM_KEYS[0]));
+          if (s.full.drumTap) cue(at, () => tapDrum(i, 0)); else cue(at, () => simTap('drumA', DRUM_KEYS[0]));
         });
         continue;
       }
-      if (tr.role === 'drumbg') {                                // 細かすぎる打楽器はブラウザで鳴らすだけ（台はたたかない）
-        tr.notes.forEach(([st, , , v]) => { const at = fullAt + st; snd(at, w => tick(w, v * (gain.drum || 1) * .8)); });
+      if (tr.role === 'drumbg') {                                // 細かすぎる打楽器はブラウザで鳴らすだけ（full.drumTap の曲は台もたたく。同時の音は1回）
+        let last = -1, c = 0;
+        tr.notes.forEach(([st, , , v]) => {
+          const at = fullAt + st; snd(at, w => tick(w, v * (gain.drum || 1) * .8));
+          if (s.full.drumTap && st - last > .03) { const i = c++; last = st; cue(at, () => tapDrum(i, 2)); }
+        });
         continue;
       }
       if (tr.role === 'drum') {
@@ -1165,8 +1171,9 @@ async function play(s, matched = 0, lead = null, opt = {}) {
         });
         continue;
       }
-      const part = seatOf(tr.role), u = unitOf(part), man = part && isManual(part);
-      if (man && roleAt[part] === tr.role) manVoice[part] = { gm: voices[tr.role] ?? GM.ACCORDION, role: tr.role };
+      const part = seatOf(tr.role), u = unitOf(part), own = part && roleAt[part] === tr.role,   // own: その席のもとのパート（1つの席に2パート乗るとき、乗せた側は false）
+        byHand = part && isManual(part), man = byHand && own;
+      if (man) manVoice[part] = { gm: voices[tr.role] ?? GM.ACCORDION, role: tr.role };
       const vf = voiceFn(voices[tr.role] ?? GM.ACCORDION);
       const also = tr.role === 'mel' ? echo : [];
       const { km, hs = [], dup = [] } = plan[ti] || {};
@@ -1184,12 +1191,12 @@ async function play(s, matched = 0, lead = null, opt = {}) {
           });
           continue;
         }
-        if (part) cue(at, r => {
+        if (part && !byHand) cue(at, r => {                       // 自分で弾く台に乗せてあるパートは、ブラウザで鳴らすだけ
           const [k, sh] = km(n, i), h = hd / r;
           simTap(part, k, h, sh); if (!dup[i]) pressKey(u, k, h);
           alsoKm.forEach(([p, m]) => { const [k2, sh2] = m(n, i); simTap(p, k2, h, sh2); pressKey(unitOf(p), k2, h); });
         });
-        if (samOn(u)) { cue(at, r => samNote(u, n, du * 1000 / r, v)); continue; }
+        if (samOn(u) && own) { cue(at, r => samNote(u, n, du * 1000 / r, v)); continue; }
         // ブラウザの音は鳴る少し前に作る（曲が長いと、最初に全部作ると重い）
         const lv = (tr.role === 'accomp' || tr.role.startsWith('bass') ? (n < 50 ? .08 : .045) : (LEVEL[tr.role] || .045)) * (gain[tr.role] || 1);
         const hs2 = hallOf[tr.role] || 0;
