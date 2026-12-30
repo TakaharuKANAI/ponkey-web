@@ -134,7 +134,7 @@ function fire(k,vel){
 function led(){
   if(!pk||!claimed||!pk.hasFeature('LED_RGB_FRAME')||ledT)return;
   ledT=setTimeout(()=>{ledT=null;if(!pk||!claimed)return;if(inflight>2)return led();
-    const f=[];for(let k=0;k<16;k++){const b=(A.led&&A.led(k))||[0,0,0],e=PK.env[k]>.12?PK.env[k]:0;f.push([0,1,2].map(j=>Math.round(clamp(Math.max(b[j],PK.col[k][j]*e),0,255)/8)*8));}
+    const f=[];for(let k=0;k<16;k++){const b=(A.led&&A.led(k))||[0,0,0],e=PK.env[k]>.12?PK.env[k]:0;f.push([0,1,2].map(j=>Math.min(255,Math.round(clamp(Math.max(b[j],PK.col[k][j]*e),0,255)/8)*8)));}
     const s=f.join();if(s!==frameSent){frameSent=s;tx(()=>pk.ledFrame(f));}},33);
 }
 setInterval(led,66);
