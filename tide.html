@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>TIDE</title>
+<meta name="theme-color" content="#e6cfae">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TIDE">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// TIDE — 波に合わせて息をする。吸うあいだ波が上がり、吐くあいだ引いていく。鍵も下の段から上へ、上から下へ、1息に1回ずつ動く。
+const $=PK.$,db=PK.store('ponkey_tide_v01'),S=db.get({p:'55',m:3});
+const PAT={'55':[5,0,5,0],'box':[4,4,4,4],'478':[4,7,8,0]},WORD=['Breathe in','Hold','Breathe out','Rest'];   // 秒: 吸う・止める・吐く・休む
+if(!Object.hasOwn(PAT,S.p))S.p='55';if(![1,3,5].includes(+S.m))S.m=3;
+const N=PK.scale(50,[0,2,4,7,9]),SEA=[150,220,255];
+let on=false,gen=0,t0=0,ph=-1,cyc=0,wl=null,level=0,wet=0,seen=0,endAt=0;
+async function lock(){if(wl&&!wl.released)return;try{const w=await navigator.wakeLock.request('screen');if(on)wl=w;else w.release();}catch(_){}}
+function unlock(){if(wl){wl.release().catch(()=>{});wl=null;}}
+const sum=()=>PAT[S.p].reduce((a,b)=>a+b,0);
+const total=()=>Math.max(1,Math.round(S.m*60/sum()));                // 何息で終わるか (息の途中では終わらない)
+function where(t){const P=PAT[S.p],c=sum(),x=Math.max(0,t-t0)/1000,n=Math.floor(x/c);let u=x-n*c,i=0;while(i<3&&u>=P[i]){u-=P[i];i++;}return{n,i,u:P[i]?u/P[i]:1,left:P[i]-u};}
+function begin(){PK.audio();gen++;on=true;ph=-1;cyc=0;t0=performance.now()+1500;seen=performance.now();lock();PK.hint('Get comfortable. Breathe with the water.');ui();}
+function halt(text){gen++;on=false;ph=-1;unlock();PK.hint(text||BASE);ui();}
+const BASE='In as the water comes up, out as it goes back.';
+function phase(i,n){                                                // 息の変わり目に1回
+  const g=gen,d=PAT[S.p][i],at=(ms,fn)=>setTimeout(()=>{if(g===gen)fn();},ms),c=[0,3,1,4][n%4];
+  PK.hint(`<b>${WORD[i]}</b>`);if(i%2)return;
+  PK.sound('hush',0,{dur:d,vel:i?.55:.8});if(!i)[0,2,4].forEach(x=>PK.sound('soft',N(c+x),{vel:.2,dur:d*.8}));
+  for(let r=0;r<4;r++)for(let j=0;j<4;j++){const row=i?r:3-r,k=row*4+(i?3-j:j);
+    at(d*1000*(r+.35)/4+j*70,()=>{PK.hit(k,SEA,{vel:.25,glow:.7});if(!j)PK.sound('box',N(c+(i?6-r*2:r*2))+12,{vel:.3});});}
+}
+setInterval(()=>{
+  if(!on)return;const t=performance.now();if(t<t0)return;
+  if(t-seen>2000){halt('Paused. Start again when you are ready.');return;}seen=t;
+  const w=where(t);if(w.n>=total()){const g=gen;PK.sound('temple',50,{vel:.35});halt('Done. Stay a moment.');return;}
+  if(w.i!==ph||w.n!==cyc){ph=w.i;cyc=w.n;phase(ph,cyc);ui();}
+  $('sec').textContent=Math.max(1,Math.ceil(w.left));
+},40);
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&on)halt('Paused. Start again when you are ready.');});
+PK.mount({title:'TIDE',palette:['ecd6b4','f6e6c4','2f8fa0','d9b98f','12323c'],hint:' ',
+  foot:`<style>.foot{--ink:#f6fffb;color:#f6fffb;text-shadow:0 1px 8px #0c3a48aa}.foot .pill{background:#f6fffb;color:#12323c;text-shadow:none}@media(orientation:landscape) and (max-height:500px){.foot{background:#12323cb8;border-radius:16px;padding:10px 16px!important}}</style><div class="row"><div><span class="big" id="sec">–</span></div><span id="br"></span></div>
+  <div class="row"><div class="seg" id="pat" role="group" aria-label="Pattern, in seconds"><button data-v="55">5·5</button><button data-v="box">4·4·4·4</button><button data-v="478">4·7·8</button></div><div class="seg" id="min" role="group" aria-label="Minutes"><button data-v="1">1</button><button data-v="3">3</button><button data-v="5">5 min</button></div></div>
+  <div class="row"><span></span><button class="pill" id="go">Start</button></div>`,
+  down(k){PK.note(k,'box',N(PK.degOf(k)),{vel:.4,color:SEA});},stop(){halt();},
+  led:k=>{const y=(k>>2)+.5,e=PK.clamp((line-y)*-1.2+.5,0,1);return on?[4*e,26*e,40*e]:null;}});
+let line=6;const wide=matchMedia('(orientation:landscape) and (max-height:500px)');      // 横向きでは、引いても波が画面に残るように
+$('go').onclick=()=>on?halt():begin();
+PK.seg('pat',S.p,v=>{S.p=v;db.set(S);if(on)halt();ui();});PK.seg('min',S.m,v=>{S.m=+v;db.set(S);if(on)halt();ui();});
+function ui(){$('go').textContent=on?'Stop':'Start';if(!on)$('sec').textContent='–';$('br').textContent=on&&ph>=0?`breath ${cyc+1} of ${total()}`:`${total()} breaths`;}
+PK.fall=.8;
+PK.art(`
+// G = (波うちぎわの y, 濡れた砂の y, 寄せる 1 / 引く -1, 0)
+float edge(float x,float y0,float a){return y0+.17*sin(x*1.3+a)+.09*sin(x*2.9-a*1.7+1.)+.035*sin(x*7.3+a*2.6)+.10*(vn(vec2(x*1.6,a*.35))-.5);}
+vec3 paint(vec2 uv,vec2 p){
+ // 砂
+ vec2 r=p+.12*vec2(vn(p*1.3),vn(p*1.3+7.));vec3 col=mix(C[0],C[1],.5+.5*vn(p*.8));float rp=sin(r.y*17.+2.2*sin(r.x*1.1)+3.*vn(p*.9));col*=.955+.05*rp;col+=.075*(hash(floor(p*120.))-.5);
+ float ew=edge(p.x,G.y,T*.10+2.),wetm=smoothstep(-.05,.30,p.y-ew);
+ col=mix(col,col*vec3(.66,.66,.70),wetm);col+=wetm*.10*film(p.x*.16+p.y*.22+T*.01)*(.5+.5*vn(p*2.+T*.05));
+ // 貝と小石
+ for(int i=0;i<16;i++){vec2 q=p-cell(i);if(dot(q,q)>.35)continue;float s=hash(vec2(float(i),5.))*6.28,e=E[i].w;q=mat2(cos(s),-sin(s),sin(s),cos(s))*q;
+  float an=atan(q.y,q.x),R1=.27*(1.+.10*sin(an*2.+s)+.05*sin(an*3.+s*3.));q.y*=1.18;float d=length(q)-R1;
+  col*=1.-.36*smoothstep(.09,-.05,length(p-cell(i)-vec2(.03,.07))-R1*.95);
+  float h=sqrt(max(0.,1.-sq(length(q)/R1)));vec2 wq=p-cell(i);float df=clamp(dot(normalize(vec3(wq/R1,h+.2)),normalize(vec3(-.45,-.6,.65))),0.,1.);
+  vec3 st=mix(vec3(.30,.38,.42),vec3(.62,.60,.58),hash(vec2(float(i),9.)));st*=.55+.62*df;st+=.10*smoothstep(.45,.6,vn(q*13.+s*5.));st=mix(st,vec3(.92,.90,.86),.55*exp(-sq((q.y+.05*sin(q.x*9.+s)-.02)*34.))*step(.4,hash(vec2(float(i),2.))));
+  st+=wetm*.55*pow(df,16.);st=mix(st,vec3(.55,.92,1.),e*.62*(.35+.65*h));col=mix(col,st,smoothstep(.010,-.010,d));col+=E[i].rgb*e*.20*exp(-max(d,0.)*9.)*step(0.,d);}
+ // 水
+ float ln=edge(p.x,G.x,T*.22),dw=p.y-ln;
+ if(dw>-.12){float dep=smoothstep(0.,3.2,dw);vec2 c1=p*2.2+vec2(T*.10,-T*.13);float ca=0.;for(int i=0;i<3;i++){float t=T*.30+float(i)*2.1;c1+=vec2(cos(t-c1.y*.9),sin(t+c1.x*.8))*.55;ca+=.012/(abs(sin(c1.x+t)*cos(c1.y-t))+.03);}
+  vec3 sea=mix(vec3(.46,.80,.79),C[2]*.74,smoothstep(0.,1.5,dw));sea=mix(sea,vec3(.06,.27,.38),smoothstep(1.8,6.,dw));float al=smoothstep(0.,.05,dw)*(.42+.52*dep);
+  col=mix(col*mix(vec3(1.),vec3(.80,.95,.96),smoothstep(0.,.1,dw)),sea,al);col+=vec3(.75,.95,.90)*min(ca,.7)*.22*smoothstep(0.,.4,dw);
+  // 泡
+  float fm=0.;for(int i=0;i<3;i++){float f=float(i);float l2=dw-f*(.34+.10*sin(p.x*1.4+f*2.+T*.2));float lace=vn(vec2(p.x*9.+f*5.,p.y*9.-T*.3))*.6+vn(p*21.+f)*.4;fm+=smoothstep(.10+.05*f,.0,abs(l2-.04))*smoothstep(.30+.10*f,.62,lace+.35*smoothstep(.05,.0,abs(l2-.02)))*(1.-.30*f);}
+  col=mix(col,vec3(1.,.995,.97),clamp(fm,0.,1.)*.92*smoothstep(-.02,.02,dw));}
+ return col;
+}`,dt=>{
+  const t=performance.now();let to;
+  if(on&&t>=t0){const w=where(t),e=x=>.5-.5*Math.cos(Math.PI*x);to=[e(w.u),1,1-e(w.u),0][w.i];}else to=.12+.06*Math.sin(t/2600);
+  level+=(to-level)*Math.min(1,dt*(on?9:1.2));const lo=wide.matches?.3:0,lv=lo+(1-lo)*level;line=5.35-5.6*lv;wet=Math.max(lv,wet-dt*.055);PK.g[0]=line;PK.g[1]=5.35-5.6*wet-.1;
+});
+PK.hint(BASE);ui();
+</script>
+</body>
+</html>
