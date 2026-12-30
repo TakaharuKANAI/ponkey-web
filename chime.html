@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>CHIME</title>
+<meta name="theme-color" content="#cfe3f5">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CHIME">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// CHIME — 机に置く時計。4列 = 時・時・分・分、4段 = 8・4・2・1 (2進数)。4桁 × 4段 = ちょうど16鍵。
+//   15分ごとにウェストミンスターの鐘 (18世紀の節)。空の色は、いまの時刻に合わせて変わる。夜は鳴らない。
+const $=PK.$,db=PK.store('ponkey_chime_v01'),S=db.get({ch:'quarter',quiet:true,num:true});
+if(!['off','hour','quarter'].includes(S.ch))S.ch='quarter';S.quiet=!!S.quiet;S.num=!!S.num;
+const H12=(()=>{try{return/h1[12]/.test(new Intl.DateTimeFormat(undefined,{hour:'numeric'}).resolvedOptions().hourCycle);}catch(_){return false;}})();
+let fake=null;const now=()=>fake?new Date(fake.getTime()):new Date();
+const digits=()=>{const d=now(),h=d.getHours(),m=d.getMinutes();return[h/10|0,h%10,m/10|0,m%10];};
+const on=k=>digits()[k&3]>>(3-(k>>2))&1;
+// 鐘: 4つの音だけでできた5つの節。15分=1節、30分=2節、45分=3節、毎時=4節+時の数
+const BELL=[59,64,66,68],PH=[[3,2,1,0],[1,3,2,0],[1,2,3,1],[3,1,2,0],[0,2,3,1]],Q={1:[0],2:[1,2],3:[3,4,0],0:[1,2,3,4]};
+const COL=[[255,150,60],[255,200,70],[120,210,255],[190,150,255]];
+let ringing=0,gen=0;
+function bell(i,k,at,vel){PK.note(k,'glass',BELL[i],{at,vel,color:COL[i]});PK.sound('glass',BELL[i]-12,{at,vel:vel*.55});}
+function ring(q,hour,vel=.6){
+  const g=++gen,b=520;let t=performance.now()+200;const jobs=[];
+  Q[q].forEach((p,n)=>{PH[p].forEach((i,j)=>jobs.push([t+j*b,()=>bell(i,(n&3)*4+i,performance.now(),vel)]));t+=5.2*b;});
+  if(q===0){t+=500;const n=hour%12||12;for(let j=0;j<n;j++)jobs.push([t+j*1500,()=>{PK.sound('glass',52,{vel:vel*.9});PK.sound('glass',40,{vel:vel*.8});PK.note([12,13,14,15][j&3],'soft',40,{vel:vel*.4,dur:.8,color:[255,170,90]});}]);t+=n*1500;}
+  ringing=t;jobs.forEach(([a,f])=>setTimeout(()=>{if(g===gen)f();},a-performance.now()));
+}
+const night=()=>{const h=now().getHours();return h>=22||h<7;};
+let started=false,lastQ=-1,wl=null;
+function check(){
+  const d=now(),m=d.getMinutes(),id=d.getHours()*4+(m/15|0);
+  if(lastQ<0){lastQ=id;return;}if(id===lastQ)return;lastQ=id;
+  if(m%15>1)return;                                         // 眠っていた端末が起きたとき、過ぎた鐘は鳴らさない
+  if(!started||S.ch==='off'||(S.quiet&&night())||(S.ch==='hour'&&m>1))return;
+  ring(m/15|0,d.getHours(),.55);
+}
+async function lock(){try{wl=await navigator.wakeLock.request('screen');}catch(_){}}
+document.addEventListener('visibilitychange',()=>{if(started&&!document.hidden)lock();});
+PK.mount({title:'CHIME',palette:['cfe3f5','f7e3c8','d8eef0','f3d9e4','1c2436'],hint:'Each column is one digit. Add up the lit lamps: 8, 4, 2, 1.',
+  foot:`<div class="row"><span class="big" id="tm"></span><span id="ap"></span><button class="txt" id="num"></button></div>
+  <div class="row"><div class="seg" id="ch" role="group" aria-label="Chimes"><button data-v="quarter">Every 15 min</button><button data-v="hour">Hourly</button><button data-v="off">Off</button></div></div>
+  <div class="row"><button class="txt" id="qt"></button><button class="pill" id="go">Start</button></div>`,
+  down(k){started||begin();const c=k&3,v=8>>(k>>2),n=['ten-hour','hour','ten-minute','minute'][c],d=digits()[c];
+    PK.note(k,'glass',BELL[c]+(3-(k>>2))*12-12,{vel:.45,color:COL[c]});
+    PK.hint(`This lamp is worth ${v}. The ${n} column adds up to <b>${d}</b>.`);clearTimeout(ht);ht=setTimeout(()=>PK.hint('Each column is one digit. Add up the lit lamps: 8, 4, 2, 1.'),5000);},
+  stop(){gen++;ringing=0;},led:k=>on(k)?COL[k&3].map(v=>v*(night()?.05:.14)):null});
+let ht=0;
+function begin(){PK.audio();started=true;lock();ui();}
+$('go').onclick=()=>{if(!started){begin();return;}if(performance.now()<ringing){gen++;ringing=0;ui();return;}const d=now();ring(d.getMinutes()/15|0,d.getHours());ui();};
+$('qt').onclick=()=>{S.quiet=!S.quiet;db.set(S);ui();};$('num').onclick=()=>{S.num=!S.num;db.set(S);ui();};
+PK.seg('ch',S.ch,v=>{S.ch=v;db.set(S);if(v==='off'){gen++;ringing=0;}});
+function set(id,t){if($(id).textContent!==t)$(id).textContent=t;}
+function ui(){
+  const d=now(),h=d.getHours(),m=String(d.getMinutes()).padStart(2,'0');
+  set('tm',S.num?`${String(h).padStart(2,'0')}:${m}`:'··:··');set('ap',S.num&&H12?`${h%12||12}:${m} ${h<12?'am':'pm'}`:'');set('num',S.num?'Hide numbers':'Show numbers');
+  set('qt',S.quiet?'Silent 10 pm – 7 am':'Rings all night');set('go',!started?'Start':performance.now()<ringing?'Stop':'Hear it');
+}
+// 空: 時刻ごとの4色 + 文字色。あいだは混ぜる
+const SKY=[[0,'161c33','23203f','141a2c','2b2342',1],[5,'262a4a','4a3355','22304a','5a3a50',1],[6.5,'f3c9b0','f7dcb8','c9cfe8','f0b7b4',0],[9,'cfe3f5','f7e9cf','d6eef0','e6e2f5',0],[15,'c9e4f2','f9e6bd','d3efe6','f3dcd8',0],[17.5,'f6c79c','f4a58c','e8c0d4','f8dc9c',0],[19,'4a3a63','7a4460','33365c','8a5058',1],[21,'1d2240','2e2748','182038','3a2a4a',1],[24,'161c33','23203f','141a2c','2b2342',1]];
+let inkN=-1;
+function sky(){
+  const d=now(),h=d.getHours()+d.getMinutes()/60;let i=0;while(h>=SKY[i+1][0])i++;const a=SKY[i],b=SKY[i+1],f=(h-a[0])/(b[0]-a[0]);
+  for(let c=0;c<4;c++){const x=PK.rgb(a[c+1]),y=PK.rgb(b[c+1]);for(let j=0;j<3;j++)PK.pal[c*3+j]=(x[j]+(y[j]-x[j])*f)/255;}
+  const lum=(PK.pal[0]+PK.pal[1]+PK.pal[2])/3,n=lum<.52?1:0;PK.g[1]=n;
+  if(n!==inkN){inkN=n;const st=document.documentElement.style;st.setProperty('--ink',n?'#f3ead8':'#1c2436');$('go').style.color=n?'#1c2436':'';}
+  $('phone').style.background=`rgb(${[0,1,2].map(j=>PK.pal[j]*255|0)})`;
+}
+const lit=new Float32Array(16);PK.fall=.45;
+PK.art(`
+// X = (灯り, 列, 重み) G = (秒 0-1, 夜, 鳴っている)
+vec3 lc(float c){return c<.5?vec3(1.,.58,.22):c<1.5?vec3(1.,.78,.26):c<2.5?vec3(.42,.80,1.):vec3(.74,.58,1.);}
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=ground(uv,.6);
+ vec2 sg=uv*24.;float h=hash(floor(sg));vec2 sp=fract(sg)-.5;col+=G.y*step(.965,h)*exp(-dot(sp,sp)*140.)*(.4+.35*sin(T*.7+h*90.));
+ for(int i=0;i<16;i++){vec2 q=p-cell(i);if(dot(q,q)>1.4)continue;float l=X[i].x,e=E[i].w,c=X[i].y;vec3 m=lc(c);
+  float r=length(q),R1=.375+.02*e;
+  col+=m*(mix(.16,.42,G.y)*l+.4*e)*exp(-max(r-R1,0.)*6.)*step(R1,r);
+  col*=1.-.20*(1.-G.y)*smoothstep(.16,-.08,length(q-vec2(.04,.09))-R1);
+  if(r>R1+.02)continue;
+  float z=sqrt(max(0.,1.-r*r/(R1*R1))),rim=1.-z;
+  // ガラスの玉。中の炎がゆれる
+  vec3 g=mix(col*mix(1.07,1.25,G.y)+.03,film(rim*1.3+float(i)*.17+T*.02)*mix(1.08,1.,G.y),.14+.32*rim*rim);
+  g=mix(g,mix(C[4],vec3(.75,.8,.95),G.y),mix(.22,.34,G.y)*pow(rim,2.4));
+  float fl=.5+.5*sin(T*2.3+float(i)*2.1+vn(vec2(T*1.7,float(i)))*3.);
+  vec2 f=q-vec2(.012*sin(T*1.9+float(i)),.05);f.y*=f.y<0.?.62:1.25;float fr=length(f);
+  vec3 b=mix(m*1.02,vec3(1.,.98,.88),smoothstep(.20+.02*fl,.03,fr));b=mix(b*.80,b,.35+.65*z);
+  g=mix(g,b,l*(.55+.45*smoothstep(.40,.10,fr)));g=mix(g,vec3(1.,.98,.9),.5*e);
+  g+=.75*smoothstep(.07,.03,length((q-vec2(-.13,-.18))*vec2(1.,1.4)));
+  col=mix(col,g,smoothstep(.010,-.010,r-R1));
+ }
+ // 秒: 板の下を1分かけて渡る光
+ float y=p.y-4.18,x=p.x-.12-G.x*3.76;col=mix(col,mix(C[4],vec3(1.,.95,.85),G.y),.22*smoothstep(.012,.004,abs(y))*step(.12,p.x)*step(p.x,3.88));
+ col=mix(col,mix(vec3(1.,.55,.25),vec3(1.,.9,.7),G.y),smoothstep(.06,.045,length(vec2(x,y))));
+ return col;
+}`,dt=>{const d=now();PK.g[0]=(d.getSeconds()+d.getMilliseconds()/1000)/60;for(let k=0;k<16;k++){lit[k]=PK.ease(lit[k],on(k)?1:0,dt,.35);PK.x[k*4]=lit[k];PK.x[k*4+1]=k&3;}});
+sky();ui();setInterval(()=>{check();ui();},250);setInterval(sky,5000);
+</script>
+</body>
+</html>

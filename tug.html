@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>TUG</title>
+<meta name="theme-color" content="#1f2340">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TUG">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// TUG — 向かい合ってやる綱引き。上の8鍵が青、下の8鍵がオレンジ。
+//   両方の陣地で同じ場所が同時に光る。先に押したほうへ、境目が進む。
+//   白いバツは「ひっかけ」: 押すと自分が下がる。光る前に押しても下がる。相手の端まで押しきれば勝ち。
+const $=PK.$,db=PK.store('ponkey_tug_v01'),S=db.get({m:'2'});if(!['2','easy','hard'].includes(String(S.m)))S.m='2';
+const WIN=6,note=PK.scale(48,[0,3,5,7,10]);
+const C2=[[60,130,255],[255,128,40]];            // 0 = 上 (青) / 1 = 下 (オレンジ)
+let on=false,front=0,cue=null,due=0,round=0,wins=[0,0],ended=0,fake=[0,0],botAt=0,flash=[0,0],cueAt=0,ms=0;
+const side=k=>k<8?0:1,mirror=k=>15-k;            // 点対称: どちらから見ても同じ場所
+const bpm=()=>104+Math.abs(front)*9+Math.min(round,12)*1.5;
+const e8=()=>30000/bpm();
+const clk=PK.clock(e8,(n,at)=>{
+  const s=n%8,h=Math.abs(front)/WIN;
+  if(s%4===0)PK.sound('kick',0,{at,vel:.5+.25*h});if(s===4)PK.sound('snare',0,{at,vel:.3+.3*h});PK.sound('hat',0,{at,vel:s%2?.2:.4});
+  if(s===0||s===3||s===6)PK.sound('bass',note([0,0,3,1][(n>>3)&3])-12,{at,vel:.6});
+  if(on&&!cue&&at>=due){setTimeout(show,Math.max(0,at-performance.now()));due=Infinity;}
+});
+const wait=()=>{due=performance.now()+650+Math.random()*1500;};
+function show(){
+  if(!on)return;const k=Math.random()*8|0,trap=round>=3&&Math.random()<.22;round++;cue={k:[k,mirror(k)],trap,id:round};cueAt=performance.now();
+  const col=trap?[230,230,240]:null;for(const s of [0,1])PK.note(cue.k[s],trap?'wood':'pluck',trap?90:note(10),{vel:.55,color:col||C2[s],strike:false});
+  const id=round;if(trap){setTimeout(()=>{if(cue&&cue.id===id){cue=null;wait();}},950);if(S.m==='easy'&&Math.random()<.12)bot(id,600);}
+  else{setTimeout(()=>{if(cue&&cue.id===id){cue=null;wait();}},2600);if(S.m!=='2')bot(id,S.m==='easy'?560+Math.random()*420:300+Math.random()*190);}
+}
+function bot(id,t){setTimeout(()=>{if(cue&&cue.id===id)press(cue.k[0]);},t);}
+function press(k){
+  const s=side(k),d=s?1:-1;                       // front: + = オレンジが上へ押している
+  if(!on){PK.note(k,'pluck',note(PK.degOf(k)%10),{vel:.5,color:C2[s]});return;}
+  if(cue&&!cue.trap&&cue.k[s]===k){ms=performance.now()-cueAt;const deg=5+Math.abs(front);cue=null;front+=d;flash[s]=1;
+    PK.note(k,'mallet',note(deg),{vel:.85,color:C2[s]});PK.sound('glass',note(deg)+12,{vel:.3});
+    PK.hint(`${s?'Orange':'Blue'} was first: ${Math.round(ms)} ms`);if(Math.abs(front)>=WIN)win(s);else wait();
+  }else{const why=cue&&cue.trap?'That was a trap!':'Too soon or wrong key!';if(performance.now()-fake[s]<350)return;fake[s]=performance.now();
+    if(cue&&cue.trap){cue=null;wait();}front-=d;PK.note(k,'buzz',40,{vel:.6,color:[230,60,60],strike:false});PK.hint(`${s?'Orange':'Blue'} slips. ${why}`);if(Math.abs(front)>=WIN)win(s^1);}
+}
+function win(s){
+  on=false;cue=null;wins[s]++;clk.stop();ended=performance.now();front=s?WIN:-WIN;
+  const ks=s?[12,13,14,15,11,10,9,8]:[3,2,1,0,4,5,6,7];ks.forEach((k,i)=>setTimeout(()=>{if(!on)PK.note(k,'mallet',note(i+3),{vel:.7,color:C2[s]});},150+i*110));
+  PK.hint(`<b>${s?'Orange':'Blue'} wins!</b> Press Start to go again.`);ui();
+}
+function start(){PK.audio();on=true;front=0;round=0;cue=null;flash=[0,0];clk.start(150);due=performance.now()+2400;PK.hint('Ready… watch your half.');ui();}
+const rule='Sit face to face. When a key lights in your half, hit it first to push. White crosses are traps.';
+PK.mount({title:'TUG',palette:['3f7fe0','ff8a3c','6fc3ff','ffc46a','1f2340'],ink:'fffbe8',hint:rule,
+  foot:`<div class="row"><div class="seg" id="m" role="group" aria-label="Opponent"><button data-v="2">2 players</button><button data-v="easy">Easy robot</button><button data-v="hard">Fast robot</button></div></div>
+  <div class="row"><span class="big" id="sc"></span><span id="sub">Blue – Orange</span><button class="pill" id="go" style="color:#1f2340"></button></div>`,
+  down(k){if(S.m!=='2'&&side(k)===0&&on)return;press(k);},
+  stop(){halt();},led:k=>cue&&cue.k.includes(k)?(cue.trap?[60,60,66]:C2[side(k)]):on?C2[side(k)].map(v=>v*.05):null});
+function halt(){on=false;cue=null;front=0;clk.stop();PK.hint(rule);ui();}
+function ui(){$('sc').textContent=`${wins[0]} – ${wins[1]}`;$('go').textContent=on?'Stop':'Start';}
+$('go').onclick=()=>on?halt():start();
+PK.seg('m',S.m,v=>{S.m=v;db.set(S);wins=[0,0];halt();});
+let fr=0,vel=0;const cu=new Float32Array(16);PK.fall=.16;
+PK.art(`
+// X = (合図, ひっかけ, 押している) G = (境目 -1..1, 揺れ, 青の光, 橙の光)
+vec3 paint(vec2 uv,vec2 p){
+ float w=.10*sin(p.x*2.1+T*1.3)+.06*sin(p.x*4.7-T*1.9)+G.y*.35*sin(p.x*3.+T*9.);
+ float y=p.y-(2.-G.x*2.35)-w;                      // 上 = 青の陣地
+ float f1=vn(uv*4.+vec2(0.,T*.12)),f2=vn(uv*7.-vec2(T*.1,0.));
+ vec3 a=mix(vec3(.16,.33,.86),vec3(.36,.70,1.),f1*.7+.3*f2);a=mix(a,vec3(.10,.17,.55),smoothstep(1.2,-1.8,p.y)*.55);
+ vec3 b=mix(vec3(.98,.42,.16),vec3(1.,.76,.34),f1*.7+.3*f2);b=mix(b,vec3(.78,.20,.20),smoothstep(3.,7.,p.y)*.6);
+ a+=.25*G.z;b+=.22*G.w;
+ vec3 col=mix(a,b,smoothstep(-.012,.012,y));
+ col=mix(col,vec3(1.,.97,.88),.9*exp(-abs(y)*26.));col+=vec3(.5,.42,.36)*exp(-abs(y)*4.)*.5;
+ // 境目のしずく
+ for(int j=0;j<5;j++){float fj=float(j);vec2 s=vec2(.4+fj*.8+.1*sin(T+fj),(2.-G.x*2.35)+.22*sin(T*1.7+fj*2.3));float d=length(p-s)-.035-.02*sin(T*2.+fj);col=mix(col,vec3(1.,.97,.88),smoothstep(.02,-.01,d)*.8);}
+ for(int i=0;i<16;i++){vec2 q=p-cell(i);if(dot(q,q)>.7)continue;float s=i<8?0.:1.,c=X[i].x,t=X[i].y,e=E[i].w;
+  float r=length(q),R1=.32+.06*c+.03*e-.02*X[i].z;vec3 m=s<.5?vec3(.24,.52,1.):vec3(1.,.50,.16);
+  vec3 base=mix(vec3(.10,.12,.27),m,.16);
+  col*=1.-.25*smoothstep(.12,-.08,length(q-vec2(0.,.06))-R1);
+  col+=mix(vec3(1.,.95,.8),vec3(.8),t)*c*.55*exp(-max(r-R1,0.)*7.)*step(R1,r);
+  float z=sqrt(max(0.,1.-r*r/(R1*R1)));
+  vec3 k=base*(.7+.55*z);k=mix(k,m*1.1,.35*pow(1.-z,2.));
+  vec3 L=mix(mix(m,vec3(1.,.98,.85),.35+.5*z),vec3(.86,.87,.92),t);k=mix(k,L,c);
+  vec2 x=rot(.7854)*q;float cr=min(max(abs(x.x)-.035,abs(x.y)-.17),max(abs(x.y)-.035,abs(x.x)-.17));k=mix(k,vec3(.12,.12,.2),smoothstep(.01,-.01,cr)*c*t);
+  k=mix(k,E[i].rgb,.8*e*(1.-c));k+=.28*smoothstep(.09,.02,length((q-vec2(-.10,-.15))*vec2(1.,1.5)));
+  col=mix(col,k,smoothstep(.010,-.010,r-R1));}
+ return col;
+}`,(dt)=>{const to=front/WIN;vel+=((to-fr)*90-vel*13)*Math.min(dt,.05);fr+=vel*Math.min(dt,.05);PK.g[0]=PK.clamp(fr,-1.15,1.15);PK.g[1]=Math.min(1,Math.abs(vel)*.25);
+  for(const s of [0,1]){flash[s]*=Math.exp(-dt/.25);PK.g[2+s]=flash[s];}
+  for(let k=0;k<16;k++){const c=cue&&cue.k.includes(k);cu[k]=PK.ease(cu[k],c?1:0,dt,.02,.08);PK.x[k*4]=cu[k];if(c)PK.x[k*4+1]=cue.trap?1:0;PK.x[k*4+2]=PK.isHeld(k)?1:0;}});
+ui();
+</script>
+</body>
+</html>
