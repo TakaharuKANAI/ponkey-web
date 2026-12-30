@@ -79,6 +79,11 @@ const TONES={
   hat(c,t,p,d,v,o){nz(c,t,'highpass',7600,.8,.2*v,.022,o,.05);},
   open(c,t,p,d,v,o){nz(c,t,'highpass',6800,.8,.17*v,.11,o,.1);},
   wood(c,t,p,d,v,o){const g=env(c,t,.001,.45*v,.03);osc(c,t,'sine',hz(p||84),t+.3).connect(g);o(g,.2);},
+  // 音楽箱 (子守唄用。とても小さく、角がない)
+  box(c,t,p,d,v,o){const f=hz(p),e=t+3.6,g=env(c,t,.012,.26*v,.85);osc(c,t,'sine',f,e).connect(g);const h=env(c,t,.008,.05*v,.22);osc(c,t,'sine',f*3.01,t+1.6).connect(h);h.connect(g);o(g,.9);},
+  // 寄せて返す息の音
+  hush(c,t,p,d,v,o){const n=c.createBufferSource();n.buffer=noise(c);n.loop=true;n.start(t,Math.random()*.5);n.stop(t+d+.1);const b=c.createBiquadFilter();b.type='lowpass';b.Q.value=.3;b.frequency.setValueAtTime(260,t);b.frequency.linearRampToValueAtTime(620,t+d*.42);b.frequency.linearRampToValueAtTime(240,t+d);
+    const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.16*v,t+d*.42);g.gain.linearRampToValueAtTime(.0001,t+d);n.connect(b);b.connect(g);o(g,.1);},
   buzz(c,t,p,d,v,o){const f=hz(p||43),g=env(c,t,.01,.16*v,.16),lp=c.createBiquadFilter();lp.frequency.value=600;const q=osc(c,t,'sawtooth',f,t+1);q.frequency.exponentialRampToValueAtTime(f*.6,t+.4);q.connect(lp);lp.connect(g);o(g,.1);},
 };
 function nz(c,t,type,f,q,peak,dec,o,s){const n=c.createBufferSource();n.buffer=noise(c);n.loop=true;n.start(t,Math.random()*.5);n.stop(t+dec*9);const b=c.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=q;const g=env(c,t,.001,peak,dec);n.connect(b);b.connect(g);o(g,s);}
@@ -108,7 +113,7 @@ PK.hit=function(k,color,{vel=.8,strike=true,glow=1}={}){
 // ───────── 時計 (少し先まで予約して、音の時刻をぶれさせない)
 PK.clock=function(stepMs,cb){
   let next=0,n=0,on=false;
-  setInterval(()=>{if(!on)return;const now=performance.now();if(now-next>500)next=now+20;while(next<now+70){cb(n++,next);next+=stepMs();}},16);
+  setInterval(()=>{if(!on)return;const now=performance.now();if(now-next>500)next=now+20;while(next<now+(document.hidden?1500:70)){cb(n++,next);next+=stepMs();}},16);
   return{start(delay=60){n=0;next=performance.now()+delay;on=true;},stop(){on=false;},get on(){return on;},get n(){return n;},get next(){return next;}};
 };
 

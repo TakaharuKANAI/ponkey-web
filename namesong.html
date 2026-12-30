@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>NAMESONG</title>
+<meta name="theme-color" content="#d3ecf0">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NAMESONG">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<style>
+#w{width:100%;border:0;border-bottom:2px solid currentColor;border-radius:0;background:none;padding:6px 0 8px;font:900 30px/1.2 Arial,"Hiragino Sans","Noto Sans JP",sans-serif;letter-spacing:-.5px;outline:none}
+#w::placeholder{color:inherit;opacity:.4}
+#w:focus-visible{outline:none;border-bottom-width:3px;padding-bottom:7px}
+#sung{height:30px;margin-top:10px;font:700 17px/30px var(--sans);letter-spacing:2px;white-space:nowrap;overflow:hidden;opacity:0;transition:opacity .2s}#sung.go{opacity:1}
+#sung i{font-style:normal;opacity:.55;transition:opacity .15s}#sung i.on{opacity:1;text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:3px}
+</style>
+<script>
+// NAMESONG — 言葉を打つと、その言葉だけの曲と紋章になる。同じ言葉からは、いつでも同じ曲が生まれる。
+//   1文字 = 1音。母音が高さを、子音が長さを決める (ローマ字でも、かなでも同じ考え方。漢字は文字そのものから決める)。
+//   言葉ぜんたいから: 調・明るさ・速さ・和音の進み方・色・紋章の形。
+//   形 = 2小節の節 A / A を少し上で / さかさまの B / A で帰る → 8小節。
+// 言葉はどこへも送らない。リンクで渡すときは # のうしろに入れる (# のうしろはサーバーへ送られない)。
+const $=PK.$,db=PK.store('ponkey_namesong_v01');
+const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
+const hash=s=>{let h=2166136261;for(const c of s){h^=c.codePointAt(0);h=Math.imul(h,16777619);}h^=h>>>15;h=Math.imul(h,2246822519);h^=h>>>13;return h>>>0;};
+const rnd=seed=>()=>{seed=seed+0x6d2b79f5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+// かな → 段(母音 0-4) と 行(子音)
+const ROWS=['あいうえお','かきくけこ','がぎぐげご','さしすせそ','ざじずぜぞ','たちつてと','だぢづでど','なにぬねの','はひふへほ','ばびぶべぼ','ぱぴぷぺぽ','まみむめも','や ゆ よ','らりるれろ','わ   を'],SM='ぁぃぅぇぉゃゅょっゎ',SMV=[0,1,2,3,4,0,2,4,2,0];
+const VDEG=[4,6,2,5,0];                         // a i u e o → 音の段
+function letter(c,prev){                       // → {d:段, l:長さ(8分いくつ)} / null = 休み
+  if(/\s|[-・.,'’]/.test(c))return{rest:1,l:1};
+  const v='aiueo'.indexOf(c);if(v>=0)return{d:VDEG[v],l:2};
+  if(c==='ー')return{d:prev?prev.d:4,l:2,tie:1};
+  if(c==='ん'||c==='n')return{d:prev?prev.d-1:3,l:1};
+  const s=SM.indexOf(c);if(s>=0)return{d:VDEG[SMV[s]]+1,l:1};
+  for(let r=0;r<ROWS.length;r++){const i=ROWS[r].indexOf(c);if(i>=0)return{d:VDEG[i]+(r%3===1?1:r%3===2?-1:0),l:r===0?2:[1,2,1,3][r%4]};}
+  const h=hash(c);return{d:h%8,l:[1,1,2,1,3][(h>>>5)%5]};
+}
+const MODES=[{n:'major',s:[0,2,4,5,7,9,11],pr:[[0,4,5,3],[0,5,3,4],[0,3,4,0],[0,2,3,4]]},{n:'dorian',s:[0,2,3,5,7,9,10],pr:[[0,3,0,4],[0,6,3,0],[0,2,3,0]]},{n:'lydian',s:[0,2,4,6,7,9,11],pr:[[0,1,0,4],[0,1,5,0]]},{n:'minor',s:[0,2,3,5,7,8,10],pr:[[0,5,2,6],[0,3,5,6],[0,6,5,6]]}];
+function compose(word){
+  const w=norm(word),R=rnd(hash(w)),chars=[...word.normalize('NFKC')].slice(0,16),cs=chars.map(c=>[...norm(c)][0]);
+  const mode=MODES[[0,0,0,1,2,3,0,2][R()*8|0]],root=48+(R()*8|0),bpm=84+(R()*52|0),prog=mode.pr[R()*mode.pr.length|0],hue=R();
+  let prev=null;const L=cs.map(c=>{const x=letter(c,prev);if(!x.rest)prev=x;return x;});
+  // A = 言葉そのもの。16個の8分 (2小節) に入れる: 短ければ間をあけ、長ければ詰める
+  let a=[],t=0;const sum=L.reduce((s,x)=>s+x.l,0),k=sum>16?16/sum:sum<=5?2:1;
+  L.forEach((x,i)=>{const at=Math.min(15,Math.round(t*k));if(!x.rest&&!x.tie)a.push({t:at,d:x.d,i,l:x.l*k});t+=x.l;});
+  if(!a.length)a=[0,2,4].map((t,i)=>({t,d:hash(w+i)%8,i:0,l:2}));   // 記号だけの言葉にも曲をつける
+  a=a.filter((n,i)=>!i||n.t!==a[i-1].t);
+  // 短い言葉は2小節目で答える (少し高く)
+  const end=a.length?a[a.length-1].t+a[a.length-1].l:0;if(end<=8)a=a.concat(a.map(n=>({...n,t:n.t+8,d:n.d+(n===a[a.length-1]?-n.d:1)})));
+  const chord=(bar,d)=>{const c=prog[bar%4],o=[0,2,4].map(x=>(c+x)%7);let b=d;for(const y of[0,1,-1,2,-2])if(o.includes(((d+y)%7+7)%7)){b=d+y;break;}return b;};
+  const put=(sec,f)=>a.map(n=>{const bar=sec*2+(n.t>>3);let d=f(n);if(n.t%4===0)d=chord(bar,d);while(d<0)d+=7;while(d>15)d-=7;return{t:sec*16+n.t,d,i:n.i,l:n.l};});
+  const mel=[...put(0,n=>n.d+4),...put(1,n=>n.d+6),...put(2,n=>12-n.d),...put(3,n=>n.d+4)];
+  if(mel.length){const e=mel[mel.length-1];e.d=e.d>=4&&e.d<11?7:e.d<4?0:14;e.l=4;}
+  const bars=Array.from({length:8},(_,b)=>prog[b%4]);if(bars[7]!==0)bars[7]=0;
+  // 紋章: 左右対称の 4×4
+  const crest=Array(16).fill(0);
+  for(let n=0;n<40;n++){let big=0,small=0;for(let y=0;y<4;y++)for(let x=0;x<2;x++){const q=R(),v=q<.5?1+R()*.18:q<.7?.62+R()*.15:.15;if(v>=1)big++;if(v<.2)small++;crest[y*4+x]=crest[y*4+3-x]=v;}
+    if(big>=3&&big<=5&&small>=2)break;}      // 大小が必ず混ざるまで引き直す
+  return{word,chars,mel,bars,mode,root,bpm,hue,crest,tone:['mallet','pluck','glass'][R()*3|0],arp:R()<.5};
+}
+const hsl=(h,s,l)=>{const f=n=>{const k=(n+h*12)%12;return Math.round(255*(l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1))));};return[f(0),f(8),f(4)];};
+let song=null,ev=[],playing=false,t0=0,ix=0;
+const pitch=d=>PK.scale(song.root,song.mode.s)(d),col=d=>hsl((song.hue+d*.035)%1,.95,.62);
+PK.mount({title:'NAMESONG',palette:['d3ecf0','ffe6a6','a9c8ff','f7c7dd','1c2140'],
+  hint:'Type a name or a word. It has a song of its own.',
+  foot:`<input id="w" maxlength="16" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Name or word" placeholder="your name">
+  <div id="sung" aria-hidden="true"></div>
+  <div class="row" style="margin-top:6px"><span id="info" style="font-size:11px"></span><div style="display:flex;gap:22px"><button class="txt" id="link">Copy link</button><button class="pill" id="play">Play</button></div></div>`,
+  down(k){if(song)PK.note(k,song.tone,pitch(PK.degOf(k)),{vel:.7,color:col(PK.degOf(k))});},
+  stop(){halt();},led:k=>song&&song.crest[k]>.5?hsl(song.hue,.9,.5).map(v=>v*.09):null});
+function halt(){playing=false;$('sung').classList.remove('go');$('play').textContent='Play';[...$('sung').children].forEach(e=>e.classList.remove('on'));}
+function set(word,quiet){
+  halt();word=word.trim();if(!word){song=null;$('sung').textContent='';$('info').textContent='';return;}
+  song=compose(word);const s=$('sung');s.textContent='';song.chars.forEach(c=>{const i=document.createElement('i');i.textContent=c===' '?'\u00a0':c;s.append(i);});
+  $('info').textContent=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][song.root%12]+' '+song.mode.n+' · '+song.bpm;
+  if(!quiet)db.set({w:word});
+}
+function play(){
+  if(!song)return;PK.audio();if(playing){halt();return;}
+  const e8=60000/song.bpm/2;ev=[];
+  song.mel.forEach(n=>ev.push({t:n.t*e8,f:at=>{PK.note(PK.keyOf(n.d),song.tone,pitch(n.d),{at,vel:n.t%8===0?.82:.68,color:col(n.d),dur:n.l*e8/1000});
+    setTimeout(()=>{if(playing)[...$('sung').children].forEach((e,i)=>e.classList.toggle('on',i===n.i));},Math.max(0,at-performance.now()));}}));
+  song.bars.forEach((c,b)=>{const P=d=>pitch(d);
+    ev.push({t:b*8*e8,f:at=>{PK.sound('bass',P(c)-12,{at,vel:.62});[0,2,4].forEach((x,i)=>PK.sound('soft',P(c+x),{at:at+i*9,vel:.36,dur:e8*7/1000}));}});
+    if(b<7){ev.push({t:(b*8+4)*e8,f:at=>PK.sound('bass',P(c+4)-12,{at,vel:.42})});
+      if(b>=2)for(let i=0;i<8;i++)ev.push({t:(b*8+i)*e8,f:at=>PK.sound('hat',0,{at,vel:i%2?.5:.28})});
+      if(b>=2&&b!==3)[0,4].forEach(i=>ev.push({t:(b*8+i)*e8,f:at=>PK.sound(i?'snare':'kick',0,{at,vel:i?.34:.5})}));
+      if(song.arp&&b>=4)for(let i=1;i<8;i+=2)ev.push({t:(b*8+i)*e8,f:at=>PK.sound('glass',P(c+[0,2,4,7][i>>1])+12,{at,vel:.2})});}});
+  ev.push({t:66*e8,f:()=>setTimeout(halt,60)});ev.sort((a,b)=>a.t-b.t);
+  ix=0;t0=performance.now()+90;playing=true;$('sung').classList.add('go');$('play').textContent='Stop';
+}
+setInterval(()=>{if(!playing)return;const to=performance.now()+70;while(ix<ev.length&&t0+ev[ix].t<=to){ev[ix].f(t0+ev[ix].t);ix++;}},16);
+let typeT;$('w').oninput=e=>{if(e.isComposing)return;set(e.target.value);clearTimeout(typeT);};
+$('w').addEventListener('compositionend',e=>set(e.target.value));
+$('w').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.target.blur();if(playing)halt();play();}};
+$('play').onclick=play;
+$('link').onclick=async()=>{if(!song)return;const u=location.origin+location.pathname+'#'+encodeURIComponent(song.word);try{await navigator.clipboard.writeText(u);PK.msg('Link copied. Whoever opens it hears this song.');}catch(_){PK.msg(u);}};
+function fromHash(){try{return decodeURIComponent(location.hash.slice(1)).slice(0,16);}catch(_){return'';}}
+addEventListener('hashchange',()=>{const w=fromHash();if(w){$('w').value=w;set(w);}});
+const w0=fromHash()||db.get({w:'PONKEY'}).w||'PONKEY';$('w').value=String(w0).slice(0,16);set($('w').value,true);
+const sz=new Float32Array(16).fill(.2);
+PK.fall=.2;
+PK.art(`
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=ground(uv,G.x*6.);
+ vec2 w=p+.05*vec2(sin(p.y*2.4+T*.45),0.)*(p.x-2.)*.5;float d=9.,hit=0.;vec3 hc=vec3(0.);
+ // 紋章: 大小の粒が左右対称に溶け合う
+ for(int i=0;i<16;i++){vec2 q=w-cell(i);float s=X[i].x,e=E[i].w,r=rbox(q,s*.46+.05*e,s*.40+.04*e);
+  d=smn(d,r,.34);float m=smoothstep(.10,-.22,length(q)-.30);hit+=e*m;hc+=E[i].rgb*e*m;}
+ float sy=abs(p.x-2.),fl=.22*sin(sy*2.6+G.x*20.)+.2*sin(p.y*2.2-sy*1.5+T*.3)+G.x;
+ col=mix(col,film(fl+max(d,-.02)*2.4),.85*exp(-max(d,0.)*4.6));
+ col=mix(col,vec3(1.,.99,.94),.75*exp(-pow((d-.025)*36.,2.)));
+ vec3 ink=C[4]*.8;ink+=film(fl*1.4+d*2.)*(.10+.42*exp(-pow((d+.10)*14.,2.)));
+ ink+=.10*smoothstep(-.02,-.3,d)*film(fl+.3);
+ ink=mix(ink,mix(hc/max(hit,.001),vec3(1.,.99,.93),.18),clamp(hit*1.15,0.,1.));
+ return mix(col,ink,smoothstep(.016,-.02,d));
+}`,(dt,t)=>{
+  const h=song?song.hue:.55;PK.g[0]=PK.ease(PK.g[0],h,dt,.4);
+  for(let k=0;k<16;k++){sz[k]=PK.ease(sz[k],song?song.crest[k]:.16,dt,.16);PK.x[k*4]=sz[k]*(1+.03*Math.sin(t*1.3+(k>>2)));}
+  [[h,.80,.80],[h+.46,.92,.72],[h+.14,.90,.74],[h+.84,.80,.82],[h+.05,.50,.12]].forEach((c,i)=>{const r=hsl((c[0]%1+1)%1,c[1],c[2]);for(let j=0;j<3;j++)PK.pal[i*3+j]=PK.ease(PK.pal[i*3+j],r[j]/255,dt,.35);
+    if(i===4)document.documentElement.style.setProperty('--ink',`rgb(${r})`);});
+});
+</script>
+</body>
+</html>

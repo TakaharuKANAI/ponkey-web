@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>COPYCAT</title>
+<meta name="theme-color" content="#f7cfd9">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="COPYCAT">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<style>
+.sc{display:flex;align-items:baseline;gap:10px}
+#tries{letter-spacing:4px;font-size:14px}
+</style>
+<script>
+// COPYCAT — まねっこ。16個の鍵は目で、鳴った鍵をみんなで見る。
+//   Solo = PONKEY が鳴らした順に押す。合うたびに1音ふえて、少し速くなる。間違えても3回までは同じ所をもう一度見せる。
+//   Two  = 1人が1音、次の人はそれをまねて1音足す。交代で続けて、間違えた方の負け。
+const db=PK.store('ponkey_copycat_v01'),S=db.get({mode:'solo',best:0});if(!['solo','two'].includes(S.mode))S.mode='solo';S.best=S.best|0;
+const note=PK.scale(55,[0,2,4,7,9]);
+const HUE=k=>{const d=PK.degOf(k),a=[[255,110,80],[255,190,50],[70,200,150],[70,140,255],[190,100,240]];return a[d%5];};
+let st='idle',seq=[],pos=0,tries=3,who=0,run=0,look=null,lookT=0,mood=0,happy=0;
+const lid=Array(16).fill(1),$=PK.$,W=ms=>new Promise(r=>setTimeout(r,ms));
+PK.mount({title:'COPYCAT',palette:['f7cfd9','ffe2a0','b8d8f8','e3c8f5','2a1838'],
+  hint:'',
+  foot:`<div class="row"><div class="sc"><span class="big" id="score">0</span><span id="best"></span></div><span id="tries" aria-label="Tries left"></span></div>
+  <div class="row"><div class="seg" id="mode" role="group" aria-label="Players"><button data-v="solo">Solo</button><button data-v="two">Two players</button></div><button class="pill" id="go">Start</button></div>`,
+  down:press,stop(){reset();},
+  led:k=>st==='over'?null:st==='turn'?[10,8,14]:null});
+function gaze(k){look=k;lookT=performance.now()+700;}
+function ring(k,vel=.75){PK.note(k,'mallet',note(PK.degOf(k)),{vel,color:HUE(k)});gaze(k);}
+function paint(){$('score').textContent=seq.length&&st!=='over'?(S.mode==='solo'?seq.length-1:seq.length):$('score').textContent*1||0;
+  $('best').textContent=S.mode==='solo'?'best '+S.best:'notes';$('tries').textContent=S.mode==='solo'?'●'.repeat(tries)+'○'.repeat(3-tries):'';
+  $('go').textContent=st==='idle'?'Start':st==='over'?'Again':'Stop';}
+function reset(){run++;st='idle';seq=[];pos=0;tries=3;who=0;mood=0;$('score').textContent=0;PK.hint(S.mode==='solo'?'Watch, listen, then play it back.':'Take turns. Copy the tune, then add one note.');paint();}
+// 次の音: 近い鍵へ歩くように選ぶ → 覚えやすく、節に聞こえる
+function next(){const last=seq.length?PK.degOf(seq[seq.length-1]):4+(Math.random()*6|0);let d;do{d=last+[-3,-2,-1,1,2,3,4,-4][Math.random()*8|0];}while(d<0||d>15||(seq.length>1&&PK.keyOf(d)===seq[seq.length-2]&&Math.random()<.7));return PK.keyOf(d);}
+async function show(add){
+  const me=++run;st='show';paint();if(add)seq.push(next());PK.hint(seq.length===1?'Watch…':'Watch… '+seq.length+' notes');await W(add?650:900);
+  const gap=Math.max(230,540-seq.length*20);
+  for(const k of seq){if(me!==run)return;ring(k);await W(gap);}
+  if(me!==run)return;await W(120);if(me!==run)return;st='turn';pos=0;PK.hint('Your turn.');paint();
+}
+function start(){PK.audio();reset();if(S.mode==='solo')show(true);else{st='turn';pos=0;turnHint();paint();}}
+const NAME=['Player 1','Player 2'];
+function turnHint(){PK.hint(`<b>${NAME[who]}</b>: `+(seq.length?`copy ${seq.length}, then add one.`:'play any key.'));}
+function win(){happy=1;[0,4,7].forEach((x,i)=>PK.sound('glass',79+x,{at:performance.now()+140+i*80,vel:.35}));}
+async function miss(k){
+  const right=seq[pos];PK.sound('buzz',43,{vel:.8});PK.hit(k,[255,60,60],{strike:false});mood=1;const me=++run;tries--;
+  if(S.mode==='solo'&&tries>0){st='show';PK.hint('Oops. Here it is again.');paint();await W(1100);if(me===run)show(false);return;}
+  st='over';const n=S.mode==='solo'?seq.length-1:seq.length;$('score').textContent=n;
+  if(S.mode==='solo'){const nb=n>S.best;if(nb){S.best=n;db.set(S);}PK.hint(nb?`New best: ${n} notes.`:`You copied ${n} note${n===1?'':'s'}.`);}
+  else PK.hint(`<b>${NAME[1-who]}</b> wins. ${n} notes long.`);
+  paint();await W(700);for(let i=0;i<2&&me===run;i++){ring(right,.5);await W(420);}      // 正しかった鍵を見せる
+}
+function press(k){
+  if(st==='show')return;
+  if(st==='idle'||st==='over'){ring(k,.6);return;}
+  if(S.mode==='two'&&pos===seq.length){ring(k);seq.push(k);who=1-who;pos=0;win();turnHint();paint();return;}
+  if(seq[pos]!==k){miss(k);return;}
+  ring(k);pos++;
+  if(S.mode==='solo'){if(pos===seq.length){win();PK.hint(['Nice.','Good ears.','Yes.','Lovely.'][seq.length%4]);paint();$('score').textContent=seq.length;st='show';const me=run;setTimeout(()=>{if(me===run)show(true);},750);}}
+  else if(pos===seq.length)PK.hint(`<b>${NAME[who]}</b>: now add one.`);
+}
+$('go').onclick=()=>{if(st==='idle'||st==='over')start();else reset();};
+PK.seg('mode',S.mode,v=>{S.mode=v;db.set(S);reset();});
+reset();
+const lx=new Float32Array(16),ly=new Float32Array(16),bl=Array.from({length:16},()=>Math.random()*5+1);
+const P=[['f7cfd9','ffe2a0','b8d8f8','e3c8f5'],['bfe0ff','e4f7c8','ffd0dc','c9ccff'],['ffd9b0','ffc2cf','fff0a8','f3c6ee']].map(a=>a.map(PK.rgb));
+PK.fall=.22;
+PK.art(`
+// 目: X = (見る向き x,y / まぶたの開き / 目の見開き) G = (くらくら, うれしい)
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=ground(uv,5.);
+ vec2 w=p+.02*vec2(sin(p.y*2.3+T*.3),cos(p.x*2.1-T*.28));
+ float d=9.;for(int i=0;i<16;i++){vec2 q=w-cell(i);d=smn(d,length(q*vec2(1.,1.04))-.405-.04*X[i].w,.16);}
+ col=mix(col,film(uv.y*.5+d*1.6+uv.x*.2),.75*exp(-max(d,0.)*8.));
+ col=mix(col,vec3(1.,.99,.94),.7*exp(-pow((d-.018)*46.,2.)));
+ vec3 sk=C[4]*(1.+.25*vn(p*5.));sk+=film(p.x*.12+p.y*.1)*.10*smoothstep(-.12,0.,d);
+ col=mix(col,sk,smoothstep(.014,-.018,d));
+ for(int i=0;i<16;i++){vec2 q=w-cell(i);float r=length(q);if(r>.6)continue;float e=E[i].w,wd=X[i].w,fi=float(i);
+  float R1=.315+.045*wd;float op=X[i].z;
+  float lidy=mix(.0,R1*1.05,op);float eye=max(r-R1,abs(q.y+.0)-lidy*sqrt(max(0.,1.-pow(q.x/(R1*1.12),2.))));
+  vec3 wh=vec3(1.,.985,.94)*(1.-.32*smoothstep(.12,.36,r))-.16*smoothstep(.1,-.32,q.y);
+  vec2 g=X[i].xy*.125;vec2 z=q-g;
+  if(G.x>.05){float a=T*7.+fi;z=q-vec2(cos(a),sin(a))*.09*G.x-g*(1.-G.x);}
+  float ir=length(z),R2=.185+.02*wd,an=atan(z.y,z.x);
+  vec3 ic=mix(vec3(.36,.22,.62),vec3(.10,.42,.60),hash(vec2(fi,1.)));ic=mix(ic,E[i].rgb,clamp(e*2.,0.,1.));
+  ic*=.62+.5*vn(vec2(an*5.+fi,ir*9.))+.35*smoothstep(R2,.05,ir);ic*=1.-.6*smoothstep(R2-.035,R2,ir);
+  wh=mix(wh,ic,smoothstep(.01,-.01,ir-R2));
+  float pu=ir-(.088-.03*e+.02*wd);
+  if(G.x>.05){float sp=sin(an*1.+ir*70.-T*9.);pu=mix(pu,(sp>.0?-.01:.02)+step(R2,ir),smoothstep(.3,.6,G.x));}
+  wh=mix(wh,vec3(.05,.03,.08),smoothstep(.01,-.008,pu));
+  wh=mix(wh,vec3(1.),smoothstep(.012,-.008,length(z-vec2(-.055,-.07))-.034)+.6*smoothstep(.01,-.008,length(z-vec2(.05,.055))-.016));
+  wh+=E[i].rgb*e*.18;
+  col=mix(col,wh,smoothstep(.012,-.012,eye)*smoothstep(.04,.16,op));
+  // 閉じた目 = 笑った線
+  float cl=1.-smoothstep(.02,.22,op);if(cl>.01){float arc=abs(length(q-vec2(0.,.12))-.23);col=mix(col,vec3(1.,.97,.9),cl*smoothstep(.028,.012,arc)*step(q.y,.04)*smoothstep(.24,.2,abs(q.x)));}
+ }
+ return col;
+}`,(dt,t,now)=>{
+  const L=now<lookT?look:null;mood=Math.max(0,mood-dt/1.3);happy=Math.max(0,happy-dt/.7);PK.g[0]=PK.ease(PK.g[0],mood>.1?1:0,dt,.08,.2);
+  for(let k=0;k<16;k++){
+    let x=Math.sin(t*.5+1)*.25,y=Math.cos(t*.37)*.2;
+    if(L!=null){const dx=(L&3)-(k&3),dy=(L>>2)-(k>>2),l=Math.hypot(dx,dy)||1;x=k===L?0:dx/l;y=k===L?0:dy/l;}
+    lx[k]=PK.ease(lx[k],x,dt,.05);ly[k]=PK.ease(ly[k],y,dt,.05);PK.x[k*4]=lx[k];PK.x[k*4+1]=ly[k];
+    bl[k]-=dt;if(bl[k]<-.14)bl[k]=2+Math.random()*5;
+    const op=happy>.12&&PK.env[k]<.3?0:bl[k]<0?0:PK.isHeld(k)&&st!=='turn'?.6:1;PK.x[k*4+2]=PK.ease(PK.x[k*4+2],op,dt,.05,.035);
+    PK.x[k*4+3]=PK.ease(PK.x[k*4+3],PK.env[k]>.25?1:0,dt,.04,.15);}
+  const a=S.mode==='two'&&st!=='idle'?P[1+who]:P[0];for(let i=0;i<4;i++)for(let j=0;j<3;j++)PK.pal[i*3+j]=PK.ease(PK.pal[i*3+j],a[i][j]/255,dt,.25);
+});
+</script>
+</body>
+</html>
