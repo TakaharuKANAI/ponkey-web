@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>HANETSUKI</title>
+<meta name="theme-color" content="#f4c9b0">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HANETSUKI">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// HANETSUKI — 羽根つき。羽根は拍に乗って、上の2段と下の2段を行き来する。落ちてくる鍵を、着く瞬間に打つ。
+//   2人なら向かいあって上と下を1人ずつ。Solo は上をアプリが打つ。続くほど伴奏が増え、少しずつ速くなる。
+const $=PK.$,db=PK.store('ponkey_hanetsuki_v01'),S=db.get({mode:'solo',best:0,best2:0});
+if(!['solo','two'].includes(S.mode))S.mode='solo';for(const k of['best','best2'])S[k]=Math.max(0,S[k]|0);
+const N=PK.scale(50,[0,2,5,7,9]);                                // ニ長調の五音 (お囃子の明るさ)
+const RED=[255,86,66],BLUE=[70,130,255],GOLD=[255,205,90];
+let on=false,gen=0,n=0,from=5,to=9,t0=0,t1=0,hit=false,fallT=-1e9;
+const beat=()=>60000/Math.min(150,96+n*1.1);                      // 1回ごとに少しだけ速く
+const WIN=()=>Math.max(130,190-n*1.2);                            // 早い・遅いの許す幅 (ms)
+const side=k=>k<8?0:1,best=()=>S.mode==='solo'?'best':'best2';
+const swing=new Float32Array(16);
+function aim(k){                                                   // 相手の段のどこかへ。続くほど遠くへ飛ぶ
+  const s=side(k)?0:8,far=Math.min(3,1+(n/8|0));let j;do{j=s+(Math.random()*8|0);}while(Math.abs(j%4-k%4)>far||j===from);return j;}
+function fly(k,at){from=k;to=aim(k);t0=at;t1=at+beat()*2;hit=false;band(4);}
+function strike(k,at){                                            // 打つ音はその場で、節は拍の上で鳴らす
+  n++;swing[k]=1;const d=PK.degOf(k),top=!side(k);
+  PK.note(k,'wood',top?79:74,{at:top&&S.mode==='solo'?at:0,vel:.75,color:top?BLUE:RED});PK.sound('pluck',N(d),{at,vel:.7});
+  if(n%8===0){[5,7,9,10].forEach((x,i)=>PK.sound('glass',N(x)+12,{at:at+i*60,vel:.3}));}
+  fly(k,at);
+}
+function start(){PK.audio();gen++;on=true;n=0;q8=4;const at=performance.now()+700;
+  const k=S.mode==='solo'?(Math.random()*4|0)+4:(Math.random()<.5?4:8)+(Math.random()*4|0);from=k;swing[k]=1;
+  t0=at;t1=at+beat()*2.5;to=aim(k);hit=false;band(5);PK.note(k,'wood',76,{at,vel:.6,color:side(k)?RED:BLUE});say();ui();}
+function drop(why){
+  const g=++gen;on=false;fallT=performance.now();PK.sound('buzz',45,{vel:.45});PK.hit(to,GOLD,{strike:false});
+  const b=best(),nb=n>S[b];if(nb){S[b]=n;db.set(S);}
+  PK.hint(`${why} <b>${n}</b> ${n===1?'hit':'hits'}${nb&&n?', your longest rally yet.':'.'}`);ui();
+  if(nb&&n>3)[0,2,4,7].forEach((x,i)=>setTimeout(()=>{if(g===gen)PK.sound('glass',N(x)+24,{vel:.35});},500+i*110));
+}
+function press(k){
+  const t=performance.now();if(!on){swing[k]=1;PK.note(k,'wood',side(k)?74:79,{vel:.4,color:side(k)?RED:BLUE});return;}
+  if(S.mode==='solo'&&!side(k))return;                            // Solo の上の段はアプリの番
+  if(side(k)!==side(to)){return;}                                // 相手の番のあいだに触っても、とがめない
+  if(t<t1-WIN()*2.2){swing[k]=.5;return;}                        // 早すぎる素振り
+  if(k!==to){swing[k]=.6;PK.sound('wood',62,{vel:.25});return;}
+  if(t<t1-WIN()){swing[k]=.6;drop('Too early.');return;}
+  strike(k,t1);                                                  // 早くても遅くても、次は着くはずだった時刻から飛ぶ (拍が揺れない)
+}
+setInterval(()=>{
+  if(!on)return;const t=performance.now();
+  if(t>t1+1500){halt();say();return;}                              // 眠っていた → 罰しないで止める
+  if(S.mode==='solo'&&!side(to)&&t>=t1-60&&!hit){hit=true;strike(to,t1);return;}
+  if(t>t1+WIN()&&!hit)drop('It fell.');
+},12);
+// 伴奏: 続くほど、太鼓 → 低い音 → 笛がわりの柔らかい音 が加わる
+//   羽根が1回飛ぶあいだを等分して鳴らす (別の時計にすると、速くなるにつれて拍がずれる)
+let q8=0;
+function band(c){const g=gen,d=(t1-t0)/c;for(let i=1;i<=c;i++){const at=t0+i*d;setTimeout(()=>{if(g===gen&&on)step(q8++,at,d);},at-60-performance.now());}}
+function step(i,at,d){const q=i%8;
+  if(q===0||q===4)PK.sound('kick',0,{at,vel:.4});if(n>=4&&(q===3||q===6))PK.sound('kick',0,{at,vel:.22});
+  if(n>=8&&q%2)PK.sound('hat',0,{at,vel:.3});
+  if(n>=12&&(q===0||q===5))PK.sound('bass',N([0,0,2,3][(i>>3)&3])-12,{at,vel:.5});
+  if(n>=20&&q===0)PK.sound('soft',N([3,4,5,3][(i>>3)&3]),{at,vel:.3,dur:d*6/1000});
+}
+function halt(){gen++;on=false;ui();}
+function say(){PK.hint(on?(S.mode==='solo'?'You have the lower two rows.':'Blue has the top two rows, red the bottom two.')+' Tap the ringed key as the shuttle lands.':S.mode==='solo'?'Keep the shuttle in the air. The app plays the far side.':'Sit face to face and keep the shuttle in the air together.');}
+PK.mount({title:'HANETSUKI',palette:['f7d2b6','ffe7b0','b7d8ee','f3a9a0','3a1a16'],hint:' ',
+  foot:`<div class="row"><div><span class="big" id="n">0</span> <span>hits</span></div><span id="bst"></span></div>
+  <div class="row"><div class="seg" id="mode" role="group" aria-label="Players"><button data-v="solo">Solo</button><button data-v="two">Two players</button></div><button class="pill" id="go">Start</button></div>`,
+  down:press,stop(){halt();},
+  led:k=>on?(k===to&&performance.now()>t0?(side(k)?[120,34,24]:[24,50,120]):null):side(k)?[12,3,2]:[2,4,12]});
+PK.seg('mode',S.mode,v=>{S.mode=v;db.set(S);halt();n=0;say();ui();});
+$('go').onclick=()=>{if(on){halt();say();}else start();};
+function ui(){$('n').textContent=n;$('bst').textContent='longest '+S[best()];$('go').textContent=on?'Stop':n?'Again':'Start';}
+let shownN=-1;
+PK.fall=.3;
+PK.art(`
+// X = (ふり 0-1, 的の輪 0-1, 着くまで 1→0, 0)  G = (羽根 x, y, 高さ, 飛んでいる 0-1)  H は使わない
+float hago(vec2 q,float s){float b=rbox(q-vec2(0.,-.06*s),.20*s,.05*s);b=max(b,-(q.y+.46*s));vec2 z=q;z.x*=1.+.55*smoothstep(-.2,.3,z.y/s);return min(rbox((z-vec2(0.,-.08*s))*vec2(1.,.72),.215*s,.06*s),max(abs(q.x)-.055*s,abs(q.y-.29*s)-.15*s));}
+vec3 paint(vec2 uv,vec2 p){
+ // 正月の空と、麻の葉の地模様
+ vec3 col=ground(uv,.4);
+ vec2 g=p*1.15+vec2(T*.02,0.);g=vec2(g.x+g.y*.577,g.y*1.1547);vec2 f=fract(g)-.5;float ln=min(min(abs(f.x),abs(f.y)),min(abs(f.x-f.y),abs(f.x+f.y-.0))*.7);
+ col=mix(col,vec3(1.,.98,.94),.30*smoothstep(.022,.008,ln));
+ float net=exp(-sq((p.y-2.-.015*sin(p.x*3.+T))*46.));col=mix(col,C[4],.65*net);                        // まんなかの綱
+ for(int i=0;i<16;i++){float fi=float(i);vec2 c=cell(i),q=p-c;if(dot(q,q)>.5)continue;float tp=step(fi,7.5),e=E[i].w,sw=X[i].x;
+  vec2 z=q;if(tp>.5)z=-z;float an=-.5*sw*sin(min(1.,sw)*3.1416);z=mat2(cos(an),-sin(an),sin(an),cos(an))*z;z*=1.-.12*sw;
+  float sh=hago(z-vec2(.03,.05)*(tp>.5?-1.:1.),1.);col*=1.-.35*smoothstep(.06,-.03,sh);
+  float d=hago(z,1.);float gr=vn(vec2(z.x*18.+fi*4.,z.y*2.5));vec3 wd=mix(vec3(.78,.54,.31),vec3(.95,.76,.50),gr*.7+.2);
+  // 板の絵: 赤組は日の出、青組は波
+  float face=rbox((z*vec2(1.+.55*smoothstep(-.2,.3,z.y),1.)-vec2(0.,-.10))*vec2(1.,.80),.165,.04);vec3 pic;
+  if(tp>.5){float wv=z.y+.10+.03*sin(z.x*26.+T*1.5+fi);pic=mix(vec3(.93,.96,.98),vec3(.16,.36,.80),step(0.,wv));pic=mix(pic,vec3(.95,.98,1.),step(abs(wv-.09),.012)+step(abs(wv-.17),.009));}
+  else{vec2 s=z-vec2(0.,-.04);float ra=step(.5,fract(atan(s.y,s.x)*1.9099+T*.03));pic=mix(vec3(1.,.93,.80),vec3(1.,.72,.42),ra);pic=mix(pic,vec3(.88,.18,.13),smoothstep(.105,.097,length(s)));}
+  wd=mix(wd,pic,smoothstep(.01,-.005,face));wd=mix(wd,vec3(.55,.33,.16),.7*exp(-sq(face*80.)));
+  wd=mix(wd,E[i].rgb,e*.5);wd+=.18*exp(-sq((d+.018)*60.));
+  col=mix(col,wd,smoothstep(.008,-.008,d));
+  // 的: 羽根が着く鍵に、縮んでくる輪
+  float tg=X[i].y;if(tg>.01){vec3 rc=tp>.5?vec3(.14,.34,.92):vec3(.90,.16,.10);float r=length(q);
+   col=mix(col,rc,tg*.95*exp(-sq((r-.47)*52.)));col=mix(col,rc,tg*.85*exp(-sq((r-.47-.62*X[i].z)*34.))*step(.01,X[i].z));}
+ }
+ // 羽根: 黒い玉と五色の羽。高いほど大きく、影が離れる
+ if(G.w>.01){float h=G.z;vec2 q=p-G.xy;float s=1.+.55*h;vec2 qs=q-vec2(.12,.22)*(.15+h);col*=1.-.38*G.w*smoothstep(.22,.04,length(qs)-.03);
+  q=(q+vec2(0.,.30*h))/s;float an=T*7.;q=mat2(cos(an),-sin(an),sin(an),cos(an))*q;float r=length(q),a=atan(q.y,q.x);
+  float sec=floor((a+3.1416)/1.25664),fa=abs(fract((a+3.1416)/1.25664)-.5);float pe=max(r-.27+.12*fa*fa*4.,.05-r);pe=max(pe,(fa-.36)*r);
+  vec3 fc=sec<.5?vec3(.93,.20,.18):sec<1.5?vec3(1.,.78,.16):sec<2.5?vec3(.12,.62,.42):sec<3.5?vec3(.20,.38,.92):vec3(.98,.98,.96);
+  fc*=.82+.25*step(.0,sin(r*90.))*.4+.2*r;col=mix(col,fc,G.w*smoothstep(.012,-.008,pe));col=mix(col,vec3(.10,.07,.07)+.6*exp(-dot(q+vec2(.02,.03),q+vec2(.02,.03))*2400.),G.w*smoothstep(.078,.068,r));}
+ return col;
+}`,dt=>{
+  const t=performance.now(),cx=k=>k%4+.5,cy=k=>(k>>2)+.5;
+  if(shownN!==n){shownN=n;ui();}
+  for(let k=0;k<16;k++){swing[k]*=Math.exp(-dt*6);PK.x[k*4]=swing[k];const tg=on&&k===to&&t>t0-50?1:0;PK.x[k*4+1]+=(tg-PK.x[k*4+1])*Math.min(1,dt*(tg?14:9));PK.x[k*4+2]=k===to?PK.clamp((t1-t)/(t1-t0),0,1):0;}
+  if(on||t-fallT<900){const u=PK.clamp((t-t0)/(t1-t0),0,1),w=on?0:(t-fallT)/900;
+    PK.g[0]=cx(from)+(cx(to)-cx(from))*u;PK.g[1]=cy(from)+(cy(to)-cy(from))*u+w*.25;PK.g[2]=4*u*(1-u);PK.g[3]=on?1:1-w;}
+  else PK.g[3]=0;
+});
+say();ui();
+</script>
+</body>
+</html>
