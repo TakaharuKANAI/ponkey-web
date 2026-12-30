@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>MOCHI</title>
+<meta name="theme-color" content="#f3dccb">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MOCHI">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// MOCHI — 16鍵の上に住む、やわらかい生きもの。触った鍵へ跳ねてくる。3音より長い節を弾くと覚えて、鍵を跳ねて真似する。
+//   覚えた節は残り、機嫌のいいときに自分で歌う。90秒ほど触らないと眠る (眠っているあいだは音も鍵の動きもない)。
+const $=PK.$,db=PK.store('ponkey_mochi_v01'),MAX=8;
+const okTune=t=>Array.isArray(t)&&t.length>=3&&t.length<=16&&t.every(n=>Array.isArray(n)&&Number.isInteger(n[0])&&n[0]>=0&&n[0]<16&&n[1]>=0&&n[1]<=1000);
+const S=db.get({t:[],n:0});S.t=(Array.isArray(S.t)?S.t:[]).filter(okTune).slice(-MAX);S.n=Math.max(S.t.length,S.n|0);
+const N=PK.scale(55,[0,2,4,7,9]),cx=k=>k%4+.5,cy=k=>(k>>2)+.5;
+const HOP=[255,214,190];
+let at=5,hp={x0:1.5,y0:1.5,x1:1.5,y1:1.5,t0:0,t1:1},sq=0,sqv=0,happy=0,puff=0,puffTo=0,sleepy=0;
+let gen=0,singing=false,rec=[],last=-1e9,touch=performance.now(),idleAt=performance.now()+4000,pokes=[],asleep=false,lookX=0,lookY=0;
+const pos=t=>{const u=PK.clamp((t-hp.t0)/(hp.t1-hp.t0),0,1),e=u*u*(3-2*u);return[hp.x0+(hp.x1-hp.x0)*e,hp.y0+(hp.y1-hp.y0)*e,u<1&&(hp.x0!==hp.x1||hp.y0!==hp.y1||hp.b)?4*u*(1-u):0];};
+function hop(k,land,b){                                          // land = 着く時刻
+  const t=performance.now(),[x,y]=pos(t),d=Math.hypot(cx(k)-x,cy(k)-y),dur=PK.clamp(150+d*60,150,330);
+  hp={x0:x,y0:y,x1:cx(k),y1:cy(k),t0:Math.max(t,(land||0)-dur),t1:Math.max(t+90,land||t+dur),b};at=k;setTimeout(()=>{sqv+=5;},hp.t1-t);
+}
+function wake(){touch=performance.now();if(!asleep)return false;asleep=false;idleAt=touch+3500;say();return true;}
+function stopSong(){if(singing){gen++;singing=false;}}
+function press(k){
+  const t=performance.now(),was=wake();stopSong();idleAt=t+5000;
+  if(puffTo)return;
+  const on=k===at&&!was;pokes=pokes.filter(x=>t-x<1300);if(on)pokes.push(t);
+  PK.note(k,'mallet',N(PK.degOf(k)),{vel:.62,color:HOP});
+  if(pokes.length>=5){pokes=[];rec=[];huff();return;}              // つつかれすぎると、焼いた餅のようにふくれる
+  if(t-last>1100)rec=[];rec.push([k,rec.length?Math.min(1000,Math.round(t-last)):0]);if(rec.length>16)rec.shift();last=t;
+  if(on){sqv+=7;happy=1;}else hop(k);
+}
+function huff(){
+  const g=++gen;puffTo=1;PK.hint('Too much poking. It puffs up…');
+  for(let i=0;i<6;i++)setTimeout(()=>{if(g===gen)PK.sound('soft',50+i*2,{vel:.25,dur:.12});},i*170);
+  setTimeout(()=>{if(g!==gen){puffTo=0;return;}puffTo=0;puff=0;sqv+=14;happy=1;PK.sound('kick',0,{vel:.4});PK.note(at,'glass',N(9),{vel:.5,color:[255,170,120]});PK.hint('Pop. All forgiven.');setTimeout(say,2600);idleAt=performance.now()+4000;},1500);
+}
+function learn(){
+  const base=rec[0][1];const tune=rec.map(([k,d],i)=>[k,i?d:0]);rec=[];
+  const same=S.t.some(t=>t.map(n=>n[0]).join()===tune.map(n=>n[0]).join());
+  if(!same){S.t.push(tune);if(S.t.length>MAX)S.t.shift();S.n++;db.set(S);}
+  sing(tune,same?'It knows that one!':'It learned your tune.');ui();
+}
+function sing(tune,text){
+  if(!tune)return;PK.audio();const g=++gen;singing=true;let t=performance.now()+420;if(text)PK.hint(text);
+  tune.forEach(([k,d],i)=>{t+=i?Math.max(130,d):0;const land=t;
+    setTimeout(()=>{if(g===gen)hop(k,land,1);},land-Math.min(300,i?Math.max(130,d)*.9:300)-performance.now());
+    setTimeout(()=>{if(g===gen){PK.note(k,'box',N(PK.degOf(k))+(PK.degOf(k)<9?12:0),{at:land,vel:.8,color:[255,236,190]});PK.sound('soft',N(PK.degOf(k)),{at:land,vel:.3,dur:.16});}},land-50-performance.now());});
+  setTimeout(()=>{if(g!==gen)return;singing=false;happy=1;idleAt=performance.now()+3000+Math.random()*2500;setTimeout(()=>{if(g===gen)say();},1600);},t+350-performance.now());
+}
+let songs=0;
+setInterval(()=>{
+  const t=performance.now();if(document.hidden||asleep||singing||puffTo)return;
+  if(rec.length&&t-last>1100){if(rec.length>=3)learn();else rec=[];return;}
+  if(rec.length||PK.cells.some((c,k)=>PK.isHeld(k)))return;
+  if(t-touch>90000){asleep=true;say();return;}
+  if(t<idleAt)return;idleAt=t+3200+Math.random()*3500;
+  if(S.t.length&&++songs%4===0){sing(S.t[Math.random()*S.t.length|0],'It is humming something you taught it.');return;}
+  const nb=[at%4?at-1:-1,at%4<3?at+1:-1,at-4,at+4].filter(j=>j>=0&&j<16),k=nb[Math.random()*nb.length|0];hop(k,0,1);
+  PK.note(k,'box',N(PK.degOf(k)),{at:hp.t1,vel:.28,color:HOP,glow:.4});
+},60);
+function halt(){gen++;singing=false;puffTo=0;rec=[];asleep=true;say();}
+function say(){PK.hint(asleep?'Shh. It is asleep. Touch a key to wake it.':S.t.length?'Play it a tune, or just pet it.':'Something lives here. Play it three notes or more and wait.');}
+PK.mount({title:'MOCHI',palette:['f6dccb','ffeec4','cfe3d6','f3c3c4','3a2622'],hint:' ',
+  foot:`<div class="row"><div><span class="big" id="n"></span> <span id="lb"></span></div></div>
+  <div class="row"><button class="txt" id="forget">Forget all</button><button class="pill" id="sing">Sing</button></div>`,
+  down:press,stop(){halt();},led:k=>asleep?(k===at?[6,4,3]:null):k===at?[46,34,26]:null});
+$('sing').onclick=()=>{PK.audio();wake();if(puffTo)return;if(!S.t.length){PK.hint('It has no tunes yet. Teach it one: play three notes or more.');return;}stopSong();rec=[];sing(S.t[(songs++)%S.t.length],'');};
+let sure=0;$('forget').onclick=()=>{if(!S.t.length)return;if(performance.now()>sure){sure=performance.now()+3000;$('forget').textContent='Really forget?';setTimeout(()=>{$('forget').textContent='Forget all';},3000);return;}
+  sure=0;stopSong();S.t=[];S.n=0;db.set(S);$('forget').textContent='Forget all';ui();say();};
+function ui(){$('n').textContent=S.n;$('lb').textContent=S.n===1?'tune learned':'tunes learned';$('sing').style.opacity=S.t.length?1:.45;}
+// 食べた音の高さで色づく: 低い音 = きなこ、まんなか = さくら、高い音 = よもぎ
+const tint=()=>{const a=S.t.flat().map(n=>PK.degOf(n[0]));if(!a.length)return[1,.985,.955];const m=a.reduce((x,y)=>x+y,0)/a.length/15,K=[[.96,.84,.60],[1,.84,.84],[.78,.90,.70]],x=PK.clamp((m-.2)/.6,0,1)*2,i=Math.min(1,x|0),w=Math.min(.75,S.n*.12);return[0,1,2].map(j=>(K[i][j]+(K[i+1][j]-K[i][j])*(x-i))*w+[1,.985,.955][j]*(1-w));};
+const tc=tint();let blink=0,blinkAt=0,eye=1;
+PK.fall=.35;
+PK.art(`
+// X0=(x,y,高さ,つぶれ) X1=(目の開き,視線x,視線y,ふくれ) X2=(色, 大きさ) X3=(うれしさ, 眠り, 0,0)
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=mix(C[0],C[1],.5+.5*sin(p.y*.5+p.x*.2));col=mix(col,C[2],.28*vn(p*.6+3.));
+ vec2 wv=p*44.;col*=.985+.016*sin(wv.x)*sin(wv.y);                        // 麻の布
+ for(int i=0;i<16;i++){float fi=float(i),e=E[i].w;vec2 q=p-cell(i);if(dot(q,q)>.6)continue;                                // 座ぶとん
+  float near=exp(-dot(cell(i)-X[0].xy,cell(i)-X[0].xy)*2.2)*(1.-X[0].z);
+  float d=rbox(q,.42-.02*near,.14);float pl=.5+.5*cos(q.x*7.4)*cos(q.y*7.4);
+  vec3 cu=mod(fi+floor(fi/4.),2.)<.5?mix(C[3],vec3(.93,.52,.46),.45):mix(C[2],vec3(.42,.62,.58),.45);
+  col*=1.-.30*smoothstep(.09,-.05,rbox(q-vec2(.02,.06),.42,.14));
+  cu*=.80+.26*pl-.14*near;cu+=.05*sin((q.x+q.y)*70.)*sin((q.x-q.y)*70.);cu*=1.-.45*exp(-dot(q,q)*420.);cu=mix(cu,E[i].rgb,e*.55);cu+=.14*exp(-sq((d+.03)*40.));
+  col=mix(col,cu,smoothstep(.008,-.008,d));}
+ // 餅
+ vec4 a=X[0],b=X[1];float sl=X[3].y,s=X[2].w*(1.+.55*b.w)*(1.+.10*a.z);
+ vec2 sh=p-a.xy-vec2(.05+.10*a.z,.16+.30*a.z);col*=1.-.42*(1.-.45*a.z)*smoothstep(.75*s,.25*s,length(sh*vec2(1.,1.25)));
+ vec2 q=p-a.xy+vec2(0.,.42*a.z);
+ float sx=1.+.30*a.w+.12*sl,sy=1.-.34*a.w-.13*sl+.02*sin(T*1.6)*(1.+sl);vec2 z=q/(s*vec2(sx,sy));z.y+=.10*z.x*z.x;
+ float r=length(z*vec2(1.,z.y>0.?1.10:.98))+.012*sin(atan(z.y,z.x)*3.+T*1.1);float d=(r-.60)*s;
+ if(d<.02){float h=sqrt(max(0.,1.-sq(r/.60)));vec3 n=normalize(vec3(z/.60,h+.25));float df=clamp(dot(n,normalize(vec3(-.4,-.6,.7))),0.,1.);
+  vec3 m=X[2].rgb;vec3 bd=m*mix(vec3(.78,.70,.74),vec3(1.03),smoothstep(0.,.85,df));bd+=.05*film(z.x*.6+z.y*.5+T*.03);
+  bd=mix(bd,vec3(1.,.62,.36),b.w*.42*smoothstep(-.1,.6,-z.y));                                                    // ふくれると、焼き色
+  bd=mix(bd,vec3(1.,.99,.97),.75*smoothstep(.16,.0,length((z-vec2(-.24,-.34))*vec2(1.,1.5))));
+  bd+=.03*(hash(floor(z*70.))-.5);                                                                                // 粉
+  vec2 f=z-vec2(b.y*.09,.03+b.z*.07);float ex=abs(f.x)-.17,op=b.x;
+  float ch=exp(-dot(vec2(abs(f.x)-.31,f.y-.12),vec2(abs(f.x)-.31,f.y-.12))*95.);bd=mix(bd,vec3(1.,.52,.50),ch*(.45+.45*X[3].x+.4*b.w));
+  float hp=X[3].x*(1.-sl);float ey=length(vec2(ex,(f.y)/max(op,.12)))-.052;
+  float arc=abs(length(vec2(ex,f.y+(sl>.5?-.05:.045)*1.))-.062)-.013;arc=max(arc,sl>.5?-(f.y-.05):(f.y+.045));               // うれしい目 ⌒ と、眠る目 ‿
+  float k=max(hp*step(.25,hp),sl);float eyd=mix(ey,arc,step(.4,k));bd=mix(bd,vec3(.16,.09,.09),smoothstep(.012,-.006,eyd));
+  bd=mix(bd,vec3(1.),smoothstep(.016,.008,length(vec2(ex+.014,f.y+.02)))*step(k,.4)*step(.5,op));
+  float mo=abs(length(vec2(abs(f.x)-.032,f.y-.085))-.032)-.007;mo=max(mo,-(f.y-.085));bd=mix(bd,vec3(.28,.14,.13),smoothstep(.008,-.004,mo)*(1.-b.w));
+  bd=mix(bd,vec3(.28,.14,.13),b.w*smoothstep(.008,-.004,length(f-vec2(0.,.10))-.022));
+  col=mix(col,bd,smoothstep(.012,-.010,d));}
+ return col;
+}`,dt=>{
+  const t=performance.now(),[x,y,h]=pos(t),X=PK.x;dt=Math.min(dt,.05);
+  sqv+=(-sq*170-sqv*9)*dt;sq+=sqv*dt;happy*=Math.exp(-dt*.75);puff+=(puffTo-puff)*Math.min(1,dt*2.6);sleepy+=((asleep?1:0)-sleepy)*Math.min(1,dt*2);
+  if(t>blinkAt){blink=t+130;blinkAt=t+1800+Math.random()*3600;}
+  const lk=singing?[hp.x1-hp.x0,hp.y1-hp.y0]:[Math.sin(t/2300),Math.cos(t/3100)*.6],L=Math.max(1,Math.hypot(...lk));lookX+=(lk[0]/L-lookX)*dt*7;lookY+=(lk[1]/L-lookY)*dt*7;
+  X[0]=x;X[1]=y;X[2]=h;X[3]=PK.clamp(sq-.22*h,-.45,.75);X[4]=t<blink?.1:1;X[5]=lookX;X[6]=lookY;X[7]=puff;
+  const c=tint();for(let i=0;i<3;i++){tc[i]+=(c[i]-tc[i])*dt*1.5;X[8+i]=tc[i];}X[11]=.84+.03*Math.min(8,S.n);X[12]=happy;X[13]=sleepy;
+});
+say();ui();
+</script>
+</body>
+</html>
