@@ -26,11 +26,13 @@ const note=PK.scale(60,[0,2,5,7,9]);                            // ヘ長調の�
 const COL=[[255,92,92],[255,176,60],[255,226,110],[120,226,150],[90,200,255],[140,140,255],[236,120,230],[255,240,210]];
 const age=new Float32Array(16).fill(99),hue=new Float32Array(16),typ=new Float32Array(16),seed=new Float32Array(16);
 function burst(k,at,vel,d,rise,c=Math.random()*8|0){           // rise = 開く前に昇ってくる秒数
-  const t=(at||performance.now())-performance.now(),open=()=>{age[k]=0;};
-  const set=()=>{hue[k]=c;seed[k]=Math.random()*9;typ[k]={peony:0,willow:1,ring:2}[S.kind]??(Math.random()*3|0);age[k]=rise?-rise:0;};
+  const g=gen,ok=()=>!rise||g===gen,t=(at||performance.now())-performance.now(),open=()=>{if(ok())age[k]=0;};
+  const set=()=>{if(!ok())return;hue[k]=c;seed[k]=Math.random()*9;typ[k]={peony:0,willow:1,ring:2}[S.kind]??(Math.random()*3|0);age[k]=rise?-rise:0;};
   setTimeout(set,Math.max(0,t-(rise||0)*1000));if(rise)setTimeout(open,Math.max(0,t));
-  PK.note(k,'glass',note(d),{at,vel:vel*.8,color:COL[c]});PK.sound('kick',0,{at,vel:vel*.42});
+  const snd=()=>{PK.note(k,'glass',note(d),{at,vel:vel*.8,color:COL[c]});PK.sound('kick',0,{at,vel:vel*.42});};rise?later(at,snd):snd();
 }
+// Show の音は鳴る直前に出す (Stop したら、そこで止まる)。裏ではタイマーが粗いので先に予約する
+function later(at,fn){const g=gen;if(document.hidden){fn();return;}setTimeout(()=>{if(g===gen)fn();},at-60-performance.now());}
 // 節: [拍, 段, 長さ]。1番 → くり返しの2段。弱起は前の小節の4拍目
 const LINE=['0:1','2:1.5 2:.5 2:1 4:1','3:1.5 2:.5 3:1 4:1','2:1.5 2:.5 4:1 5:1','6:3 6:1','5:1.5 4:.5 4:1 2:1','3:1.5 2:.5 3:1 4:1','2:1.5 1:.5 1:1 0:1','2:3 6:1','5:1.5 4:.5 4:1 2:1','3:1.5 2:.5 3:1 6:1','5:1.5 4:.5 4:1 5:1','6:3 6:1','5:1.5 4:.5 4:1 2:1','3:1.5 2:.5 3:1 4:1','2:1.5 1:.5 1:1 0:1','2:4'];
 const MEL=[];{let t=0;for(const b of LINE)for(const x of b.split(' ')){const [d,l]=x.split(':').map(Number);MEL.push([t,d,l]);t+=l;}}
@@ -41,13 +43,13 @@ const clk=PK.clock(()=>60000/92/2,(n,at)=>{                      // 8分音符�
   const i=MEL.findIndex(m=>m[0]===t);
   if(i>=0){const d=MEL[i][1],hi=t>=33&&i%2?5:0,k=PK.keyOf(Math.min(15,d+[0,5,4][i%3]+(t>=33?4:0)));burst(k,at+650,.8,d+hi,.6);
     if(MEL[i][2]>=3)[0,3,12,15].forEach((k2,j)=>burst(k2,at+650+(j+1)*190,.45,[5,7,9,10][j],.6));}
-  if(t>=1){const b=t-1,c=CH[BAR[Math.min(15,b/4|0)]],q=b%4;if(q===0)PK.sound('bass',c[0],{at:at+650,vel:.6});if(q===1||q===3)c.slice(1).forEach(x=>PK.sound('pluck',x,{at:at+650,vel:.2}));if(q===0&&b<64)PK.sound('soft',c[2],{at:at+650,vel:.3,dur:2});}
+  if(t>=1)later(at+650,()=>{const b=t-1,c=CH[BAR[Math.min(15,b/4|0)]],q=b%4;if(q===0)PK.sound('bass',c[0],{at:at+650,vel:.6});if(q===1||q===3)c.slice(1).forEach(x=>PK.sound('pluck',x,{at:at+650,vel:.2}));if(q===0&&b<64)PK.sound('soft',c[2],{at:at+650,vel:.3,dur:2});});
 });
 function start(){PK.audio();gen++;show=true;clk.start(60);ui();}
-function halt(){gen++;show=false;clk.stop();hint();ui();}
+function halt(){gen++;show=false;clk.stop();for(let k=0;k<16;k++)if(age[k]<0)age[k]=99;if(!armed)unlock();hint();ui();}
 const next=()=>{const d=now();return new Date(d.getFullYear()+1,0,1);};
 const isNY=()=>{const d=now();return d.getMonth()===0&&d.getDate()===1;};
-function hint(){PK.hint(isNY()?`<b>Happy New Year ${now().getFullYear()}!</b> Tap the sky.`:armed?'Leave this open. The sky will do the rest at midnight.':'Tap the sky. Every star is a firework.');}
+function hint(){PK.hint(isNY()?`<b>Happy New Year ${now().getFullYear()}!</b> Tap the sky.`:armed?'Keep this on screen. The sky will do the rest at midnight.':'Tap the sky. Every star is a firework.');}
 async function lock(){try{const w=await navigator.wakeLock.request('screen');if(armed||show)wl=w;else w.release();}catch(_){}}
 function unlock(){if(wl){wl.release().catch(()=>{});wl=null;}}
 document.addEventListener('visibilitychange',()=>{if(armed&&!document.hidden&&(!wl||wl.released))lock();});
@@ -64,13 +66,13 @@ PK.seg('kind',S.kind,v=>{S.kind=v;db.set(S);});
 function ui(){$('go').textContent=show?'Stop':'Show';$('arm').textContent=armed?'Waiting ✓':'Wait for midnight';}
 function tick(){
   const n=next(),s=Math.ceil((n-now())/1000),y=n.getFullYear();
-  if(last!=null&&y>last){left=1e9;if(armed){armed=false;hint();if(!document.hidden||performance.now()-seen<3000)start();}else hint();ui();}      // 年が変わった
-  last=y;seen=performance.now();
+  if(last!=null&&y>last){left=1e9;if(armed){armed=false;hint();if(now()-new Date(last,0,1)<5000)start();else unlock();}else hint();ui();}      // 年が変わった (眠っていて過ぎたのなら、鳴らさない)
+  last=y;
   if(s!==left){left=s;const d=s/86400|0,p=x=>String(x).padStart(2,'0');
     $('tm').textContent=s<=60?s:d>=1?d:`${s/3600|0}:${p((s/60|0)%60)}:${p(s%60)}`;$('yr').textContent=(s<=60?'':d>=1?(d===1?'day ':'days '):'')+`until ${y}`;
     if(armed&&s<=10&&s>0){PK.sound('wood',s<=3?88:81,{vel:.4});PK.hint(`<b>${s}</b>`);}}
 }
-let seen=0;setInterval(tick,100);
+setInterval(tick,100);
 PK.fall=.3;
 PK.art(`
 // X = (開いてからの秒 (負 = 昇っている), 色の番号, 種類, 乱数) G = (年越しまで残り16秒, 0, 0, 0)

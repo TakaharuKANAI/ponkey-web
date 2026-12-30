@@ -72,14 +72,15 @@ function step(i,at,d){const q=i%8;
   if(n>=12&&(q===0||q===5))PK.sound('bass',N([0,0,2,3][(i>>3)&3])-12,{at,vel:.5});
   if(n>=20&&q===0)PK.sound('soft',N([3,4,5,3][(i>>3)&3]),{at,vel:.3,dur:d*6/1000});
 }
-function halt(){gen++;on=false;ui();}
+function keep(){if(on&&n>S[best()]){S[best()]=n;db.set(S);}}      // 途中でやめても、最長は残す
+function halt(){keep();gen++;on=false;ui();}
 function say(){PK.hint(on?(S.mode==='solo'?'You have the lower two rows.':'Blue has the top two rows, red the bottom two.')+' Tap the ringed key as the shuttle lands.':S.mode==='solo'?'Keep the shuttle in the air. The app plays the far side.':'Sit face to face and keep the shuttle in the air together.');}
 PK.mount({title:'HANETSUKI',palette:['f7d2b6','ffe7b0','b7d8ee','f3a9a0','3a1a16'],hint:' ',
   foot:`<div class="row"><div><span class="big" id="n">0</span> <span>hits</span></div><span id="bst"></span></div>
   <div class="row"><div class="seg" id="mode" role="group" aria-label="Players"><button data-v="solo">Solo</button><button data-v="two">Two players</button></div><button class="pill" id="go">Start</button></div>`,
   down:press,stop(){halt();},
   led:k=>on?(k===to&&performance.now()>t0?(side(k)?[120,34,24]:[24,50,120]):null):side(k)?[12,3,2]:[2,4,12]});
-PK.seg('mode',S.mode,v=>{S.mode=v;db.set(S);halt();n=0;say();ui();});
+PK.seg('mode',S.mode,v=>{halt();S.mode=v;db.set(S);n=0;say();ui();});
 $('go').onclick=()=>{if(on){halt();say();}else start();};
 function ui(){$('n').textContent=n;$('bst').textContent='longest '+S[best()];$('go').textContent=on?'Stop':n?'Again':'Start';}
 let shownN=-1;

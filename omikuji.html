@@ -74,7 +74,7 @@ PK.mount({title:'OMIKUJI',palette:['d8402c','b32a1f','f07a3c','8c1f1a','2b0a08']
   down:draw,stop(){halt();},led:k=>S.k===k&&open[k]>.5?F[deck()[k]].c.map(v=>v*.2):S.k==null?[14,3,1]:null});
 $('next').onclick=()=>{if(performance.now()<wait)return;halt();S.k=null;S.turn++;db.set(S);$('luck').textContent='';show();};
 const roll=()=>{if(!document.hidden&&S.day!==today()&&!playing){S={day:today(),turn:0,k:null};db.set(S);$('luck').textContent='';show();}};
-document.addEventListener('visibilitychange',roll);setInterval(roll,20000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();else roll();});setInterval(roll,20000);
 function ui(){}
 PK.fall=.35;
 PK.art(`

@@ -62,6 +62,7 @@ function sing(tune,text){
   setTimeout(()=>{if(g!==gen)return;singing=false;happy=1;idleAt=performance.now()+3000+Math.random()*2500;setTimeout(()=>{if(g===gen)say();},1600);},t+350-performance.now());
 }
 let songs=0;
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopSong();rec=[];}});
 setInterval(()=>{
   const t=performance.now();if(document.hidden||asleep||singing||puffTo)return;
   if(rec.length&&t-last>1100){if(rec.length>=3)learn();else rec=[];return;}

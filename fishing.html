@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>FISHING</title>
+<meta name="theme-color" content="#2f6f78">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FISHING">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// FISHING — 16のうきが浮かぶ池。小さなつつき(弱い)のあと、うきが沈んだら(強い)その鍵を押す。
+//   本体では鍵そのものが指を突くので、目をつぶっても当たりが分かる。
+//   魚は8種。1種が "Row, Row, Row Your Boat" の1小節ずつを持ち、全部そろうと輪唱になる。3回続けて逃すと池は静かになる。
+const $=PK.$,db=PK.store('ponkey_fishing_v01');
+// n=名 w=出やすさ s=大きさ(cm) win=合わせられる時間(ms) nib=つつきの最大 c=色 b=持っている小節 [段,8分の長さ]
+const SP=[
+ {n:'Rice fish',w:22,s:[3,4],win:1150,nib:1,c:[214,222,190],b:[[0,3],[0,3]]},
+ {n:'Goldfish',w:18,s:[8,18],win:1100,nib:2,c:[255,120,60],b:[[0,2],[1,1],[2,3]]},
+ {n:'Loach',w:16,s:[9,15],win:1000,nib:2,c:[196,160,104],b:[[2,2],[1,1],[2,2],[3,1]]},
+ {n:'Crucian carp',w:14,s:[14,28],win:950,nib:3,c:[168,172,150],b:[[4,6]]},
+ {n:'Sweetfish',w:12,s:[14,24],win:850,nib:2,c:[176,214,150],b:[[7,1],[7,1],[7,1],[4,1],[4,1],[4,1]]},
+ {n:'Catfish',w:9,s:[35,62],win:900,nib:4,c:[120,112,140],b:[[2,1],[2,1],[2,1],[0,1],[0,1],[0,1]]},
+ {n:'Koi',w:7,s:[45,80],win:800,nib:4,c:[255,92,70],b:[[4,2],[3,1],[2,2],[1,1]]},
+ {n:'Golden koi',w:4,s:[60,99],win:720,nib:4,c:[255,206,84],b:[[0,6]]}];
+const S=db.get({f:[],n:0});S.f=SP.map((_,i)=>{const v=Array.isArray(S.f)?+S.f[i]:0;return v>0&&v<1000?v:0;});S.n=Math.max(0,S.n|0);
+const M=PK.scale(60,[0,2,4,5,7,9,11]),N=PK.scale(57,[0,2,4,7,9]),rn=(a,b)=>a+Math.random()*(b-a),W=ms=>new Promise(r=>setTimeout(r,ms));
+let gen=0,run=false,spot=-1,phase='',cur=null,missed=0,song=false;
+const dip=new Float32Array(16),dipTo=new Float32Array(16),ring=new Float32Array(16).fill(9);
+const all=()=>S.f.every(Boolean);
+function pick(){if(Math.random()<.07)return null;const w=SP.map((f,i)=>f.w*(S.f[i]?1:2.2));let r=Math.random()*w.reduce((a,b)=>a+b,0);return SP.findIndex((_,i)=>(r-=w[i])<0);}   // null = 長ぐつ
+async function pond(){
+  const g=++gen;run=true;missed=0;const live=()=>g===gen;ui();
+  while(live()){
+    phase='';spot=-1;await W(rn(1300,3800));if(!live())return;
+    const i=pick(),f=i==null?{win:1100,nib:2}:SP[i];cur=i;let k;do{k=Math.random()*16|0;}while(PK.isHeld(k)&&Math.random()<.9);
+    spot=k;phase='near';await W(rn(900,1700));if(!live())return;
+    for(let j=1+(Math.random()*f.nib|0);j-->0&&phase==='near';){dip[k]=.45;ring[k]=0;PK.note(k,'wood',69,{vel:.22,color:[190,230,225],glow:.35});await W(rn(420,1100));if(!live())return;}
+    if(phase==='near'){phase='bite';dipTo[k]=1;ring[k]=0;PK.note(k,'kick',0,{vel:.55,color:[255,236,190]});PK.sound('pluck',N(2),{vel:.4});await W(f.win);if(!live())return;}
+    if(phase==='bite'){missed++;dipTo[k]=0;phase='gone';PK.hint(missed>=3?'':'It took the bait and left.');}
+    dipTo[k]=0;if(missed>=3){halt();PK.hint('The pond has gone quiet. Touch the water to call the fish back.');return;}
+    if(phase==='caught')await W(2600);
+  }
+}
+function press(k){
+  PK.audio();if(song)stopSong();
+  if(!run){ring[k]=0;PK.note(k,'glass',N(PK.degOf(k)),{vel:.35,color:[190,235,230],glow:.5});pond();PK.hint(S.n?'Wait for the float to go under, then press it.':'Small nibbles come first. Press when the float goes <b>under</b>.');return;}
+  if(k===spot&&phase==='bite'){phase='caught';missed=0;land(k);return;}
+  if(k===spot&&phase==='near'){phase='gone';PK.sound('hush',0,{dur:.3,vel:.5});ring[k]=0;PK.hint('Too soon. That was only a nibble.');return;}
+  ring[k]=0;PK.note(k,'glass',N(PK.degOf(k)),{vel:.22,color:[190,235,230],strike:false,glow:.4});
+}
+function land(k){
+  dipTo[k]=0;dip[k]=-.8;ring[k]=0;S.n++;const g=gen;
+  if(cur==null){PK.note(k,'buzz',43,{vel:.4,color:[150,120,90]});card('Old boot','size '+(22+(Math.random()*8|0)),[122,92,70],-1);PK.hint('Well. It is dry inside, almost.');db.set(S);ui();return;}
+  const f=SP[cur],i=cur,cm=Math.round(rn(...f.s)*10)/10,first=!S.f[i],rec=cm>S.f[i];if(rec)S.f[i]=cm;db.set(S);
+  PK.hit(k,f.c,{strike:true});PK.sound('hush',0,{dur:.5,vel:.6});playBar(i,performance.now()+260,()=>g===gen&&!song);
+  card(f.n,cm+' cm'+(first?' · new':rec?' · your biggest':''),f.c,i);
+  PK.hint(first&&all()?'<b>That is all eight.</b> Press Song: the whole pond sings a round.':first?'A new fish, and a new bar of the song.':'Caught. It swims off again.');ui();
+}
+const E8=260;
+function playBar(i,t0,ok,tone='mallet',up=0,vel=.75){let t=0;for(const [d,l] of SP[i].b){const at=t0+t*E8;setTimeout(()=>{if(ok())PK.note(tone==='mallet'?PK.keyOf(d):null,tone,M(d)+up,{vel,color:SP[i].c,dur:l*E8/1000*.8});},at-performance.now());t+=l;}}
+function playSong(){
+  halt();song=true;const g=gen,ok=()=>g===gen&&song,t0=performance.now()+300,bar=6*E8,full=all(),V=full?[['mallet',0,.75],['pluck',12,.42],['box',12,.55]]:[['mallet',0,.75]],len=(full?16:8)+(V.length-1)*2;
+  V.forEach(([tone,up,vel],v)=>{for(let r=0;r<(full?2:1);r++)for(let i=0;i<8;i++){const at=t0+(v*2+r*8+i)*bar;
+    if(S.f[i])playBar(i,at,ok,tone,up,vel);else if(!v)[0,3].forEach(q=>setTimeout(()=>{if(ok())PK.sound('wood',q?72:76,{vel:.16});},at+q*E8-performance.now()));}});
+  for(let b=0;b<len;b++)setTimeout(()=>{if(ok()){PK.sound('bass',b%8===7||b%2===0?36:43,{vel:.4});show=b%8;ui();}},t0+b*bar-performance.now());
+  setTimeout(()=>{if(ok()){stopSong();PK.hint(full?'A round for eight fish. Touch the water to go on fishing.':`The ticks are the ${SP.filter((_,i)=>!S.f[i]).length} fish you have not met yet.`);}},t0+len*bar+400-performance.now());
+  PK.hint(full?'Row, row, row your boat…':'Every fish you have caught sings its own bar.');ui();
+}
+let show=-1;function stopSong(){song=false;show=-1;gen++;ui();}
+function halt(){gen++;run=false;song=false;show=-1;spot=-1;phase='';dipTo.fill(0);ui();}
+const svg=(c,on)=>`<svg viewBox="0 0 40 22" aria-hidden="true"><path d="M3 11q9-10 21-7q5 1 7 5l7-5q-2 7 0 14l-7-5q-3 5-9 5.500q-11 1-19-7.500z" fill="${on?`rgb(${c})`:'none'}" stroke="${on?'none':'#eaf6ee'}" stroke-opacity=".45" stroke-dasharray="2 2"/>${on?'<circle cx="10" cy="9.500" r="1.400" fill="#12282c"/>':''}</svg>`;
+function card(n,t,c){$('card').innerHTML=`<i>${svg(c,true)}</i><div><strong>${n}</strong><span>${t}</span></div>`;$('card').classList.remove('in');void $('card').offsetWidth;$('card').classList.add('in');}
+PK.mount({title:'FISHING',palette:['2c7a80','1f5f70','4c9a88','24505f','0c2228'],ink:'eaf6ee',hint:' ',
+  foot:`<style>#card{min-height:46px;display:flex;align-items:center;gap:14px}#card i{width:64px}#card.in{animation:up .5s}#card strong{display:block;font:900 19px Arial,sans-serif;letter-spacing:-.5px}#card span{font-size:12px}@keyframes up{from{transform:translateY(16px);opacity:0}}
+  #book{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:8px 0 10px}#book span{transition:transform .2s}#book span.now{transform:translateY(-5px) scale(1.15)}</style>
+  <div id="card" aria-live="polite"></div><div id="book"></div>
+  <div class="row"><span id="n"></span><button class="pill" id="song" style="color:#0c2228"></button></div>`,
+  down:press,stop(){halt();say();},led:k=>dip[k]>.6?[255,210,120]:[0,5,6]});
+$('song').onclick=()=>{PK.audio();if(song){stopSong();say();}else if(!S.f.some(Boolean))PK.hint('No fish, no song yet. Catch one first.');else playSong();};
+function say(){PK.hint(S.n?'Touch the water to start fishing.':'Touch the water. On a PONKEY, rest your fingers on the keys and feel the bite.');}
+function ui(){$('n').textContent=S.f.filter(Boolean).length+' of 8 fish';$('song').textContent=song?'Stop':'Song';$('book').innerHTML=SP.map((f,i)=>`<span class="${show===i?'now':''}" title="${S.f[i]?f.n+' '+S.f[i]+' cm':'?'}">${svg(f.c,S.f[i])}</span>`).join('');}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(run||song)){halt();say();}});      // 見ていないあいだは釣りを休む
+// 魚影: 5匹。0番が、うきに寄ってくる魚
+const fish=Array.from({length:5},(_,i)=>({x:rn(0,4),y:rn(0,4),a:rn(0,6.28),v:.3,tx:rn(0,4),ty:rn(0,4),s:.62+.13*i}));
+PK.fall=.4;
+PK.art(`
+// X[0-15] = (沈み, 波紋の秒, -, -)  X[0-4].zw = 魚の位置  X[5-9].zw = 向き  X[10-14].zw = (大きさ, 泳ぎの位相)
+vec3 paint(vec2 uv,vec2 p){
+ vec2 w=p+.05*vec2(sin(p.y*3.1+T*.8),cos(p.x*2.7-T*.7));
+ float dp=vn(p*.55+vec2(T*.02,0.))*.6+vn(p*1.6)*.4;vec3 col=mix(C[1]*.72,C[2]*.85,smoothstep(.2,.85,dp));col=mix(col,C[0],.35);col*=1.08-.28*uv.y;
+ // 底の石
+ vec2 g=w*2.6;vec2 id=floor(g);vec2 f=fract(g)-.5-.22*vec2(hash(id)-.5,hash(id+7.)-.5);float st=length(f*vec2(1.,1.2+hash(id+3.)*.5));col*=1.+.16*(hash(id+1.)-.4)*smoothstep(.42,.34,st)-.10*smoothstep(.06,.0,abs(st-.41));
+ // 光の網
+ float ca=0.;vec2 c1=w*2.1+vec2(T*.12,-T*.09);for(int i=0;i<3;i++){float t=T*.28+float(i)*2.1;c1+=vec2(cos(t-c1.y*.9),sin(t+c1.x*.8))*.55;ca+=.012/max(.02,abs(sin(c1.x+t)*cos(c1.y-t))+.02);}
+ col+=vec3(.55,.85,.72)*min(ca,.8)*.16;
+ // 魚影
+ for(int i=0;i<5;i++){vec2 q=w-X[i].zw,dr=X[i+5].zw;float s=X[i+10].z;if(dot(q,q)>1.2)continue;q=vec2(dot(q,dr),dot(q,vec2(-dr.y,dr.x)))/s;
+  q.y+=.055*sin(q.x*7.+X[i+10].w)*smoothstep(.35,-.5,q.x);float b=length(vec2(q.x*(q.x>0.?2.9:2.1),q.y*(6.4-1.6*q.x)))-1.;b*=.14;
+  float tl=max(abs(q.y)-.16*smoothstep(-.36,-.64,q.x)-.012,max(-q.x-.63,q.x+.36));float fn=max(abs(q.y)-.20,abs(q.x-.10-.0*q.y)-.055+.25*abs(q.y));float d=min(min(b,tl),fn);
+  col=mix(col,vec3(.03,.13,.16),.62*smoothstep(.05,-.03,d)*(.7+.3*sin(float(i)*2.)));}
+ // 水面のうきと波紋
+ vec3 hi=vec3(0.);
+ for(int i=0;i<16;i++){vec2 q=p-cell(i);float a=X[i].y,d0=X[i].x;
+  if(a<2.4){float r=length(q)-a*.75;float wv=exp(-sq(r*7.))*exp(-a*1.9);hi+=vec3(.75,.95,.90)*wv*(.5+.5*sin(r*42.))*.75;}
+  if(dot(q,q)>.4)continue;float e=E[i].w;float sl=.5+.5*sin(T*1.4+float(i)*1.9);q.y+=.012*sl;
+  float up=1.-.62*clamp(d0,0.,1.)+.25*max(0.,-d0);
+  col+=vec3(.7,.95,.88)*.10*exp(-sq((length(q)-.215-.012*sl)*40.));
+  col*=1.-.38*smoothstep(.20,.05,length(q-vec2(.05,.09)));
+  float R1=.155*up;vec2 z=q/up;float r=length(q);
+  if(r<R1){float h=sqrt(1.-sq(r/R1));vec3 n=vec3(q/R1,h);float df=max(0.,dot(n,normalize(vec3(-.45,-.6,.66))));
+   float rz=length(z)/.155;vec3 b=mix(vec3(.98,.80,.28),vec3(.90,.30,.12),smoothstep(.36,.42,rz));b=mix(b,vec3(.97,.94,.84),smoothstep(.58,.64,rz)*(1.-smoothstep(.76,.82,rz)));      // 縞の木うき
+   b*=.42+.72*df;b+=.7*pow(df,26.);b=mix(b,b*vec3(.35,.62,.66),clamp(d0,0.,1.)*.75);b+=E[i].rgb*e*.35;col=mix(col,b,smoothstep(R1,R1-.012,r));}
+  {vec2 v=vec2(.10,-.27)*up*(.92+.08*sl);float t=clamp(dot(q,v)/dot(v,v),0.,1.);float ld=length(q-v*t)-.016;vec3 sc=t>.72?vec3(1.,.36,.20):t>.44?vec3(.98,.95,.86):vec3(.20,.14,.10);sc+=E[i].rgb*e*.4;col=mix(col,sc,smoothstep(.008,-.004,ld)*(1.-smoothstep(.55,1.,d0)));}
+  hi+=E[i].rgb*e*.42*exp(-dot(q,q)*13.);}
+ return col+hi;
+}`,dt=>{
+  dt=Math.min(dt,.05);const X=PK.x,t=performance.now()/1000;
+  for(let k=0;k<16;k++){dip[k]+=(dipTo[k]-dip[k])*Math.min(1,dt*(dipTo[k]?16:7));ring[k]=Math.min(9,ring[k]+dt);X[k*4]=dip[k];X[k*4+1]=ring[k];}
+  fish.forEach((f,i)=>{const lure=i===0&&spot>=0&&(phase==='near'||phase==='bite'),flee=i===0&&(phase==='gone'||phase==='caught');
+    if(lure){f.tx=spot%4+.5;f.ty=(spot>>2)+.5;}else if(Math.hypot(f.tx-f.x,f.ty-f.y)<.35||flee&&!f.fl||Math.random()<dt*.08){f.tx=rn(-.4,4.4);f.ty=rn(-.4,4.6);}f.fl=flee;
+    const dx=f.tx-f.x,dy=f.ty-f.y,ds=Math.hypot(dx,dy),nose=.34*f.s;let da=Math.atan2(dy,dx)-f.a;da=Math.atan2(Math.sin(da),Math.cos(da));f.a+=da*Math.min(1,dt*(lure?5:1.7));
+    const v=lure?(ds>nose?PK.clamp((ds-nose)*2.2,.05,2.2):0):flee?1.5:.34;f.v+=(v-f.v)*Math.min(1,dt*4);f.x+=Math.cos(f.a)*f.v*dt;f.y+=Math.sin(f.a)*f.v*dt;f.p=(f.p||0)+dt*(3+f.v*9);
+    X[i*4+2]=f.x;X[i*4+3]=f.y;X[(i+5)*4+2]=Math.cos(f.a);X[(i+5)*4+3]=Math.sin(f.a);X[(i+10)*4+2]=f.s;X[(i+10)*4+3]=f.p;});
+});
+say();ui();
+</script>
+</body>
+</html>

@@ -50,6 +50,7 @@ function out(k){
   if(!n){gen++;const g=gen;phase='party';hint();ui();setTimeout(()=>{if(g!==gen)return;party=1;[53,57,60,65,69,72].forEach((x,i)=>PK.sound('glass',x+12,{at:performance.now()+i*60,vel:.45}));PK.sound('snare',0,{vel:.35});
       for(let i=0;i<16;i++)setTimeout(()=>{if(g===gen)PK.hit(SEAT[i],[[255,90,110],[255,200,70],[90,200,255],[150,230,130]][i&3],{vel:.6});},i*70);},650);}
 }
+addEventListener('hashchange',()=>location.reload());      // 同じタブで別の贈りリンクを開いたとき
 PK.mount({title:'CANDLES',palette:['4a2338','6b3040','2f1d3a','5a2a30','fff0d8'],ink:'fff0d8',hint:' ',
   foot:`<div class="row"><input id="nm" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Name" placeholder="name"><label id="agl">turns <input id="ag" type="number" inputmode="numeric" min="1" max="120" aria-label="Age"></label></div>
   <div class="row"><button class="txt" id="again">Light again</button><button class="txt" id="ln">Copy link</button><button class="pill" id="go" style="color:#4a2338">Sing</button></div>`,
