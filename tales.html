@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>TALES</title>
+<meta name="theme-color" content="#151a38">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TALES">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// TALES — 影絵の舞台。16の窓がお話の効果音。Deal で3枚が選ばれるので、その3つが出てくるお話を作って語る。
+//   3つとも鳴らせたら、おしまいの鐘。音はぜんぶその場で作る (録音は使わない)。
+const $=PK.$,T=PK.TONES,GOLD=[255,196,110];
+// ── 効果音の部品。n = 雑音 / g = 音。f は [秒, 周波数] の折れ線
+const NB=new WeakMap(),buf=c=>{let b=NB.get(c);if(!b){b=c.createBuffer(1,c.sampleRate*2,c.sampleRate);const d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;NB.set(c,b);}return b;};
+const line=(p,t,f)=>{p.setValueAtTime(f[0][1],t);f.slice(1).forEach(([s,v])=>p.linearRampToValueAtTime(v,t+s));};
+const amp=(c,t,e)=>{const g=c.createGain();g.gain.setValueAtTime(0,t);e.forEach(([s,v])=>g.gain.linearRampToValueAtTime(v,t+s));return g;};
+function n(c,t,o,{type='bandpass',f,q=1,e,s=.2}){const x=c.createBufferSource(),b=c.createBiquadFilter(),g=amp(c,t,e);x.buffer=buf(c);x.loop=true;b.type=type;b.Q.value=q;line(b.frequency,t,f);x.connect(b);b.connect(g);o(g,s);x.start(t,Math.random());x.stop(t+e.at(-1)[0]+.05);}
+function g(c,t,o,{type='sine',f,e,s=.2,bp,q=3}){const x=c.createOscillator(),a=amp(c,t,e);x.type=type;line(x.frequency,t,f);if(bp){const b=c.createBiquadFilter();b.type='bandpass';b.Q.value=q;line(b.frequency,t,bp);x.connect(b);b.connect(a);}else x.connect(a);o(a,s);x.start(t);x.stop(t+e.at(-1)[0]+.05);}
+Object.assign(T,{
+  t_knock(c,t,p,d,v,o){g(c,t,o,{f:[[0,190],[.08,120]],e:[[.003,.55*v],[.13,0]],s:.35});n(c,t,o,{f:[[0,700]],q:2,e:[[.002,.5*v],[.04,0]]});},
+  t_step(c,t,p,d,v,o){v*=1.3;n(c,t,o,{f:[[0,p],[.09,p*.6]],q:.9,e:[[.012,.55*v],[.05,.16*v],[.13,0]]});g(c,t,o,{f:[[0,95],[.08,60]],e:[[.004,.30*v],[.1,0]]});},
+  t_creak(c,t,p,d,v,o){v*=2.2;g(c,t,o,{type:'sawtooth',f:[[0,34],[.35,62],[.6,48],[1.15,112]],bp:[[0,700],[.5,1150],[1.15,1700]],q:7,e:[[.08,.9*v],[.5,.5*v],[.9,.9*v],[1.2,0]],s:.4});},
+  t_rain(c,t,p,d,v,o){v*=1.2;n(c,t,o,{type:'highpass',f:[[0,3200]],q:.4,e:[[.7,.13*v],[3,.13*v],[4.2,0]]});n(c,t,o,{f:[[0,900]],q:.5,e:[[.9,.12*v],[3,.12*v],[4.2,0]]});for(let i=0;i<34;i++){const a=t+.2+Math.random()*3.4,f=1200+Math.random()*2600;g(c,a,o,{f:[[0,f],[.03,f*1.3]],e:[[.002,.045*v],[.035,0]],s:.3});}},
+  t_wind(c,t,p,d,v,o){v*=2.6;n(c,t,o,{f:[[0,260],[1.1,720],[2,420],[2.9,860],[4.2,240]],q:4.5,e:[[.8,.55*v],[1.9,.3*v],[2.9,.6*v],[4.3,0]],s:.4});},
+  t_thunder(c,t,p,d,v,o){v*=1.6;n(c,t,o,{type:'lowpass',f:[[0,2600],[.25,500],[3.4,90]],q:.5,e:[[.01,.75*v],[.18,.25*v],[.5,.6*v],[.9,.28*v],[1.4,.42*v],[3.6,0]],s:.5});},
+  t_bird(c,t,p,d,v,o){v*=1.8;g(c,t,o,{f:[[0,p],[.05,p*1.35],[.11,p*.92]],e:[[.012,.16*v],[.08,.12*v],[.12,0]],s:.5});},
+  t_owl(c,t,p,d,v,o){g(c,t,o,{f:[[0,p*.93],[.08,p],[d,p*.95]],e:[[.07,.40*v],[d*.7,.32*v],[d,0]],s:.6});g(c,t,o,{f:[[0,p*1.9],[d,p*1.9]],e:[[.07,.04*v],[d,0]]});},
+  t_frog(c,t,p,d,v,o){v*=2.4;for(let i=0;i<7;i++)g(c,t+i*.034,o,{type:'sawtooth',f:[[0,p]],bp:[[0,620+i*70]],q:5,e:[[.005,(.4+.07*i)*v],[.028,0]],s:.3});},
+  t_meow(c,t,p,d,v,o){v*=2.4;g(c,t,o,{type:'sawtooth',f:[[0,420],[.16,640],[.42,600],[.8,360]],bp:[[0,800],[.2,1900],[.5,1500],[.8,700]],q:3,e:[[.07,.45*v],[.4,.38*v],[.82,0]],s:.35});},
+  t_clop(c,t,p,d,v,o){g(c,t,o,{f:[[0,p],[.05,p*.72]],e:[[.002,.5*v],[.07,0]],s:.3});n(c,t,o,{f:[[0,p*1.6]],q:3,e:[[.002,.35*v],[.03,0]]});},
+  t_splash(c,t,p,d,v,o){v*=1.4;n(c,t,o,{f:[[0,700],[.12,2600],[.9,900]],q:.6,e:[[.02,.55*v],[.2,.3*v],[1,0]],s:.35});for(let i=0;i<6;i++){const a=t+.25+i*.11+Math.random()*.06,f=500+Math.random()*700;g(c,a,o,{f:[[0,f],[.07,f*1.9]],e:[[.006,.13*v],[.08,0]],s:.5});}},
+});
+const PIT=(tone,list,o={})=>list.map(([t,p,vel=.8,dur])=>[t,tone,p,vel,dur]);
+// [名前, 音の並び [ms, 音色, 高さ, 強さ, 長さ], 影絵]
+const W=[
+ ['Knock',PIT('t_knock',[[0,0,.8],[190,0,.7],[420,0,.95]]),'<path d="M11 4h18v32h-18z"/><circle class="h" cx="25" cy="21" r="1.700"/><path class="l" d="M14 8h12v9h-12zM14 24h12v8h-12z"/>'],
+ ['Footsteps',PIT('t_step',[[0,900,.7],[420,760,.7],[840,900,.75],[1260,760,.8]]),'<path d="M12 7q5-2 6 4q0 5-2 7l-4 1q-5-8 0-12zM13 21l4-1q1 5-2 6q-3 0-2-5zM24 14q5-1 6 5q0 4-3 7l-4 0q-4-9 1-12zM23 28l4 0q0 5-3 5q-3-1-1-5z"/>'],
+ ['Creak',PIT('t_creak',[[0,0,.8]]),'<path d="M8 36v-18q12-20 24 0v18z"/><path class="h" d="M17 36v-17l10 4v13z"/><path class="l" d="M12 20v14"/>'],
+ ['Bell',[[0,'glass',76,.8],[520,'glass',72,.8]],'<path d="M20 5q2 0 2 3q8 2 8 13q0 5 4 8h-28q4-3 4-8q0-11 8-13q0-3 2-3zM16 31h8q-1 4-4 4t-4-4z"/>'],
+ ['Rain',PIT('t_rain',[[0,0,.8]]),'<path d="M10 20q-6-1-5-6q1-5 6-4q3-6 9-5q6 0 8 6q7-1 7 5q0 4-5 4z"/><path d="M12 24l-3 8M20 24l-3 10M28 24l-3 8" stroke="#1c1436" stroke-width="2.4" stroke-linecap="round"/>'],
+ ['Wind',PIT('t_wind',[[0,0,.8]]),'<g fill="none" stroke="#1c1436" stroke-width="3" stroke-linecap="round"><path d="M4 15h20q6 0 6-5t-5-5q-4 0-4 4"/><path d="M8 22h24q5 0 5 5t-5 5q-4 0-4-4"/><path d="M3 29h16q4 0 4 4t-4 3"/></g>'],
+ ['Thunder',PIT('t_thunder',[[0,0,.85]]),'<path d="M9 19q-5-1-4-6q1-5 6-4q3-5 9-5q6 1 8 6q7-1 7 5q0 4-5 4z"/><path d="M21 17l-8 11h6l-3 9l11-13h-6l4-7z" stroke="#ffd890" stroke-width="1"/>'],
+ ['Birds',PIT('t_bird',[[0,2900],[150,3300],[300,2900],[720,3600,.7],[850,3100,.7],[1250,2900],[1400,3500]]),'<path d="M6 17q8 0 10 4q1-9 11-9q5 0 6 4l4 2l-4 1q-1 10-12 10q-10-1-15-12z"/><path d="M20 29v6M24 29v6" stroke="#1c1436" stroke-width="1.800"/><circle class="h" cx="30" cy="15.500" r="1.200"/>'],
+ ['Owl',PIT('t_owl',[[0,392,.8,.42],[640,392,.6,.16],[860,370,.8,.7]]),'<path d="M9 6q5 4 11 3q6 1 11-3q2 7 0 10q2 18-11 20q-13-2-11-20q-2-3 0-10z"/><circle class="h" cx="15" cy="16" r="3.600"/><circle class="h" cx="25" cy="16" r="3.600"/><circle cx="15" cy="16" r="1.500"/><circle cx="25" cy="16" r="1.500"/>'],
+ ['Frog',PIT('t_frog',[[0,120],[330,120],[980,104],[1310,104]]),'<path d="M8 16q0-6 5-6q4 0 4 4h6q0-4 4-4q5 0 5 6q3 5 1 10q5 3 5 8h-10q-8 2-16 0h-10q0-5 5-8q-2-5 1-10z"/><circle class="h" cx="13" cy="14" r="1.600"/><circle class="h" cx="27" cy="14" r="1.600"/><path class="l" d="M12 23q8 5 16 0"/>'],
+ ['Cat',PIT('t_meow',[[0,0,.75]]),'<path d="M10 4l5 5h7l5-5l1 12q-1 5-6 6q8 5 7 15h-18q-1-10 2-15q-5-3-4-10z"/><path d="M28 36q9 0 7-9q-1-4-3-2q2 7-5 7z"/><circle class="h" cx="15.500" cy="14" r="1.300"/><circle class="h" cx="22" cy="14" r="1.300"/>'],
+ ['Horse',PIT('t_clop',[[0,820],[130,640,.7],[390,820],[520,640,.7],[780,820],[910,640,.7],[1170,820],[1300,640,.7]]),'<path d="M5 13l6-6l3-3l1 4q5 2 6 8h9q5 0 5 6l2 8l-3-4l-1 10h-3l-1-9h-10l-2 9h-3l-1-12q-2-3-2-8l-4 1z"/>'],
+ ['Clock',[0,1,2,3].map(i=>[i*500,'wood',i%2?79:84,.6]),'<path d="M12 4h16v32h-16z"/><circle class="h" cx="20" cy="12" r="5.500"/><path d="M20 12v-4M20 12l3 1" stroke="#1c1436" stroke-width="1.500"/><path class="l" d="M16 21h8v12h-8zM20 21v7"/>'],
+ ['Magic',[0,1,2,3,4,5,6,7].map(i=>[i*65,'glass',72+[0,4,7,11,12,16,19,24][i],.3+.03*i]),'<path d="M8 35l15-15l2.500 2.500l-15 15z"/><path d="M27 4l2 7l7 2l-7 2l-2 7l-2-7l-7-2l7-2zM12 8l1 3l3 1l-3 1l-1 3l-1-3l-3-1l3-1zM33 25l1 3l3 1l-3 1l-1 3l-1-3l-3-1l3-1z"/>'],
+ ['Splash',PIT('t_splash',[[0,0,.8]]),'<path d="M4 29q4-3 8 0q0-9-5-13q8 1 11 9q-1-11 3-18q3 8 1 18q4-8 12-9q-6 5-6 13q4-3 8 0v7h-32z"/><circle cx="10" cy="10" r="1.800"/><circle cx="29" cy="9" r="1.800"/>'],
+ ['Heartbeat',[0,1,2].flatMap(i=>[[i*860,'kick',0,.55],[i*860+250,'kick',0,.38]]),'<path d="M20 35q-16-11-15-20q1-8 8-8q5 0 7 5q2-5 7-5q7 0 8 8q1 9-15 20z"/>']];
+const OPEN=['Once, on the longest night of the year…','Nobody had opened that door for a hundred years…','It was much too early for visitors…','Far away, where the maps stop…','The smallest one in the house heard it first…','They had promised to be home before dark…','Behind the bakery, under the stairs…','It started with a letter that had no name on it…','Grandmother always said it was only the wind…','The boat came back, but it was empty…','On the day everything was the wrong size…','There was one rule: never wake the king…'];
+let gen=0,cards=[],got=new Set(),lastO=-1;const until=new Float64Array(16),lit=new Float32Array(16);
+function play(k){
+  const [,L]=W[k],t=performance.now();if(t<until[k])return;until[k]=t+Math.min(900,L.at(-1)[0]+160);
+  const G=gen;L.forEach(([ms,tone,p,vel,dur])=>{const go=()=>{if(G!==gen)return;PK.note(k,tone,p,{vel,dur,color:GOLD});};ms?setTimeout(go,ms):go();});
+  const b=PK.cells[k].firstChild;b.classList.remove('on');void b.offsetWidth;b.classList.add('on');
+  if(cards.includes(k)&&!got.has(k)){got.add(k);ui();if(got.size===3)setTimeout(()=>{if(G!==gen)return;[67,72,76,79].forEach((p,i)=>PK.sound('glass',p,{at:performance.now()+i*110,vel:.35}));PK.hint('All three are in. Now, how does it end?');},L.at(-1)[0]+900);}
+}
+function deal(){
+  PK.audio();gen++;until.fill(0);got.clear();const a=[...Array(16).keys()];cards=[0,1,2].map(()=>a.splice(Math.random()*a.length|0,1)[0]);
+  let o;do{o=Math.random()*OPEN.length|0;}while(o===lastO);lastO=o;PK.hint(`<b>${OPEN[o]}</b>`);
+  cards.forEach((k,i)=>PK.sound('wood',74+i*3,{at:performance.now()+i*130,vel:.3}));ui();
+}
+PK.mount({title:'TALES',palette:['1b2147','2c2a5e','46356e','151a38','0b0d20'],ink:'ffe9c4',hint:'Sixteen sounds for telling stories. Deal three, and make up the tale.',
+  foot:`<style>.cell svg{width:58%;fill:#1c1436;overflow:visible;transition:opacity .4s}.cell svg .h{fill:#ffd58e}.cell svg .l{fill:none;stroke:#ffd58e;stroke-width:1.200;opacity:.75}.cell svg.on{animation:hop .55s}@keyframes hop{0%{transform:none}25%{transform:translateY(-7%) scale(1.14) rotate(-4deg)}60%{transform:rotate(4deg)}}
+  #cards{display:flex;gap:8px;min-height:44px;align-items:center;flex-wrap:wrap}#cards span{border:1px solid #ffe9c466;border-radius:20px;padding:5px 13px;font-weight:700;transition:.3s}#cards span.got{background:#ffce7c;color:#1c1436;border-color:#ffce7c}</style>
+  <div id="cards" aria-live="polite"></div><div class="row"><button class="txt" id="free">Clear</button><button class="pill" id="deal" style="color:#151a38">Deal a story</button></div>`,
+  down:play,stop(){gen++;},led:k=>cards.includes(k)&&!got.has(k)?[70,44,14]:[8,5,2]});
+W.forEach(([nm,,art],k)=>{PK.cells[k].innerHTML=`<svg viewBox="0 0 40 40" aria-hidden="true">${art}</svg>`;PK.cells[k].setAttribute('aria-label',nm);});
+$('deal').onclick=deal;$('free').onclick=()=>{gen++;cards=[];got.clear();PK.hint('Sixteen sounds for telling stories. Deal three, and make up the tale.');ui();};
+function ui(){$('cards').innerHTML=cards.length?cards.map(k=>`<span class="${got.has(k)?'got':''}">${W[k][0]}</span>`).join(''):'';$('free').style.visibility=cards.length?'':'hidden';$('deal').textContent=cards.length?'Deal again':'Deal a story';}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)gen++;});
+PK.fall=.5;
+PK.art(`
+// X.x = 窓の明るさ (選ばれた窓は明るい)
+float hill(float x,float s,float h,float b){return b+h*(.55*sin(x*s+b*3.)+.3*sin(x*s*2.3+b*7.)+.15*sin(x*s*5.1+b));}
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=mix(C[4],C[2],smoothstep(-2.4,5.6,p.y));col=mix(col,C[0],.3);
+ vec2 sg=p*3.2;float hs=hash(floor(sg)+3.);vec2 sp=fract(sg)-.5;col+=vec3(1.,.9,.7)*step(.86,hs)*exp(-dot(sp,sp)*160.)*(.35+.3*sin(T*1.2+hs*60.));
+ // 紙を重ねた山
+ for(int i=0;i<4;i++){float f=float(i),b=4.35+f*.62,y=hill(p.x+f*3.,1.05-.1*f,.22,b);float d=p.y-y;col*=1.-.42*smoothstep(-.20,.0,d)*step(d,0.);
+  vec3 hc=mix(C[2]*1.05,C[4]*.9,f/3.2);hc+=.018*(hash(floor(p*90.))-.5)*4.;hc+=.10*exp(-abs(d)*46.);col=mix(col,hc,smoothstep(-.006,.006,d));}
+ // 窓: 紙に開いた丸い穴と、うしろのあかり
+ for(int i=0;i<16;i++){vec2 q=p-cell(i);if(dot(q,q)>1.)continue;float fi=float(i),e=E[i].w,l=X[i].x;
+  float an=atan(q.y,q.x),R1=.425+.008*sin(an*5.+fi)+.006*sin(an*9.+fi*2.),d=length(q)-R1;
+  float fl=1.+.05*sin(T*7.+fi*2.)*sin(T*3.1+fi);float pw=(.62+.38*l+.55*e)*fl;
+  col+=vec3(1.,.60,.24)*(.10+.24*l+.42*e)*exp(-max(d,0.)*(6.5-2.*l))*step(0.,d);
+  float rim=smoothstep(.030,.0,abs(d-.02));vec3 pap=mix(C[1],C[2],.6)*1.15;col=mix(col,pap+.25*vec3(1.,.7,.4)*pw*.6,rim*.8);
+  vec3 lt=mix(vec3(1.,.90,.66),vec3(.96,.50,.20),smoothstep(.0,.46,length(q-vec2(0.,.08))))*pw;lt*=.93+.07*vn(p*22.);
+  lt*=1.-.55*smoothstep(-.10,.0,-length(q-vec2(.035,.055))*-1.-.40)*step(d,0.);col=mix(col,lt,smoothstep(.006,-.006,d));}
+ return col;
+}`,dt=>{for(let k=0;k<16;k++){const to=cards.length?(cards.includes(k)?(got.has(k)?.7:1+.15*Math.sin(performance.now()/300)):-.3):.55;lit[k]+=(to-lit[k])*Math.min(1,dt*5);PK.x[k*4]=lit[k];}});
+ui();
+</script>
+</body>
+</html>
