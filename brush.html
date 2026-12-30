@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>BRUSH</title>
+<meta name="theme-color" content="#bfe9ee">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BRUSH">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// BRUSH — 歯みがきの2分。16本の歯を1本 7.5 秒ずつ = ちょうど2分。口を4か所に分けて、4本 (30秒) ずつ回る。
+//   みがき終わった歯が歌に加わるので、進むほどにぎやかになる。手はふさがっているので、始めたら何も押さなくてよい。
+//   歯を押すと泡が立って音が鳴る (おまけ)。画面の左 = 鏡で見たときの左。
+const $=PK.$,db=PK.store('ponkey_brush_v01'),S=db.get({min:'2',log:{}});if(!['1','2','3'].includes(String(S.min)))S.min='2';if(!S.log||typeof S.log!=='object'||Array.isArray(S.log))S.log={};
+const ORDER=[0,1,5,4, 2,3,7,6, 8,9,13,12, 10,11,15,14],ZONE=['Top left','Top right','Bottom left','Bottom right'];
+const BPM=128,s16=60000/BPM/4,per=()=>+S.min*8*4;       // 歯1本 = 1分なら2小節 / 2分なら4小節 / 3分なら6小節 (16分音符の数)
+let idx=-1,step=0,done=false,gen=0,wl=null;                // idx = いまみがいている歯 (ORDER の何番目)
+const CH=[[60,64,67],[55,59,62],[57,60,64],[53,57,60]],note=PK.scale(60,[0,2,4,7,9]);
+// 節: 2小節の型を3つ。歯が変わるたびに順に使う (段, 16分音符の位置)
+const MEL=[[[2,0],[3,2],[4,4],[4,8],[3,10],[2,12],[5,16],[4,20],[3,22],[2,24]],[[4,0],[4,3],[5,6],[4,8],[2,12],[3,16],[3,19],[4,22],[2,24]],[[5,0],[4,4],[3,8],[2,10],[3,12],[4,16],[5,20],[7,22],[5,24],[4,28]]];
+const COL=[[255,120,120],[255,190,70],[110,210,140],[110,170,255]];
+const clk=PK.clock(()=>s16,(n,at)=>{
+  const i=Math.floor(n/per()),s=n%per();step=n;
+  if(i>=16){if(!done)setTimeout(finish,Math.max(0,at-performance.now()));done=true;return;}
+  if(s===0){const g=gen;setTimeout(()=>{if(g===gen){idx=i;zone();if(i)PK.note(ORDER[i-1],'glass',84+(i%4)*2,{vel:.4,color:[255,255,255]});}},Math.max(0,at-performance.now()));if(i%4===0&&i)[0,4,7,12].forEach((x,j)=>PK.sound('glass',72+x,{at:at+j*70,vel:.4}));}
+  const bar=(n>>4)%4,c=CH[bar],q=n%16;
+  if(q%8===0)PK.sound('kick',0,{at,vel:.5});if(q===4||q===12)PK.sound('snare',0,{at,vel:i<4?.18:.3});if(q%2===0)PK.sound('hat',0,{at,vel:q%4?.3:.18});
+  if(q===0||q===6||q===10)PK.sound('bass',c[0]-24,{at,vel:.6});
+  if(i>=8&&q%4===2)c.forEach(x=>PK.sound('pluck',x,{at,vel:.22}));
+  const m=MEL[(i+(i>>2))%3].find(x=>x[1]===n%32);
+  if(m){const who=i?ORDER[(n*5+m[0])%i]:ORDER[0];PK.note(who,'mallet',note(m[0]),{at,vel:.6,color:COL[i>>2]});if(i>=12)PK.sound('glass',note(m[0])+12,{at,vel:.25});}
+});
+const base='Two minutes, sixteen teeth. Press Start, then just follow the foam.';
+function zone(){const z=ZONE[idx>>2];PK.hint(`<b>${z}</b>. ${['Small circles, slowly.','Now the insides.','Along the gums.','Last ones, the very back!'][idx%4]}`);}
+const dayKey=(d=new Date())=>`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+function streak(){let n=0;const d=new Date();if(!S.log[dayKey(d)])d.setDate(d.getDate()-1);while(S.log[dayKey(d)]&&n<9999){n++;d.setDate(d.getDate()-1);}return n;}
+function finish(){
+  clk.stop();idx=16;const k=dayKey();S.log[k]=(S.log[k]|0)+1;const ks=Object.keys(S.log);if(ks.length>800)delete S.log[ks[0]];db.set(S);const g=gen;
+  ORDER.forEach((k,i)=>setTimeout(()=>{if(g===gen)PK.note(k,'glass',note(i%10),{vel:.5,color:COL[i>>2]});},200+i*85));
+  setTimeout(()=>{if(g===gen)[60,64,67,72].forEach(x=>PK.sound('soft',x,{vel:.45,dur:1.4}));},1650);
+  PK.hint('All sixteen shine! Rinse and smile.');unlock();ui();
+}
+async function lock(){try{wl=await navigator.wakeLock.request('screen');}catch(_){}}
+function unlock(){if(wl){wl.release().catch(()=>{});wl=null;}}
+document.addEventListener('visibilitychange',()=>{if(clk.on&&!document.hidden)lock();});
+function start(){gen++;PK.audio();done=false;idx=0;step=0;clk.start(300);zone();lock();ui();}
+function halt(){gen++;clk.stop();done=false;idx=-1;step=0;PK.hint(base);unlock();ui();}
+PK.mount({title:'BRUSH',palette:['bfe9ee','ffd6d6','d9f2df','fdeeb8','1e3a4a'],hint:base,
+  foot:`<div class="row"><span class="big" id="tm"></span><span id="st"></span></div><div class="row"><div class="seg" id="min" role="group" aria-label="Length"><button data-v="1">1 min</button><button data-v="2">2 min</button><button data-v="3">3 min</button></div><button class="pill" id="go">Start</button></div>`,
+  down(k){pop[k]=1;PK.note(k,'mallet',note(PK.degOf(k)%10),{vel:.5,color:[255,255,255]});if(idx<0)start();},
+  stop(){halt();},led:k=>{const o=ORDER.indexOf(k);return o===idx?[70+50*Math.sin(performance.now()/160),90,120]:o<idx?[26,26,24]:null;}});
+$('go').onclick=()=>clk.on?halt():start();
+PK.seg('min',S.min,v=>{S.min=v;db.set(S);halt();});
+function ui(){$('go').textContent=clk.on?'Stop':idx===16?'Again':'Start';const t=S.log[dayKey()]|0,s=streak();$('st').textContent=t?`${t}× today${s>1?` · ${s} days in a row`:''}`:s?`${s} ${s===1?'day':'days'} so far`:'';}
+const cl=new Float32Array(16),ac=new Float32Array(16),pop=new Float32Array(16);PK.fall=.2;
+PK.art(`
+// X = (きれい 0-1, みがいている 0-1, 上あご/下あご, 泡) G = (ブラシの場所 xy, 使わない, ブラシが出ている)
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=ground(uv,3.3);
+ // 口: 赤い口の中と歯ぐき
+ float mo=rbox((p-vec2(2.,2.))*vec2(1.,.96),2.12,.95);col*=1.-.20*smoothstep(.22,-.06,rbox((p-vec2(2.03,2.12))*vec2(1.,.96),2.12,.95));
+ vec3 lip=mix(vec3(.96,.48,.50),vec3(1.,.66,.64),smoothstep(-.1,.10,mo+.10+.04*sin(p.x*3.)));col=mix(col,lip,smoothstep(.012,-.012,mo-.06));
+ vec3 inm=mix(vec3(.62,.16,.24),vec3(.42,.08,.18),exp(-pow((p.y-2.)*1.6,2.)));
+ float gu=smoothstep(.0,.25,.62-min(p.y+.1,4.1-p.y)+.06*cos((p.x)*6.2832));inm=mix(inm,vec3(.97,.56,.60),gu*.9);col=mix(col,inm,smoothstep(.012,-.012,mo+.03));
+ for(int i=0;i<16;i++){vec2 q=p-cell(i);if(dot(q,q)>.62)continue;float c=X[i].x,a=X[i].y,e=E[i].w,fi=float(i),dn=X[i].z;
+  float s=dn>.5?-1.:1.;q.y*=s;q.y-=.03*sin(T*9.+fi)*a+.02*e;q.x+=.018*sin(T*21.)*a;
+  // 歯: 上が広い四角、下に2つのふくらみ
+  float w=.375-.045*smoothstep(-.3,.45,q.y);vec2 b=abs(q-vec2(0.,-.02))-vec2(w,.37)+.17;float d=length(max(b,0.))+min(max(b.x,b.y),0.)-.17+.025*cos(q.x*15.)*smoothstep(.1,.4,q.y);
+  col*=1.-.30*smoothstep(.10,-.05,d+.02)*step(0.,d);
+  float h=clamp(-d/.20,0.,1.);float z=sqrt(1.-(1.-h)*(1.-h));
+  vec3 di=mix(vec3(.97,.92,.74),vec3(.88,.79,.52),smoothstep(.35,.75,vn(q*7.+fi*9.)));vec3 wh=mix(vec3(.86,.93,.98),vec3(1.,1.,.99),z);
+  vec3 t=mix(di*(.62+.42*z),wh,c);t+=film(q.x*.6+q.y*.4+fi*.1)*.10*c*(1.-z);
+  // 顔: よごれ中は眠い目、きれいだと笑う
+  float bl=step(.04,fract(T*.23+fi*.37));vec2 ey=vec2(abs(q.x)-.11,q.y*s+.03);float eo=mix(.35,1.,c)*bl;float eye=length(ey*vec2(1.,1./max(eo,.12)))-.034;t=mix(t,C[4],smoothstep(.008,-.008,eye));
+  vec2 m=vec2(q.x,q.y*s-.075);float smi=abs(length(m-vec2(0.,mix(.10,-.055,c)))-.085)-.012;t=mix(t,C[4],smoothstep(.008,-.008,smi)*step(c>.5?0.:-1.,(c>.5?m.y:-m.y+.0)));
+  t=mix(t,vec3(1.,.62,.62),.55*c*smoothstep(.055,.02,length(vec2(abs(q.x)-.20,q.y*s-.06))));
+  t+=.6*smoothstep(.07,.02,length((vec2(q.x+.19,q.y*s+.22))*vec2(1.,.75)))*(.35+.65*c);t=mix(t,E[i].rgb,.35*e);
+  col=mix(col,t,smoothstep(.010,-.010,d));
+  // きらり
+  vec2 k=vec2(q.x-.24,q.y*s+.24);float gl=c*(.5+.5*sin(T*2.6+fi*2.4))*(.75+.6*e);float ax=min(abs(k.x),abs(k.y)),bx=max(abs(k.x),abs(k.y));col=mix(col,vec3(1.),gl*smoothstep(.020,.0,ax*(1.+bx*4.))*smoothstep(.17,.02,bx));
+  // 泡
+  float fo=max(a,X[i].w);if(fo>.02){float mm=9.;vec2 mq=vec2(0.);for(int j=0;j<7;j++){float fj=float(j);vec2 o=vec2(sin(fj*2.4+T*(1.1+.2*fj)),cos(fj*1.7-T*(1.3+.13*fj)))*vec2(.32,.32);float dd=length(q-o)-(.075+.03*sin(T*3.+fj*2.))*fo;if(dd<mm){mm=dd;mq=q-o;}}
+   vec3 bu=mix(vec3(.90,.97,1.),vec3(1.),smoothstep(.0,-.07,mm));bu+=film(length(mq)*4.+fi)*.12;col=mix(col,bu,smoothstep(.010,-.010,mm)*.93*fo);col=mix(col,vec3(1.),smoothstep(.022,.008,length(mq+vec2(.03)))*fo);}
+ }
+ // 歯ブラシ
+ if(G.w>.01){vec2 b=p-G.xy;b=rot(-.5)*b;b.x-=.10*sin(T*21.);float hd=rbox(b*vec2(.62,1.7),.17,.08)/1.3;float hn=length(vec2(max(abs(b.x-1.45)-1.25,0.),b.y))-.052-.018*smoothstep(1.4,2.7,b.x);
+  float br=max(abs(b.x)-.22,abs(b.y+.13)-.09);vec3 bc=mix(vec3(.55,.85,1.),vec3(1.),step(.5,fract(b.x*9.)));
+  col*=1.-.22*G.w*smoothstep(.09,.0,min(hd,hn)-.02);
+  col=mix(col,bc,smoothstep(.01,-.01,br)*G.w);col=mix(col,vec3(1.,.45,.42)*(1.12-3.*abs(b.y)),smoothstep(.010,-.010,min(hd,hn))*G.w);}
+ return col;
+}`,(dt)=>{const k=idx>=0&&idx<16?ORDER[idx]:-1;
+  for(let j=0;j<16;j++){const o=ORDER.indexOf(j),f=o===idx&&clk.on?PK.clamp((step%per())/per(),0,1):0;cl[j]=PK.ease(cl[j],o<idx?1:f*.85,dt,.3);ac[j]=PK.ease(ac[j],j===k&&clk.on?1:0,dt,.12);pop[j]*=Math.exp(-dt/.35);
+    PK.x[j*4]=cl[j];PK.x[j*4+1]=ac[j];PK.x[j*4+2]=j<8?0:1;PK.x[j*4+3]=pop[j];}
+  if(k>=0){PK.g[0]=PK.ease(PK.g[0],(k&3)+.72,dt,.12);PK.g[1]=PK.ease(PK.g[1],(k>>2)+.60,dt,.12);}PK.g[3]=PK.ease(PK.g[3],clk.on?1:0,dt,.2);PK.g[2]=0;
+  const sec=Math.ceil(PK.clamp(S.min*60-(clk.on?step*s16/1000:idx===16?S.min*60:0),0,999)),t=`${sec/60|0}:${String(sec%60).padStart(2,'0')}`;if($('tm').textContent!==t)$('tm').textContent=t;});
+ui();
+</script>
+</body>
+</html>

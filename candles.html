@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>CANDLES</title>
+<meta name="theme-color" content="#4a2338">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CANDLES">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+<style>#nm,#ag{border:0;border-bottom:2px solid currentColor;border-radius:0;background:none;color:inherit;font:900 24px/1.2 Arial,"Hiragino Sans","Noto Sans JP",sans-serif;padding:8px 0;outline:none}#nm{flex:1;min-width:0}#ag{width:58px;text-align:center;-moz-appearance:textfield}#ag::-webkit-inner-spin-button{display:none}
+#nm::placeholder{color:inherit;opacity:.45}#nm:focus-visible,#ag:focus-visible{border-bottom-width:3px;padding-bottom:7px}#agl{white-space:nowrap}</style>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// CANDLES — 誕生日のケーキ。名前と年を入れると、年の数だけろうそくが灯る (16本まで。それより上は16本ぜんぶ)。
+//   Sing で歌が流れ、歌い終わったら1本ずつ押して吹き消す。最後の1本で紙吹雪。
+//   Copy link で、名前と年の入ったケーキをそのまま贈れる (# のうしろに入るだけで、どこにも送られない)。
+const $=PK.$,db=PK.store('ponkey_candles_v01'),S=db.get({n:'',a:6});
+const esc=t=>t.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let name=String(S.n||'').slice(0,16),age=PK.clamp(parseInt(S.a)||6,1,120);
+try{const h=decodeURIComponent(location.hash.slice(1));if(h){const i=h.lastIndexOf('~');name=(i<0?h:h.slice(0,i)).slice(0,16);if(i>=0)age=PK.clamp(parseInt(h.slice(i+1))||age,1,120);}}catch(_){}
+const SEAT=[9,10,5,6,8,11,4,7,13,14,1,2,12,15,0,3];          // 灯す順: まん中から外へ、いつも左右がつり合う
+const COL=[[255,170,70],[255,200,90],[255,150,90],[255,184,60]];
+let lit=[],phase='wait',gen=0,party=0;
+const count=()=>Math.min(16,age),left=()=>lit.filter(Boolean).length;
+// 歌 (1893年の節): [拍, 音, 長さ]。3拍子、弱起
+const SONG=[[0,60,.75],[.75,60,.25],[1,62,1],[2,60,1],[3,65,1],[4,64,2],[6,60,.75],[6.75,60,.25],[7,62,1],[8,60,1],[9,67,1],[10,65,2],[12,60,.75],[12.75,60,.25],[13,72,1],[14,69,1],[15,65,1],[16,64,1],[17,62,1.4],[18,70,.75],[18.75,70,.25],[19,69,1],[20,65,1],[21,67,1],[22,65,3]];
+const BAR=[[1,'F'],[4,'C'],[7,'C'],[10,'F'],[13,'F'],[16,'B'],[19,'F'],[21,'C',1],[22,'F']],CH={F:[41,57,60,65],C:[36,55,60,64],B:[46,58,62,65]};
+const hint=()=>{const w=name?` for <b>${esc(name)}</b>`:'';PK.hint(phase==='wait'?`A cake${w}. Dim the lights and press Sing.`:phase==='sing'?'Everybody sing!':phase==='wish'?'Make a wish, then tap every candle to blow it out.':`Happy birthday${name?`, <b>${esc(name)}</b>`:''}!`);};
+function light(){gen++;const g=gen;party=0;phase='wait';lit=Array(16).fill(false);SEAT.slice(0,count()).forEach((k,i)=>setTimeout(()=>{if(g===gen){lit[k]=true;if(heard)PK.sound('wood',80+i,{vel:.15});}},120+i*90));hint();ui();}
+let heard=false;
+function sing(){
+  heard=true;PK.audio();gen++;const g=gen;party=0;lit=Array(16).fill(false);SEAT.slice(0,count()).forEach(k=>lit[k]=true);phase='sing';hint();ui();
+  const b=60000/104,t0=performance.now()+300,on=SEAT.slice(0,count()),q=[];
+  SONG.forEach(([t,p,l],i)=>q.push([t,()=>{const k=on[(p*7+i)%on.length];PK.note(k,'mallet',p,{vel:.75,color:COL[i&3]});PK.sound('glass',p+12,{vel:.22});}]));
+  BAR.forEach(([t,c,one])=>{const h=CH[c];q.push([t,()=>PK.sound('bass',h[0],{vel:.55})]);if(!one){q.push([t+1,()=>h.slice(1).forEach(x=>PK.sound('pluck',x,{vel:.26}))]);if(t<19)q.push([t+2,()=>h.slice(1).forEach(x=>PK.sound('pluck',x,{vel:.22}))]);}});
+  q.push([25.5,()=>{phase='wish';hint();ui();}]);
+  for(const [t,f] of q)setTimeout(()=>{if(g===gen)f();},t0+(t+(t>=16&&t<18?.12*(t-15):t>=18?.35:0))*b-performance.now());      // 3行目の終わりで少しためる
+}
+function out(k){
+  lit[k]=false;puff[k]=1;const n=left(),d=count()-n;PK.sound('hush',0,{vel:.9,dur:.5});PK.note(k,'glass',[60,62,64,65,67,69,70,72,74,76,77,79,81,82,84,86][Math.min(15,d-1)],{vel:.45,color:[120,120,170],glow:.5});
+  if(!n){gen++;const g=gen;phase='party';hint();ui();setTimeout(()=>{if(g!==gen)return;party=1;[53,57,60,65,69,72].forEach((x,i)=>PK.sound('glass',x+12,{at:performance.now()+i*60,vel:.45}));PK.sound('snare',0,{vel:.35});
+      for(let i=0;i<16;i++)setTimeout(()=>{if(g===gen)PK.hit(SEAT[i],[[255,90,110],[255,200,70],[90,200,255],[150,230,130]][i&3],{vel:.6});},i*70);},650);}
+}
+PK.mount({title:'CANDLES',palette:['4a2338','6b3040','2f1d3a','5a2a30','fff0d8'],ink:'fff0d8',hint:' ',
+  foot:`<div class="row"><input id="nm" maxlength="16" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Name" placeholder="name"><label id="agl">turns <input id="ag" type="number" inputmode="numeric" min="1" max="120" aria-label="Age"></label></div>
+  <div class="row"><button class="txt" id="again">Light again</button><button class="txt" id="ln">Copy link</button><button class="pill" id="go" style="color:#4a2338">Sing</button></div>`,
+  down(k){heard=true;if(lit[k]){if(phase!=='sing')out(k);else PK.note(k,'glass',72+(k&3)*2,{vel:.3,color:COL[k&3]});}else PK.sound('wood',72,{vel:.2});},
+  stop(){gen++;if(phase==='sing'){phase='wish';hint();}ui();},led:k=>lit[k]?COL[k&3].map(v=>v*(.16+.05*Math.sin(performance.now()/130+k*2.3)+.03*Math.sin(performance.now()/57+k))):null});
+const save=()=>{S.n=name;S.a=age;db.set(S);try{history.replaceState(null,'',location.pathname+location.search+(name?'#'+encodeURIComponent(name+'~'+age):''));}catch(_){}};
+$('nm').value=name;$('ag').value=age;
+$('nm').oninput=e=>{name=e.target.value.trim();save();hint();};
+$('ag').oninput=e=>{const v=parseInt(e.target.value);if(v>=1&&v<=120){age=v;save();light();}};$('ag').onblur=()=>$('ag').value=age;
+for(const i of ['nm','ag'])$(i).onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)e.target.blur();};
+$('go').onclick=()=>{if(phase==='sing'){gen++;phase='wish';hint();ui();}else sing();};$('again').onclick=()=>{PK.audio();heard=true;light();};
+$('ln').onclick=async()=>{save();try{await navigator.clipboard.writeText(location.origin+location.pathname+'#'+encodeURIComponent((name||'you')+'~'+age));PK.msg('Link copied. Open it to see this cake.');}catch(_){PK.msg('Couldn’t copy here.');}};
+function ui(){$('go').textContent=phase==='sing'?'Skip':phase==='party'?'Sing again':'Sing';}
+const f=new Float32Array(16),puff=new Float32Array(16);let pt=0;PK.fall=.25;
+PK.art(`
+// X = (炎, けむり, ろうそくがある, 0) G = (紙吹雪の時間, 部屋の明るさ)
+vec3 pal(float i){return i<.5?vec3(1.,.45,.52):i<1.5?vec3(.45,.78,.98):i<2.5?vec3(1.,.82,.36):vec3(.56,.86,.60);}
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=mix(C[0],C[2],smoothstep(.3,2.2,uv.y));col=mix(col,C[1],.7*vn(uv*2.4+T*.03));col*=.55+.55*G.y;
+ float gl=length(p-vec2(2.,1.6));col+=vec3(1.,.55,.25)*.30*G.y*exp(-gl*gl*.10);
+ // 皿
+ float pl=length((p-vec2(2.,4.24))*vec2(1.,6.5))-2.42;col=mix(col,vec3(.96,.92,.90)*(.55+.45*G.y)*(1.05-.12*smoothstep(-.6,0.,pl)),smoothstep(.02,-.02,pl));
+ // 4段のケーキ
+ for(int r=0;r<4;r++){float fr=float(r),top=fr+.70,bot=r==3?4.24:fr+1.72;float hw=1.84+.09*fr;
+  float d=max(abs(p.x-2.)-hw,max(top-p.y,p.y-bot));
+  vec3 sp=r==0?vec3(.98,.80,.82):r==1?vec3(.80,.56,.42):r==2?vec3(.99,.92,.80):vec3(.86,.50,.52);
+  sp*=.93+.09*vn(p*vec2(9.,26.));sp*=1.-.34*smoothstep(1.1,2.1,abs(p.x-2.));sp*=mix(.80,1.,smoothstep(1.,.25,p.y-top));
+  if(r>0)col*=1.-.30*smoothstep(.16,.0,top-p.y)*step(p.y,top)*smoothstep(.02,-.02,abs(p.x-2.)-hw+.09);float dr=top+.20+.075*sin(p.x*5.2+fr*2.)+.055*sin(p.x*11.+fr*5.);float ic=smoothstep(.012,-.012,p.y-dr);
+  vec3 cr=mix(vec3(1.,.985,.95),vec3(.97,.92,.88),smoothstep(top+.03,top+.07,p.y))*(1.-.22*smoothstep(dr-.05,dr,p.y));vec3 c=mix(sp,cr,ic);
+  vec2 sg=vec2(p.x*7.,(p.y-top)*7.);float h=hash(floor(sg)+fr*13.);vec2 sq=rot(h*6.)*(fract(sg)-.5);float sd=max(abs(sq.x)-.20,abs(sq.y)-.05);c=mix(c,pal(floor(h*3.99)),smoothstep(.03,-.03,sd)*step(.55,h)*step(top+.30,p.y)*.85);
+  col=mix(col,c*(.50+.55*G.y),smoothstep(.010,-.010,d));}
+ for(int i=0;i<16;i++){vec2 q=p-cell(i);if(abs(q.x)>.9||abs(q.y)>1.1||X[i].z<.01)continue;float l=X[i].x,s=X[i].y,e=E[i].w,fi=float(i);
+  float fk=sin(T*7.3+fi*2.1)*.5+sin(T*12.7+fi*4.)*.3;
+  // まわりへの光
+  vec2 fc=vec2(q.x,q.y+.20);col+=vec3(1.,.58,.24)*l*(.17+.02*fk+.25*e)*exp(-dot(fc,fc)*9.);
+  float bd=max(abs(q.x)-.060,max(-.05-q.y,q.y-.235));float hu=mod(fi*3.+floor(fi/4.),4.);
+  vec3 b=mix(vec3(1.,.98,.94),pal(hu),smoothstep(-.04,.04,sin((q.y*1.3+q.x*.9)*34.)));b*=(.60+.5*G.y)*(1.1-5.*abs(q.x+.015));b=mix(b,vec3(1.,.86,.55),l*smoothstep(.10,-.05,q.y)*.55);
+  col=mix(col,b,smoothstep(.008,-.008,bd)*X[i].z);
+  float wk=max(abs(q.x)-.009,max(-.10-q.y,q.y+.045));col=mix(col,vec3(.16,.10,.10),smoothstep(.006,-.006,wk)*X[i].z);
+  // 炎: しずく形
+  vec2 g=vec2(q.x+.018*fk*smoothstep(-.05,-.35,q.y),q.y+.185);g.y/=(1.+.10*fk+.35*e);float w=.075*smoothstep(-.17,.05,g.y)*smoothstep(.095,.03,g.y)*l;
+  float fd=abs(g.x)-w;float m=smoothstep(.014,-.014,fd)*step(.02,l)*step(-.17,g.y)*step(g.y,.095);
+  vec3 fl=mix(vec3(1.,.50,.14),vec3(1.,.88,.42),smoothstep(.9,.2,abs(g.x)/max(w,.001)));fl=mix(fl,vec3(1.,1.,.90),smoothstep(.055,.0,length(g-vec2(0.,.035))));fl=mix(fl,vec3(.36,.52,1.),.6*smoothstep(.055,.09,g.y));
+  col=mix(col,fl,m);
+  // けむり
+  if(s>.02){float y=-(q.y+.10);float x=q.x-.06*sin(y*9.-T*2.6+fi)*smoothstep(0.,.4,y);float sm=smoothstep(.05+.10*y,.0,abs(x))*smoothstep(-.02,.06,y)*smoothstep(1.0,.2,y+ (1.-s)*.4);col=mix(col,vec3(.86,.84,.90),sm*s*.55);}
+ }
+ // 紙吹雪
+ if(G.x>0.&&G.x<9.){for(int L=0;L<3;L++){float fL=float(L);vec2 z=uv*vec2(9.+fL*3.,9.+fL*3.);z.y-=G.x*(3.6+fL*.9)-fL*1.5;z.x+=.5*sin(T*1.1+fL+z.y*.35);vec2 id=floor(z);float h=hash(id+fL*31.);
+   vec2 q=rot(h*6.+T*(1.+h*3.))*(fract(z)-.5);q.y/=max(.25,abs(sin(T*(2.+h*3.)+h*9.)));float d=max(abs(q.x)-.17,abs(q.y)-.10);
+   col=mix(col,pal(floor(fract(h*17.)*3.99)),smoothstep(.03,-.03,d)*step(.62,h)*step(z.y,0.)*smoothstep(9.,6.5,G.x));}}
+ return col;
+}`,dt=>{const on=SEAT.slice(0,count());for(let k=0;k<16;k++){f[k]=PK.ease(f[k],lit[k]?1:0,dt,.12,.05);puff[k]*=Math.exp(-dt/1.1);PK.x[k*4]=f[k];PK.x[k*4+1]=puff[k];PK.x[k*4+2]=PK.ease(PK.x[k*4+2],on.includes(k)?1:0,dt,.15);}
+  pt=party?pt+dt:0;PK.g[0]=pt;PK.g[1]=PK.ease(PK.g[1],phase==='party'&&party?1:.28+.62*left()/16+(left()?.12:0),dt,.4);});
+light();
+</script>
+</body>
+</html>
