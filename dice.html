@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>DICE</title>
+<meta name="theme-color" content="#1c5a4a">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DICE">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// DICE — 16個のサイコロ = 16小節のワルツ。目の数 = その小節の音の数。6^16 = 2,821,109,907,456 曲。
+//   18世紀に流行った「サイコロ作曲」の遊びから。旋律は当時の譜面ではなく、下の和声と規則から作る (同じ小節・同じ目なら、いつも同じ節)。
+const $=PK.$,db=PK.store('ponkey_dice_v01'),ALL=6**16;
+const CH={G:[7,11,2],D:[2,6,9,0],C:[0,4,7]},BASS={G:43,D:38,C:48},PAH={G:[59,62,67],D:[60,62,66],C:[60,64,67]};
+const HAR='GGDDDDGGGCDGCGDG',START=[71,74,72,69,74,72,71,74,79,76,74,71,76,74,69,71];     // 和声と、各小節の出だしの音
+const SC=[7,9,11,0,2,4,6],inS=(p,s)=>s.includes(((p%12)+12)%12);                         // ト長調
+const RH=[[6],[4,2],[2,2,2],[2,2,1,1],[2,1,1,1,1],[1,1,1,1,1,1]];                        // 目の数 → 音の長さ (8分)
+const rnd=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+function near(p,dir,set){for(let i=1;i<13;i++)if(inS(p+i*dir,set))return p+i*dir;return p;}
+function bar(b,f){                                               // [位置(8分), 高さ, 長さ]
+  const r=rnd(b*97+f*1013+5),c=CH[HAR[b]],out=[];let t=0,p=START[b],dir=r()<.5?-1:1;
+  if(b===15){const e=[[[0,67,6]],[[0,71,4],[4,67,2]],[[0,71,2],[2,69,2],[4,67,2]],[[0,74,2],[2,71,2],[4,69,1],[5,67,1]],[[0,71,2],[2,72,1],[3,71,1],[4,69,1],[5,67,1]],[[0,74,1],[1,72,1],[2,71,1],[3,69,1],[4,66,1],[5,67,1]]];return e[f];}   // 終わりは、いつも主音へ
+  for(const l of RH[f]){if(t%2===0&&t){if(p>79)dir=-1;else if(p<67)dir=1;else if(r()<.35)dir*=-1;p=near(p,dir,c);}out.push([t,p,l]);t+=l;}
+  out.forEach((n,i)=>{if(n[0]%2){const a=out[i-1][1],z=i+1<out.length?out[i+1][1]:START[(b+1)%16],d=z===a?(r()<.5?1:-1):Math.sign(z-a);n[1]=Math.abs(z-a)>4?near(near(a,d,SC),d,SC):near(a,d,SC);if(n[1]===z&&Math.abs(z-a)<3)n[1]=near(z,d,SC);}});   // 裏の音は、つなぎの音
+  return out;
+}
+const num=a=>a.reduce((n,v)=>n*6+v,0)+1,fromNum=n=>{const a=[];n-=1;for(let i=0;i<16;i++){a.unshift(n%6);n=Math.floor(n/6);}return a;};
+const ok=n=>Number.isSafeInteger(n)&&n>=1&&n<=ALL,fromHash=()=>{const n=+location.hash.slice(1);return location.hash.length>1&&ok(n)?n:0;};
+const roll=()=>Math.random()*6|0;let D=fromNum(fromHash()||(ok(db.get({n:0}).n)?db.get({n:0}).n:0)||num(Array.from({length:16},roll)));
+let gen=0,playing=false,now=-1,busy=0;
+const spin=new Float32Array(16),ang=new Float32Array(16).map(()=>(Math.random()-.5)*.5),aTo=ang.slice(),face=Float32Array.from(D);
+const save=()=>{db.set({n:num(D)});if(location.hash)history.replaceState(null,'',location.pathname+location.search);};
+function throwDie(k,wait=0,v=(D[k]+1+(Math.random()*5|0))%6){   // 1個だけなら、必ず違う目
+  const g=++tick[k];setTimeout(()=>{if(g!==tick[k])return;D[k]=v;spin[k]=1;aTo[k]=ang[k]+(Math.random()<.5?-1:1)*(4+Math.random()*3);save();ui();
+    PK.note(k,'wood',70+(k%5),{vel:.4,color:[255,226,160],glow:.6});PK.sound('wood',77,{at:performance.now()+110,vel:.24});PK.sound('wood',74,{at:performance.now()+210,vel:.14});},wait);
+}
+const tick=new Int32Array(16);
+function rollAll(){PK.audio();for(let k=0;k<16;k++)throwDie(k,k*45,roll());PK.hint('A new waltz. Nobody has probably ever heard this one.');}
+const E8=205;
+const clk=PK.clock(()=>E8,(n,at)=>{                              // 8分音符ごと。2回くり返して終わる
+  const N=n%96,b=N/6|0,q=N%6,g=gen;
+  if(n>=192){clk.stop();setTimeout(()=>{if(g===gen){halt();PK.hint('Roll again, or tap one die to change one bar.');}},Math.max(0,at-performance.now())+700);
+    PK.sound('bass',43,{at,vel:.6});[55,59,62,67].forEach((p,i)=>PK.sound('pluck',p,{at:at+i*22,vel:.4}));PK.note(15,'glass',79,{at,vel:.45,color:[255,226,160]});return;}
+  const h=HAR[b];
+  if(q===0){PK.sound('bass',BASS[h]-(b%2&&HAR[b-1]===h&&h!=='C'?5:0),{at,vel:.6});setTimeout(()=>{if(g===gen){now=b;ui();}},Math.max(0,at-performance.now()));}
+  else if(q%2===0)PAH[h].forEach(p=>PK.sound('pluck',p,{at,vel:.2}));
+  const m=bar(b,D[b]).find(x=>x[0]===q);if(m)PK.note(b,'mallet',m[1]+(n>=96?12:0),{at,vel:q===0?.8:.62,color:[255,214,130]});
+  if(m&&n>=96)PK.sound('box',m[1],{at,vel:.35});
+});
+function start(){PK.audio();gen++;playing=true;clk.start(120);PK.hint('Pips are notes: one pip, one long note. Six pips, six quick ones.');ui();}
+function halt(){gen++;playing=false;now=-1;clk.stop();ui();}
+PK.mount({title:'DICE',palette:['1f6a56','174f43','2f8068','123d36','07201c'],ink:'fff4d8',hint:'Each die is one bar. Tap to roll it.',
+  foot:`<style>#no{font:900 clamp(19px,6vw,25px)/1.2 Arial,sans-serif;letter-spacing:-.8px}#of{font-size:11px;opacity:.8}</style>
+  <div class="row"><div><div id="no"></div><div id="of">of ${ALL.toLocaleString('en-US')} waltzes</div></div><button class="txt" id="link">Copy link</button></div>
+  <div class="row" style="margin-top:8px"><button class="pill" id="roll" style="background:#0000;color:#fff4d8;box-shadow:inset 0 0 0 1.500px #fff4d8">Roll all</button><button class="pill" id="go" style="color:#123d36"></button></div>`,
+  down(k){throwDie(k);},stop(){halt();},led:k=>k===now?[70,46,14]:[1+D[k],4+D[k]*2,3+D[k]]});
+$('go').onclick=()=>playing?halt():start();$('roll').onclick=rollAll;
+$('link').onclick=async()=>{const u=location.origin+location.pathname+'#'+num(D);try{await navigator.clipboard.writeText(u);PK.msg('Link copied. Whoever opens it gets this waltz.');}catch(_){PK.msg(u);}};
+addEventListener('hashchange',()=>{const n=fromHash();if(n){halt();D=fromNum(n);db.set({n});ui();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)halt();});
+function ui(){$('no').textContent='No. '+num(D).toLocaleString('en-US');$('go').textContent=playing?'Stop':'Play';}
+PK.fall=.28;
+PK.art(`
+// X = (目 0-5, ころがり 1→0, 角度, 演奏中 0-1)
+float pip(vec2 z,float f){float d=9.;f=floor(f+.5);vec2 a=abs(z);
+ if(f<.5)return length(z)-.082;
+ if(mod(f,2.)<.5)d=length(z)-.058;                                         // 3・5 の まんなか (1 は上)
+ d=min(d,min(length(z-vec2(.15,-.15)),length(z+vec2(.15,-.15)))-.056);     // 2 からの対角
+ if(f>2.5)d=min(d,length(a-.15)-.056);
+ if(f>4.5)d=min(d,length(vec2(a.x-.15,z.y))-.056);
+ return d;}
+vec3 paint(vec2 uv,vec2 p){
+ // フェルトの卓
+ vec3 col=mix(C[1],C[0],.5+.5*vn(p*.7));col=mix(col,C[2],.35*exp(-dot(p-vec2(1.6,1.4),p-vec2(1.6,1.4))*.12));col*=.93+.14*vn(vec2(p.x*60.+p.y*9.,p.y*70.));col+=.035*(hash(floor(p*150.))-.5);
+ float fr=rbox(p-2.,2.24,.22);col+=vec3(.95,.78,.42)*(.42*exp(-sq((fr)*70.))+.22*exp(-sq((fr-.07)*110.)));col*=1.-.30*smoothstep(0.,1.4,fr);
+ for(int i=0;i<16;i++){vec4 x=X[i];float r=x.y,h=4.*r*(1.-r)*step(.001,r),e=E[i].w;vec2 q=p-cell(i)+vec2(0.,.30*h);
+  vec2 qs=p-cell(i)-vec2(.05+.10*h,.08+.16*h);if(dot(q,q)>.75&&dot(qs,qs)>.75)continue;
+  float cs=cos(x.z),sn=sin(x.z);mat2 m=mat2(cs,-sn,sn,cs);float s=1.+.22*h;
+  col*=1.-(.52-.22*h)*smoothstep(.12+.12*h,-.10,rbox(m*qs,.33*s,.10));
+  col+=vec3(1.,.76,.36)*x.w*.38*exp(-max(rbox(m*q,.33,.10),0.)*7.);
+  // 横の面 (少し斜め上から)
+  vec2 z=m*q/s;float sd=rbox(m*(q-vec2(0.,.055))/s,.33,.10);vec3 sc=mix(vec3(.72,.62,.46),vec3(.50,.40,.28),smoothstep(-.1,.4,q.y));col=mix(col,sc,smoothstep(.010,-.010,sd*s));
+  float d=rbox(z,.33,.10);if(d<.02){vec3 iv=mix(vec3(1.,.975,.90),vec3(.90,.84,.70),smoothstep(-.4,.45,q.x*.4+q.y));iv*=.965+.05*vn(z*9.+float(i)*4.);
+   iv+=.16*exp(-sq((d+.035)*34.))*step(q.x+q.y,0.);iv*=1.-.13*smoothstep(.09,.02,-d);
+   iv=mix(iv,vec3(1.,.80,.42),clamp(e*.55+x.w*.22,0.,.8));
+   float pd=pip(z,x.x);vec3 pc=x.x<.5?vec3(.80,.12,.10):vec3(.10,.13,.14);pc=mix(pc,pc+.32,smoothstep(-.02,.05,dot(z,vec2(0.,1.))*0.+pd+.03)*.4);
+   iv=mix(iv,pc,smoothstep(.010,-.008,pd)*(1.-.5*step(.45,r)));iv+=.22*exp(-sq((pd-.012)*90.))*smoothstep(-.3,.3,q.y);
+   col=mix(col,iv,smoothstep(.010,-.010,d*s));}}
+ return col;
+}`,dt=>{for(let k=0;k<16;k++){if(spin[k]>0){spin[k]=Math.max(0,spin[k]-dt*2.1);face[k]=spin[k]>.38?(Math.floor(performance.now()/60)+k*3)%6:D[k];if(!spin[k])aTo[k]=ang[k]=(aTo[k]%6.2832+9.4248)%6.2832-3.1416;}else face[k]=D[k];
+  ang[k]+=(aTo[k]-ang[k])*Math.min(1,dt*6);PK.x[k*4]=face[k];PK.x[k*4+1]=spin[k];PK.x[k*4+2]=ang[k];PK.x[k*4+3]+=((k===now?1:0)-PK.x[k*4+3])*Math.min(1,dt*10);}});
+ui();
+</script>
+</body>
+</html>
