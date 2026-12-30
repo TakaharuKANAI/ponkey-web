@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>GARDEN</title>
+<meta name="theme-color" content="#dfe9c6">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GARDEN">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// GARDEN — 鍵に種をまくと、芽 → つぼみ → 花と育ち、咲いているあいだだけ自分のリズムで歌う。
+// 咲き終わると綿毛になって、となりの空いた鍵へ種を飛ばす。だから、放っておいても庭が移り変わり、曲も変わり続ける。
+//   空の鍵をタップ = 種をまく / 育ち途中をタップ = 水をやる (1段すすむ) / 花をタップ = 摘む (歌って、種を2つ飛ばす)
+// 1歩 = 1小節。300回の試算で全滅しない育ち方 (life 5・sow .7)。減りすぎたら必ず飛ばし、混みすぎたら控える。
+const BPM=84,E8=60000/BPM/2,BAR=E8*8,LIFE=5;
+const COL=[[255,112,92],[255,176,60],[255,222,96],[250,140,190],[176,120,255],[110,160,255],[96,214,190],[255,250,232]];
+const DAY=PK.scale(50,[0,2,4,7,9]),NIGHT=PK.scale(47,[0,3,5,7,10]);    // 昼 D メジャー / 夜 B マイナー (同じ音の並びなので、切り替わっても濁らない)
+const RHY=[[8,0],[6,2],[5,1],[8,4],[3,0],[7,3],[4,1],[6,5]];             // 花の種類 → 何拍(8分)ごとに・どこから歌うか
+const nb=k=>[k%4>0?k-1:-1,k%4<3?k+1:-1,k-4,k+4].filter(j=>j>=0&&j<16);
+const g=Array(16).fill(null);                 // {a:年齢(小節) L:咲く長さ s:種類 t:生まれた時刻}
+const stage=p=>!p?0:p.a<1?1:p.a<2?2:p.a<3?3:p.a<3+p.L?4:5;
+const db=PK.store('ponkey_garden_v01');
+function sow(k,s){if(!g[k])g[k]={a:0,L:LIFE+(Math.random()*4|0),s:s==null?Math.random()*8|0:s};}
+function spread(k,n){const e=nb(k).filter(j=>!g[j]);let c=0;while(n-->0&&e.length){const j=e.splice(Math.random()*e.length|0,1)[0];sow(j,Math.random()<.7?g[k].s:null);c++;}return c;}
+let night=0;
+const tune=d=>(night>.5?NIGHT:DAY)(d);
+
+PK.mount({title:'GARDEN',palette:['dfe9c6','ffe39a','b9dcea','f6c9cc','20301f'],
+  hint:'Tap a key to plant a seed. Flowers sing, then scatter seeds of their own.',
+  foot:`<div class="row"><span id="stat" aria-live="off"></span><div style="display:flex;gap:22px"><button class="txt" id="clear">Clear</button><button class="pill" id="scatter">Scatter seeds</button></div></div>`,
+  down(k){const p=g[k],st=stage(p),d=PK.degOf(k);
+    if(!st){sow(k);PK.note(k,'wood',76,{vel:.4,color:COL[g[k].s],strike:false,glow:.5});}
+    else if(st<4){p.a=Math.floor(p.a)+1;PK.note(k,'mallet',tune(d)+12,{vel:.4,color:[150,220,255],glow:.7});}
+    else{[0,2,4].forEach((x,i)=>PK.note(i?null:k,'glass',tune(Math.min(15,d+x)),{at:performance.now()+i*90,vel:.6,color:COL[p.s]}));spread(k,2);p.a=99;}
+    save();},
+  stop(){g.fill(null);save();},
+  led:k=>{const st=stage(g[k]);return st?COL[g[k].s].map(v=>v*[0,.03,.06,.1,.2,.05][st]):null;}});
+const save=()=>db.set({g:g.map(p=>p&&[Math.min(p.a,9),p.L,p.s])});
+const old=db.get({}).g;
+if(Array.isArray(old)&&old.length===16&&old.some(Boolean))old.forEach((p,k)=>{if(Array.isArray(p)&&p.every(Number.isFinite))g[k]={a:p[0],L:p[1],s:p[2]&7};});
+else [[5,3],[6,0],[9,2]].forEach(([k,s],i)=>{sow(k,s);g[k].a=2+i*.5;});
+function grow(){                                // 1小節ごと
+  const n=g.filter(Boolean).length,p1=n<=2?1:n>=12?.3:.7,sp=[];
+  for(let k=0;k<16;k++){const p=g[k];if(!p)continue;p.a++;
+    if(p.a>2&&nb(k).filter(j=>g[j]).length>=3)p.a+=.5;                // 混みあうと早く終わる
+    if(stage(p)===5&&!p.sp){p.sp=1;sp.push([k,(Math.random()<p1?1:0)+(Math.random()<p1?1:0)]);}
+    if(p.a>=3+p.L+2)g[k]=null;}
+  sp.forEach(([k,c])=>{if(g[k])spread(k,c);});save();
+}
+const clk=PK.clock(()=>E8,(n,at)=>{
+  if(n%8===0&&n)setTimeout(grow,Math.max(0,at-performance.now()));
+  const bl=[];for(let k=0;k<16;k++)if(stage(g[k])===4&&(n-RHY[g[k].s][1]+800)%RHY[g[k].s][0]===0)bl.push(k);
+  // 同時に歌うのは3つまで (回りもちで休む)
+  bl.sort((a,b)=>((a*7+n)%16)-((b*7+n)%16)).slice(0,3).forEach((k,i)=>{const d=PK.degOf(k);
+    PK.note(k,night>.5?'soft':d<5?'mallet':g[k].s%2?'pluck':'glass',tune(d),{at:at+i*12,vel:(n%8===0?.62:.46)-(night*.1),dur:.35,color:COL[g[k].s]});});
+  // 低い支え: 4小節に1度ずつ動く
+  if(n%16===0&&bl.length+g.filter(p=>stage(p)===4).length)PK.sound('soft',tune([0,3,1,2][(n/16)%4])-12,{at,vel:.5,dur:2.4});
+});
+clk.start();
+PK.$('scatter').onclick=()=>{PK.audio();const e=[...Array(16).keys()].filter(k=>!g[k]);for(let i=0;i<4&&e.length;i++)sow(e.splice(Math.random()*e.length|0,1)[0]);PK.sound('wood',76,{vel:.4});save();};
+PK.$('clear').onclick=()=>{g.fill(null);save();};
+const sz=new Float32Array(16),dayP=['dfe9c6','ffe39a','b9dcea','f6c9cc'].map(PK.rgb),nightP=['232c52','4b3f7e','1d3f5c','5a3a68'].map(PK.rgb);
+PK.fall=.3;
+PK.art(`
+// 花: X = (育ち 0-1, 種類, ゆれ, 綿毛)
+vec3 paint(vec2 uv,vec2 p){
+ float nt=G.x;vec3 col=ground(uv,3.4);
+ // 夜の星
+ vec2 sg=uv*38.;float st=hash(floor(sg));col+=nt*step(.965,st)*exp(-dot(fract(sg)-.5,fract(sg)-.5)*60.)*(.5+.5*sin(T*1.5+st*90.));
+ vec2 w=p+.02*vec2(sin(p.y*3.+T*.4),cos(p.x*3.-T*.35));
+ // 土: 鍵ごとの丸い畝が、となりとゆるくつながる
+ float d=9.;for(int i=0;i<16;i++)d=smn(d,length(w-cell(i))-.40,.22);
+ col=mix(col,film(uv.y*.4+d+T*.01),.7*exp(-max(d,0.)*9.)*(1.-.6*nt));
+ col=mix(col,vec3(1.,.99,.92),.6*exp(-pow((d-.018)*46.,2.))*(1.-.6*nt));
+ vec3 so=vec3(.125,.165,.12)*(1.-.35*nt)*(.8+.5*vn(p*9.))+.05*vn(p*30.);
+ col=mix(col,so,smoothstep(.014,-.018,d));
+ for(int i=0;i<16;i++){float a=X[i].x;if(a<.01)continue;
+  float e=E[i].w,k=X[i].y,fi=float(i);vec2 q=w-cell(i);float r=length(q);if(r>.75)continue;
+  q=rot(sin(T*.7+fi*2.)*.12+e*.35)*q;float an=atan(q.y,q.x);r=length(q);
+  vec3 c=E[i].rgb;
+  // 葉
+  float lf=smoothstep(.12,.5,a)*(1.-smoothstep(.0,1.,X[i].w)*.6);
+  float la=abs(sin(an*1.5+fi));float ld=r-lf*(.16+.26*pow(la,3.));col=mix(col,mix(vec3(.20,.42,.22),vec3(.52,.70,.34),r*2.),smoothstep(.012,-.012,ld)*step(.02,lf)*(1.-.35*nt));
+  // 花びら (種類で枚数と形が変わる)
+  float n=k<1.?5.:k<2.?8.:k<3.?6.:k<4.?5.:k<5.?7.:k<6.?4.:k<7.?6.:12.,bl=smoothstep(.55,1.,a)*(1.-X[i].w);
+  float pet=pow(abs(cos(an*n*.5)),k<3.5?.7:1.5),R1=(.10+.07*smoothstep(.3,.6,a)*(1.-X[i].w))+bl*(.10+.19*pet)+.05*e*bl;
+  float fd=r-R1*smoothstep(.25,.55,a);
+  vec3 fc=mix(c*.72,min(c*1.08+.06,1.),smoothstep(.05,.36,r));fc*=.86+.2*pet;fc=mix(fc,vec3(1.,.99,.93),.55*e);
+  col*=1.-.4*bl*smoothstep(.1,-.04,length(q-vec2(.03,.07))-R1);
+  col=mix(col,fc,smoothstep(.014,-.012,fd)*step(.3,a)*(1.-X[i].w));
+  if(bl>.05){float cd=r-.085*bl;col=mix(col,mix(vec3(.98,.80,.25),vec3(.35,.16,.10),k==1.||k==4.||k==6.?0.:1.)*(.85+.4*vn(q*40.)),smoothstep(.01,-.01,cd));}
+  // 種・芽
+  if(a<.34)col=mix(col,vec3(.93,.86,.66),smoothstep(.012,-.012,length(q*vec2(1.,1.35))-.05-.05*a)*smoothstep(.06,.16,a));
+  // 綿毛
+  float wf=X[i].w;if(wf>.02){float sp=pow(abs(cos(an*9.+.4*sin(r*20.))),14.);float ring=smoothstep(.30,.27,r)*smoothstep(.03,.06,r);col=mix(col,vec3(1.,.99,.95),wf*ring*(.14+.7*sp));col=mix(col,vec3(1.),wf*exp(-pow((r-.27)*40.,2.))*pow(abs(cos(an*9.)),3.)*.9);}
+  col=mix(col,c,.35*e*exp(-max(r-.3,0.)*7.));
+ }
+ return col;
+}`,(dt,t,now)=>{
+  const cyc=(t%180)/180;night=PK.clamp((Math.sin(cyc*Math.PI*2-1)-.35)*4,0,1);PK.g[0]=night;     // 3分で1日
+  for(let i=0;i<4;i++)for(let j=0;j<3;j++)PK.pal[i*3+j]=(dayP[i][j]+(nightP[i][j]-dayP[i][j])*night)/255;
+  PK.$('phone').style.color=night>.5?'#fffbe6':'';document.documentElement.style.setProperty('--ink',night>.5?'#fffbe6':'#20301f');document.documentElement.style.setProperty('--ivory',night>.5?'#20301f':'#fffbe6');
+  for(let k=0;k<16;k++){const s=stage(g[k]),to=[0,.2,.42,.62,1,1][s];sz[k]=PK.ease(sz[k],to,dt,.45,.25);PK.x[k*4]=sz[k];if(g[k]){PK.x[k*4+1]=g[k].s;if(PK.env[k]<.05)PK.col[k]=COL[g[k].s];}PK.x[k*4+3]=PK.ease(PK.x[k*4+3],s===5?1:0,dt,.5,.3);}
+  const b=g.filter(p=>stage(p)===4).length,n=g.filter(Boolean).length,x=n?`${b} singing`:'Empty bed';if(PK.$('stat').textContent!==x)PK.$('stat').textContent=x;
+});
+</script>
+</body>
+</html>
