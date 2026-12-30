@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>DAILY</title>
+<meta name="theme-color" content="#f6d9c4">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DAILY">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+<style>#hist{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding-bottom:12px}#hist .g{display:flex;gap:2px;justify-content:center;padding:6px 2px;border-bottom:2px solid transparent}#hist .now{border-color:currentColor}
+#hist i{width:9px;height:9px;border-radius:50%;border:1.5px solid rgba(42,33,54,.32);box-sizing:border-box}#hist .v2{background:var(--c);border-color:var(--c)}#hist .v1{background:linear-gradient(90deg,var(--c) 50%,transparent 50%);border-color:var(--c)}.txt:disabled{opacity:.4}</style>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// DAILY — 毎日1つ、4つの音の節を当てる。世界中どこでも、その日の節は同じ (端末の日付で決まる)。
+//   下の2段 = 8つの音。1段目 = いま入れている4つ。2段目 = 直前の答え合わせ (満月 = 場所も合い / 半月 = 別の場所にある / 空 = 無い)。
+//   6回まで。本物の節は3回まで聞ける。終わったら結果を文字で写せる (答えは入らない)。
+const $=PK.$,db=PK.store('ponkey_daily_v01'),S=db.get({day:0,g:[],heard:0,streak:0,last:0,won:0,played:0});
+const DAY0=Date.UTC(2026,11,31),today=()=>{const d=new Date();return Math.floor((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-DAY0)/864e5)+1;};
+const SEMI=[60,62,64,65,67,69,71,72],NAME=['C','D','E','F','G','A','B','C'];
+const COL=[[236,84,70],[244,146,52],[240,200,60],[98,184,96],[52,176,196],[76,112,228],[150,92,214],[236,96,150]];
+const keyOf=n=>n<4?12+n:4+n;                     // 低い4つ = いちばん下の段、高い4つ = その上
+const nOf=k=>k>=12?k-12:k>=8?k-4:-1;
+function tune(seed){                            // 歌える節だけ: 1歩は4段まで、同じ音ばかりにしない、終わりは落ち着く音
+  let s=seed*2654435761>>>0;const R=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+  for(;;){const a=[R()*8|0];while(a.length<4){const d=(R()*9|0)-4,x=a[a.length-1]+d;if(x>=0&&x<8)a.push(x);}
+    if(new Set(a).size>=3&&[0,2,4,7].includes(a[3]))return a;}
+}
+function judge(g,a){                            // 同じ音が2つある場合も数を合わせる
+  const r=[0,0,0,0],rest={};a.forEach((x,i)=>{if(g[i]===x)r[i]=2;else rest[x]=(rest[x]||0)+1;});
+  g.forEach((x,i)=>{if(!r[i]&&rest[x]){r[i]=1;rest[x]--;}});return r;
+}
+let free=false,ans=[],G=[],cur=[],heard=0,over=false,busy=0,rev=[-1,-1,-1,-1],gen=0;
+const know=()=>{const m=Array(8).fill(-1);for(const g of G){const r=judge(g,ans);g.forEach((x,i)=>m[x]=Math.max(m[x],r[i]));}return m;};
+function load(){
+  gen++;cur=[];busy=0;
+  if(free){ans=tune(Math.random()*1e9|0);G=[];heard=0;}
+  else{const d=today();if(S.day!==d){S.day=d;S.g=[];S.heard=0;db.set(S);}ans=tune(d);G=S.g=Array.isArray(S.g)?S.g.filter(g=>Array.isArray(g)&&g.length===4&&g.every(x=>x>=0&&x<8)).slice(0,6):[];heard=S.heard|0;}
+  over=G.length>=6||(G.length>0&&G[G.length-1].join()===ans.join());rev=G.length?judge(G[G.length-1],ans):[-1,-1,-1,-1];say();ui();
+}
+const say=t=>PK.hint(t||(over?(G[G.length-1].join()===ans.join()?`You got it in ${G.length}. ${free?'':(S.streak>1?`${S.streak} days in a row. `:'')+'A new tune tomorrow.'}`:`It was ${ans.map(x=>NAME[x]).join(' ')}. ${free?'':'A new tune tomorrow.'}`):G.length?`${6-G.length} ${G.length===5?'try':'tries'} left. Full moon: right. Half: in the tune, other place.`:'Find today’s four-note tune. Listen, then play it on the lower eight keys.'));
+const play=(a,t0,gap,tone,hide)=>a.forEach((x,i)=>PK.note(hide?i:keyOf(x),tone,SEMI[x],{at:t0+i*gap,vel:.7,color:hide?[255,250,235]:COL[x],strike:!hide}));
+PK.mount({title:'DAILY',palette:['f6d9c4','f4b9b4','cfd9f2','fae6b8','2a2136'],hint:' ',
+  foot:`<div id="hist" aria-label="Your tries"></div>
+  <div class="row"><button class="txt" id="hear"></button><button class="txt" id="undo">Undo</button><button class="txt" id="share">Copy result</button><button class="pill" id="mode"></button></div>`,
+  down(k){
+    const n=nOf(k),now=performance.now();if(n<0){if(k<4&&cur.length)play(cur,now,260,'mallet');else if(G.length)play(G[G.length-1],now,260,'mallet');return;}
+    PK.note(k,'mallet',SEMI[n],{vel:.75,color:COL[n]});if(over||now<busy||cur.length>=4)return;
+    cur.push(n);if(cur.length===4){const g=gen;clearTimeout(tm);tm=setTimeout(()=>{if(g===gen&&cur.length===4)submit();},1000);}ui();},
+  stop(){gen++;busy=0;cur=[];ui();},led:k=>{const n=nOf(k);if(n>=0){const m=know()[n];return m===0?null:COL[n].map(v=>v*(m>0?.3:.09));}
+    if(k<4)return cur[k]!=null?COL[cur[k]].map(v=>v*.4):[6,6,9];const r=rev[k-4];return r===2?[110,100,70]:r===1?[34,28,12]:null;}});
+let tm=0;                                       // 4つ目を入れてから1秒は Undo で直せる
+function submit(){
+  busy=performance.now()+1500;
+  const r=judge(cur,ans),gg=cur,g=gen;G.push(gg);if(!free){S.heard=heard;db.set(S);}
+  rev=[-1,-1,-1,-1];const t0=performance.now();
+  gg.forEach((x,i)=>setTimeout(()=>{if(g!==gen)return;rev[i]=r[i];PK.note(4+i,r[i]===2?'glass':r[i]===1?'soft':'wood',r[i]?SEMI[x]+(r[i]===2?12:0):64,{vel:r[i]===2?.6:.4,dur:.25,color:r[i]===2?[255,236,170]:[150,140,150],strike:r[i]===2});},i*240));
+  setTimeout(()=>{if(g!==gen)return;cur=[];busy=0;const win=r.every(v=>v===2);over=win||G.length>=6;
+    if(over){if(!free){S.played++;if(win){S.won++;S.streak=S.last===S.day-1?S.streak+1:1;S.last=S.day;}else S.streak=0;db.set(S);}
+      const t=performance.now()+300;if(win){play(ans,t,200,'mallet');play(ans,t+900,200,'glass');[0,4,7,12].forEach((s,i)=>PK.sound('soft',48+s,{at:t+1750+i*20,vel:.4,dur:1.2}));}else play(ans,t,420,'mallet');}
+    say();ui();},1150);
+}
+const left=()=>3-heard;
+$('hear').onclick=()=>{PK.audio();const now=performance.now();if(now<busy||cur.length===4&&!over)return;if(over){play(ans,now+100,360,'mallet');return;}if(left()<=0)return;heard++;if(!free){S.heard=heard;db.set(S);}play(ans,now+150,420,'mallet',true);busy=now+1900;ui();};
+$('undo').onclick=()=>{if(performance.now()<busy)return;clearTimeout(tm);cur.pop();ui();};
+$('share').onclick=async()=>{const t=`PONKEY DAILY ${S.day}  ${G[G.length-1].join()===ans.join()?G.length:'–'}/6\n${G.map(g=>judge(g,ans).map(v=>['🌑','🌗','🌕'][v]).join('')).join('\n')}\nListened ${heard}×`;
+  try{await navigator.clipboard.writeText(t);PK.msg('Copied. It doesn’t give the answer away.');}catch(_){PK.msg('Couldn’t copy here.');}};
+$('mode').onclick=()=>{PK.audio();free=!free;load();};
+function ui(){
+  $('hist').innerHTML=Array.from({length:6},(_,i)=>`<span class="g${i===G.length&&!over?' now':''}">${[0,1,2,3].map(j=>{const g=G[i];if(!g)return'<i></i>';const v=judge(g,ans)[j];return`<i class="v${v}" style="--c:rgb(${COL[g[j]]})"></i>`;}).join('')}</span>`).join('');
+  $('hear').textContent=over?'Hear it again':`Listen (${left()} left)`;$('hear').disabled=!over&&left()<=0;$('undo').style.display=over?'none':'';$('share').style.display=over&&!free?'':'none';
+  $('mode').textContent=free?'Back to today':'Practice';}
+const fill=new Float32Array(16),st=new Float32Array(16);PK.fall=.22;
+PK.art(`
+// X = (種類 0=音 1=入力 2=月, 色の番号, 満ち具合・分かったこと, 出ている)
+vec3 nc(float i){return i<.5?vec3(.93,.33,.27):i<1.5?vec3(.96,.57,.20):i<2.5?vec3(.94,.78,.24):i<3.5?vec3(.38,.72,.38):i<4.5?vec3(.20,.69,.77):i<5.5?vec3(.30,.44,.89):i<6.5?vec3(.59,.36,.84):vec3(.93,.38,.59);}
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=ground(uv,5.1);
+ float pd=rbox(vec2(p.x-2.,(p.y-1.)*2.)*vec2(1.,1.),2.02,.5);
+ vec2 pq=abs(p-vec2(2.,1.))-vec2(2.04,1.02)+.4;pd=length(max(pq,0.))+min(max(pq.x,pq.y),0.)-.4;
+ col*=1.-.20*smoothstep(.2,-.06,length(max(abs(p-vec2(2.04,1.10))-vec2(2.04,1.02)+.4,0.))-.4);
+ vec3 sky=mix(vec3(.13,.11,.23),vec3(.27,.19,.36),vn(p*.8+T*.03));vec2 sg=p*7.;float hh=hash(floor(sg));sky+=step(.93,hh)*exp(-dot(fract(sg)-.5,fract(sg)-.5)*110.)*(.35+.3*sin(T+hh*60.));
+ col=mix(col,sky,smoothstep(.012,-.012,pd));
+ for(int i=0;i<16;i++){vec2 q=p-cell(i);if(dot(q,q)>.6)continue;float ty=X[i].x,v=X[i].z,o=X[i].w,e=E[i].w,r=length(q);
+  if(ty<.5){                                     // 音: 釉薬のかかった丸い器
+   vec3 m=nc(X[i].y);float no=1.-smoothstep(-.05,-.6,v);float dead=o;
+   float R1=.40+.022*e-.05*dead;col*=1.-.25*smoothstep(.14,-.08,length(q-vec2(.03,.08))-R1);
+   float z=sqrt(max(0.,1.-r*r/(R1*R1)));vec3 n=vec3(q/R1,z);float li=clamp(dot(n,normalize(vec3(-.4,-.6,.7))),0.,1.);
+   vec3 cl=mix(m,mix(vec3(dot(m,vec3(.33))),col,.65),dead*.88);
+   float dr=.24+.05*sin(atan(q.y,q.x)*5.+X[i].y*2.)+.03*sin(atan(q.y,q.x)*9.);
+   vec3 c=cl*(.60+.52*li);c=mix(c,cl*1.18+.05,smoothstep(.02,-.05,r-dr)*.55);c+=film(r*2.+X[i].y*.13)*.10*(1.-z);
+   c+=.65*smoothstep(.075,.03,length((q-vec2(-.13,-.18))*vec2(1.,1.4)))*(1.-.6*dead);c=mix(c,vec3(1.,.98,.92),.5*e);
+   col=mix(col,c,smoothstep(.010,-.010,r-R1));
+   float rg=abs(r-R1-.045)-.013;col=mix(col,C[4],smoothstep(.008,-.008,rg)*step(.5,v)*(v>1.5?1.:step(0.,sin(atan(q.y,q.x)*12.))));
+  }else if(ty<1.5){                              // いま入れている4つ
+   vec3 m=nc(X[i].y);float R1=.31*o;float g=abs(r-.33)-.010;sky=vec3(.62,.56,.74);col=mix(col,sky,smoothstep(.01,-.01,g)*.75*(1.-o));
+   col+=m*.35*o*exp(-max(r-R1,0.)*8.)*step(R1,r);float z=sqrt(max(0.,1.-r*r/max(R1*R1,1e-4)));vec3 c=m*(.70+.45*z);c+=.6*smoothstep(.06,.02,length(q-vec2(-.10,-.13)*o));c=mix(c,vec3(1.),.45*e);
+   col=mix(col,c,smoothstep(.010,-.010,r-R1)*step(.02,o));
+   col+=vec3(1.,.96,.86)*e*.5*exp(-max(abs(r-.33),0.)*12.);
+  }else{                                         // 月: 満ち = 正しい
+   float R1=.27;float f=v*.5*o;vec3 dk=vec3(.24,.20,.34);vec3 c=mix(dk*.6,dk,.5+.5*o);
+   float z=sqrt(max(0.,1.-r*r/(R1*R1)));float a=(1.-f)*3.1416;float li=f<.02?0.:smoothstep(-.06,.08,-q.x/R1*sin(a)+z*cos(a));if(f>.98)li=1.;
+   vec3 mo=mix(vec3(1.,.95,.78),vec3(.90,.80,.60),smoothstep(.4,.75,vn(q*11.+float(i)*4.)))*(.72+.32*z);
+   c=mix(c,mo,li);col+=vec3(1.,.9,.6)*.30*f*f*exp(-max(r-R1,0.)*8.)*step(R1,r);col=mix(col,c,smoothstep(.010,-.010,r-R1)*(.55+.45*o));}
+ }
+ return col;
+}`,dt=>{const m=know();for(let k=0;k<16;k++){const n=nOf(k),i=k*4;
+  if(n>=0){PK.x[i]=0;PK.x[i+1]=n;PK.x[i+2]=m[n];fill[k]=PK.ease(fill[k],m[n]===0?1:0,dt,.25);}
+  else if(k<4){PK.x[i]=1;if(cur[k]!=null)PK.x[i+1]=cur[k];fill[k]=PK.ease(fill[k],cur[k]!=null?1:0,dt,.05,.12);}
+  else{PK.x[i]=2;const r=rev[k-4];if(r>=0)st[k]=PK.ease(st[k],r,dt,.12);else st[k]=PK.ease(st[k],0,dt,.08);PK.x[i+2]=st[k];fill[k]=PK.ease(fill[k],r>=0?1:0,dt,.1);}
+  PK.x[i+3]=fill[k];}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!free&&S.day!==today())load();});
+load();
+</script>
+</body>
+</html>

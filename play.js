@@ -27,7 +27,10 @@ PK.mount=function(app){
   for(let k=0;k<16;k++){
     const c=document.createElement('div');c.className='cell';c.setAttribute('role','button');c.setAttribute('aria-label','Key '+(k+1));
     c.addEventListener('pointerdown',e=>{if(e.button)return;e.preventDefault();try{c.setPointerCapture(e.pointerId);}catch(_){}down(k,'s'+e.pointerId);});
-    for(const ev of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(ev,e=>up(k,'s'+e.pointerId));
+    for(const ev of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(ev,e=>{const s='s'+e.pointerId;if(held.has(s))up(held.get(s),s);});
+    if(app.slide)c.addEventListener('pointermove',e=>{      // 滑らせて弾く: 指が隣の鍵へ入ったら、そこを押したことにする
+      const s='s'+e.pointerId;if(!held.has(s))return;const r=b.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*4|0,y=(e.clientY-r.top)/r.height*4|0;
+      if(e.clientX<r.left||e.clientY<r.top||x>3||y>3)return;if(y*4+x!==held.get(s))down(y*4+x,s);});
     c.oncontextmenu=e=>e.preventDefault();
     b.appendChild(c);PK.cells.push(c);
   }

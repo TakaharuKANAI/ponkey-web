@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>BREEZE</title>
+<meta name="theme-color" content="#bfe3e6">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BREEZE">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// BREEZE — 風で鳴る琴 (エオリアンハープ)。指を滑らせると弦をはじける。手を離しても、風が通るたびに鳴る。
+//   段 = 4つの和音、列 = 低い弦 → 高い弦。どう滑らせても和音の中の音しか出ない。
+//   風は左から右へ、ときどき右から左へ。強くするほど何段もまとめて鳴る。弾いた向きへ風も少し引っぱられる。
+const $=PK.$,db=PK.store('ponkey_breeze_v01'),S=db.get({w:35,air:'morning'});S.w=PK.clamp(+S.w||0,0,100);
+// 段の上から順に高い和音。隣の段へ移ると、共通の音を残して少しだけ変わる
+const AIR={morning:{n:'Morning',c:[[69,73,76,80],[64,69,71,76],[57,61,66,69],[50,57,61,66]],p:['bfe3e6','f7d9c0','d9ecd0','f6ecc0','21323f'],k:[[255,190,130],[250,220,130],[140,214,180],[110,190,220]]},
+  evening:{n:'Evening',c:[[70,74,77,81],[65,69,74,77],[58,62,67,70],[51,58,62,65]],p:['f2b9a0','c9a2cf','f6cf9a','ee9a9a','33203f'],k:[[255,210,120],[255,150,110],[230,110,150],[160,110,220]]},
+  sea:{n:'Sea',c:[[71,74,78,81],[66,69,74,78],[59,62,66,71],[52,59,62,66]],p:['9fd3dc','7fb4d8','c8ead9','b5d6ee','12304a'],k:[[190,240,230],[120,220,210],[90,180,230],[110,140,240]]}};
+if(!AIR[S.air])S.air='morning';
+const amp=new Float32Array(16),dirv=new Float32Array(16);let gusts=[],nextG=0,lean=1,lastK=-1,lastT=0,running=true;
+const pitch=k=>AIR[S.air].c[k>>2][k&3];
+function pluckS(k,vel,at,strike,dir){PK.note(k,'glass',pitch(k),{at,vel:vel*.75,color:AIR[S.air].k[k>>2],strike,glow:.3+vel*.7});PK.sound('pluck',pitch(k),{at,vel:vel*.4});
+  const go=()=>{amp[k]=Math.min(1.2,amp[k]+vel);dirv[k]=dir;},w=(at||0)-performance.now();w>4?setTimeout(go,w):go();}
+PK.mount({title:'BREEZE',slide:true,palette:AIR[S.air].p,hint:'Slide a finger across the strings. Let go, and the wind keeps playing.',
+  foot:`<div class="row"><div class="seg" id="air" role="group" aria-label="Air">${Object.entries(AIR).map(([k,v])=>`<button data-v="${k}">${v.n}</button>`).join('')}</div><button class="pill" id="go">Still</button></div>
+  <div><label for="w" style="font-size:12px">Wind</label><input type="range" id="w" min="0" max="100"></div>`,
+  down(k){touched=true;const now=performance.now(),q=now-lastT<400;let v=.62;if(q&&lastK>=0){v=PK.clamp(.95-(now-lastT)/500,.35,.9);const d=(k&3)-(lastK&3);if(d)lean=Math.sign(d);}
+    pluckS(k,v,0,true,lean);lastK=k;lastT=now;nextG=Math.max(nextG,now+1600);},
+  stop(){running=false;ui();},led:k=>AIR[S.air].k[k>>2].map(v=>v*(.04+.12*Math.min(1,amp[k])))});
+// 風: ひとかたまりの突風が横切り、通った弦を鳴らす
+function gust(now){
+  const w=S.w/100,dir=Math.random()<.75?lean:-lean,n=1+(Math.random()*(1+w*2.6)|0),r0=Math.random()*(5-n)|0,sp=330-190*w+Math.random()*120;let t=now+60;
+  for(let i=0;i<4;i++){const c=dir>0?i:3-i;for(let r=0;r<n;r++){const k=(r0+r)*4+c;if(Math.random()<.45+.5*w)pluckS(k,(.18+.34*w)*(.7+Math.random()*.5),t+r*(42+Math.random()*50),w>.25&&r===0,dir);}t+=sp*(.8+Math.random()*.4);}
+  gusts.push({t0:now,dir,y:r0+n/2,dur:sp*5});if(gusts.length>3)gusts.shift();
+  nextG=t+(5200-4400*w)*(.5+Math.random());
+}
+let touched=false;
+setInterval(()=>{const now=performance.now();if(running&&S.w>0&&!document.hidden&&now>nextG&&touched)gust(now);},120);
+addEventListener('pointerdown',()=>{if(!touched){touched=true;nextG=performance.now()+1500;}},true);addEventListener('keydown',()=>touched=true,true);
+function ui(){$('go').textContent=running?'Still':'Blow';}
+$('go').onclick=()=>{PK.audio();running=!running;nextG=performance.now()+200;ui();};
+$('w').value=S.w;$('w').oninput=e=>{S.w=+e.target.value;db.set(S);if(S.w&&!running){running=true;ui();}nextG=Math.min(nextG,performance.now()+700);};
+const pal0=()=>AIR[S.air].p.flatMap(h=>PK.rgb(h).map(v=>v/255));
+const ink=()=>document.documentElement.style.setProperty('--ink','#'+AIR[S.air].p[4]);
+PK.seg('air',S.air,v=>{S.air=v;db.set(S);ink();});ink();PK.fall=.6;let ph=0,wind=0;
+PK.art(`
+// X = (揺れの大きさ, 向き, 高さ) G = (風の流れた量, 風の強さ, 突風の場所, 突風の高さ)
+vec3 paint(vec2 uv,vec2 p){
+ vec2 w=vec2(uv.x*1.6-G.x*.5,uv.y*2.2);float n1=vn(w*1.7+vec2(0.,vn(w*1.1)*1.6)),n2=vn(w*vec2(2.6,6.)+vec2(-G.x*.6,n1*3.));
+ vec3 col=ground(uv+vec2(n1*.18,n2*.05),1.1+n1*.4);
+ // 風の筋
+ float st=smoothstep(.60,.86,vn(vec2(uv.x*2.2-G.x*1.3,uv.y*26.+n1*5.)));col=mix(col,vec3(1.,.99,.95),st*(.10+.32*G.y)*smoothstep(.2,.7,n2));
+ float gd=length((p-vec2(G.z,G.w))*vec2(.55,.9));col=mix(col,vec3(1.,.98,.92),.42*G.y*exp(-gd*gd*1.6));
+ for(int j=0;j<5;j++){float y=float(j),d=abs(p.y-y-.0)-.018,x=max(abs(p.x-2.)-1.92,0.);      // 横木
+  float o=length(vec2(x,max(d,0.)));vec3 wd=mix(vec3(.44,.30,.22),vec3(.72,.53,.38),vn(vec2(p.x*3.,p.y*50.+y*9.)));
+  col*=1.-.20*smoothstep(.09,.0,length(vec2(x,max(abs(p.y-y-.055)-.02,0.))));col=mix(col,wd*(1.2-6.*max(p.y-y,0.)),smoothstep(.022,.010,o));}
+ for(int i=0;i<16;i++){vec2 c=cell(i),q=p-c;if(abs(q.x)>.56||abs(q.y)>.5)continue;float A=X[i].x,e=E[i].w;vec3 m=E[i].rgb;
+  float ny=q.y+.5,m1=sin(ny*3.1416),m2=sin(ny*6.2832);
+  float ben=m1*X[i].y*.03*G.y;                                        // 風でふくらむ
+  float wd=(.15*m1+.05*m2*sin(T*7.+float(i)))*A;                       // 速く揺れる弦 = ぼけた帯
+  float x=abs(q.x-ben),th=.020-.0025*mod(float(i),4.);
+  float band=smoothstep(wd+.02,wd*.5,x)*(.16+.34*min(A,1.))*step(.02,A);
+  col=mix(col,mix(m,vec3(1.),.35),band);
+  float ed=smoothstep(.020,.0,abs(x-wd))*step(.02,A)*.6;col=mix(col,mix(m,vec3(1.,.99,.94),.6),ed);
+  float core=q.x-ben-wd*sin(T*31.+float(i)*2.);float s=smoothstep(th+.008,th-.008,abs(core));
+  col*=1.-.18*smoothstep(.05,.0,abs(q.x-ben-.045))*(1.-min(A,1.));
+  vec3 sc=mix(C[4],mix(C[4],m,.5)+.12,.4)+.55*smoothstep(th*.6,.0,abs(core+th*.35));col=mix(col,mix(sc,vec3(1.,.98,.90),.55*min(A,1.)),s);
+  col+=m*.22*e*exp(-x*6.)*m1;
+  col=mix(col,mix(C[4],vec3(.95,.80,.52),.8),smoothstep(.045,.033,length(q-vec2(0.,-.5)))+smoothstep(.045,.033,length(q-vec2(0.,.5))));}
+ return col;
+}`,(dt,t,now)=>{
+  const g=gusts[gusts.length-1];let on=0,gx=-3;if(g){const f=(now-g.t0)/g.dur;if(f<1.2){on=Math.sin(PK.clamp(f/1.2,0,1)*Math.PI);gx=g.dir>0?-.8+5.6*f:4.8-5.6*f;PK.g[3]=g.y;}}
+  wind=PK.ease(wind,on*(.3+S.w/140),dt,.2);ph+=dt*(.12+S.w/160+wind*1.4)*(g?g.dir:1)*(running?1:.15);PK.g[0]=ph;PK.g[1]=wind;PK.g[2]=gx;
+  for(let k=0;k<16;k++){amp[k]*=Math.exp(-dt/.75);PK.x[k*4]=amp[k];PK.x[k*4+1]=PK.ease(PK.x[k*4+1],g?g.dir:1,dt,.3);}
+  const P=pal0();for(let i=0;i<15;i++)PK.pal[i]=PK.ease(PK.pal[i],P[i],dt,.5);});
+ui();
+</script>
+</body>
+</html>
