@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>LULLABY</title>
+<meta name="theme-color" content="#1b1622">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LULLABY">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// LULLABY — 寝かしつけ・寝る前の15分。だんだん遅く、小さく、暗くなって、自分で終わる。
+//   16個の月が1つずつ欠けて消えていく = のこり時間。鍵に触れると、やわらかい音が1つと星が1つ。
+//   鍵は動かさない (カチカチ鳴るため)。本体は光だけ、ごく弱い暖色で。画面にも青い光を使わない。
+const $=PK.$,db=PK.store('ponkey_lullaby_v01'),S=db.get({min:10,snd:'box'});if(![5,10,20].includes(+S.min))S.min=10;if(!['box','hush','both'].includes(S.snd))S.snd='box';
+const note=PK.scale(53,[0,2,4,7,9]);           // F のペンタトニック
+let on=false,t0=0,stars=[],wl=null,phrase=[],bar=0;
+const prog=()=>on?PK.clamp((performance.now()-t0)/60000/S.min,0,1):0;
+const vol=()=>.85*Math.pow(1-prog(),.8)+.02;
+PK.mount({title:'LULLABY',palette:['1b1622','3b2430','2a1c2c','41291f','0d0a10'],ink:'f0d9b8',
+  hint:'It slows, softens and darkens, then ends by itself. Keep the volume low.',
+  foot:`<div class="row"><div class="seg" id="min" role="group" aria-label="Length"><button data-v="5">5 min</button><button data-v="10">10</button><button data-v="20">20</button></div><div class="seg" id="snd" role="group" aria-label="Sound"><button data-v="box">Tune</button><button data-v="hush">Hush</button><button data-v="both">Both</button></div></div>
+  <div class="row"><span id="left"></span><button class="pill" id="go" style="color:#1b1622">Begin</button></div>`,
+  down(k){PK.note(k,'box',note(PK.degOf(k)),{vel:.45*(on?vol():.8),color:[255,190,110],strike:false,glow:.8});stars.push(Math.random());PK.g[1]=Math.min(1,PK.g[1]+.08);},
+  stop(){end();},
+  led:k=>{const l=moon(k);return on||l?[26*l,12*l,3*l].map(v=>v*(on?1-prog()*.6:.5)):null;}});
+const moon=k=>on?PK.clamp(16-prog()*16-k,0,1):1;                 // 月 k の満ち欠け (左上から消える順は逆 = 右下から)
+// 節: 4小節の問いと答え。3拍子。問いは上がって止まり、答えは主音へ帰る。3回に1回だけ新しくする → 覚えて安心する
+function compose(){const s=[4,5,7,2][Math.random()*4|0],a=[s,s+(Math.random()<.5?1:2),s+1],b=[s+2,null,s+(Math.random()<.5?3:1)];return[a,b,[s+1,null,s],[s-1,null,null],a,b,[s+1,s,s-1],[5,null,null]];}
+function next(){return 60000/(62-22*prog());}                      // 62 → 40 BPM
+const clk=PK.clock(next,(n,at)=>{
+  const p=prog();if(p>=1){end(true);return;}
+  const v=vol(),beat=n%3;
+  if(S.snd!=='hush'){
+    if(n%24===0&&(n%72===0||!phrase.length))phrase=compose();
+    const x=phrase[(n/3|0)%8][beat];
+    if(x!=null&&!(p>.6&&beat===1)&&!(p>.85&&(n/3|0)%2)){const d=PK.clamp(x,0,15);PK.note(PK.keyOf(d),'box',note(d),{at,vel:.62*v,color:[255,186,110],strike:false,glow:.55*(1-p*.5)});}
+    if(beat===0)PK.sound('soft',note([0,3,1,3][(n/3|0)%4])-12,{at,vel:.4*v,dur:next()*2.6/1000});
+  }
+  if(S.snd!=='box'&&n%6===0)PK.sound('hush',0,{at,vel:.9*v,dur:next()*5.6/1000});
+});
+async function begin(){PK.audio();on=true;t0=performance.now();phrase=[];clk.start(200);ui();try{wl=await navigator.wakeLock.request('screen');}catch(_){}}
+function end(natural){on=false;clk.stop();ui();if(wl){wl.release().catch(()=>{});wl=null;}if(natural){done=true;PK.hint('Good night.');}else{done=false;PK.hint('It slows, softens and darkens, then ends by itself. Keep the volume low.');}}
+let done=false;
+document.addEventListener('visibilitychange',async()=>{if(on&&!document.hidden&&(!wl||wl.released))try{wl=await navigator.wakeLock.request('screen');}catch(_){}});
+function ui(){$('go').textContent=on?'Stop':'Begin';}
+$('go').onclick=()=>on?end():begin();
+PK.seg('min',S.min,v=>{S.min=+v;db.set(S);if(on)t0=performance.now();});PK.seg('snd',S.snd,v=>{S.snd=v;db.set(S);});
+PK.fall=.9;for(let k=0;k<16;k++)PK.x[k*4]=1;
+PK.art(`
+// X.x = 月の満ち欠け(1 満月 → 0 新月)  G = (進み, 星の数, 夜の暗さ)
+vec3 paint(vec2 uv,vec2 p){
+ float dk=1.-G.z*.82;
+ vec3 col=mix(vec3(.106,.086,.133),vec3(.235,.13,.115),smoothstep(.5,2.3,uv.y+.18*vn(uv*3.+T*.02)));
+ col+=vec3(.07,.035,.02)*vn(uv*2.2+vec2(T*.015,-T*.01));
+ vec2 sg=uv*26.;float h=hash(floor(sg));vec2 sp=fract(sg)-.5-.3*vec2(hash(floor(sg)+3.)-.5,hash(floor(sg)+7.)-.5);
+ col+=vec3(1.,.82,.58)*step(1.-.012-.14*G.y,h)*exp(-dot(sp,sp)*150.)*(.45+.4*sin(T*.6+h*80.));
+ float br=.5+.5*sin(T*mix(1.05,.6,G.x));
+ for(int i=0;i<16;i++){vec2 q=p-cell(i);float r=length(q),ph=X[i].x,e=E[i].w,R1=.335+.012*br;
+  col+=vec3(1.,.60,.28)*(.12*ph*(.7+.3*br)+.22*e)*exp(-max(r-R1,0.)*5.5);
+  if(r<R1+.03){float z=sqrt(max(0.,1.-r*r/(R1*R1)));vec3 n=vec3(q/R1,z);
+   // 影: 欠けていく境目
+   float a=(1.-ph)*3.1416;float li=smoothstep(-.16,.22,n.x*sin(a)*-1.+n.z*cos(a));if(ph<.01)li=0.;
+   float cr=vn(q*9.+float(i)*7.)*.6+vn(q*21.+float(i)*3.)*.4;
+   vec3 m=mix(vec3(.98,.78,.50),vec3(.80,.54,.32),smoothstep(.35,.75,cr));m*=.55+.5*z;
+   vec3 dark=vec3(.085,.062,.09)+.03*cr;
+   vec3 c=mix(dark,m*(.86+.1*br),li);c=mix(c,vec3(1.,.90,.70),.6*e*smoothstep(1.1,.2,r/R1));
+   col=mix(col,c,smoothstep(.01,-.012,r-R1));}
+ }
+ return col*dk;
+}`,(dt,t)=>{const p=prog();for(let k=0;k<16;k++)PK.x[k*4]=PK.ease(PK.x[k*4],done?0:moon(k),dt,.8);
+  PK.g[0]=p;PK.g[1]=Math.max(0,PK.g[1]-dt*.002);PK.g[2]=PK.ease(PK.g[2],done?1:p,dt,1.5);
+  document.querySelector('header').style.opacity=document.querySelector('.foot').style.opacity=(on||done)?Math.max(.35,1-PK.g[2]*.65):1;
+  const s=Math.ceil((1-p)*S.min*60),x=on?`${s/60|0}:${String(s%60).padStart(2,'0')} left`:'';if($('left').textContent!==x)$('left').textContent=x;});
+ui();
+</script>
+</body>
+</html>

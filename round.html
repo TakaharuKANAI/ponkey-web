@@ -71,7 +71,7 @@ vec3 paint(vec2 uv,vec2 p){
  col=mix(col,tint/max(tw,.001),clamp(tw*.55,0.,.6));
  col=mix(col,vec3(1.,.99,.95),.55*smoothstep(.25,.7,h));col-=.12*smoothstep(.2,.7,-h);
  // 石
- for(int i=0;i<16;i++){float fi=float(i),e=E[i].w,s=hash(vec2(fi,3.))*6.;vec2 q=p-cell(i)+vec2(0.,.02*sin(T*.7+s)+.05*e);
+ for(int i=0;i<16;i++){float fi=float(i),e=E[i].w,s=hash(vec2(fi,3.))*6.;vec2 q=p-cell(i)+vec2(0.,.02*sin(T*.7+s)+.05*e);if(dot(q,q)>.36)continue;
   float an=atan(q.y,q.x),r=length(q)/(1.+.05*sin(an*2.+s)+.035*sin(an*3.+s*2.));
   float d=r-.315-.045*e;
   col*=1.-.42*smoothstep(.13,-.05,length(q-vec2(.05,.1))-.33);

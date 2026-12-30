@@ -1,7 +1,8 @@
 /* play.js — 「画面いっぱいの絵 = 16鍵」のアプリの共通の土台 (2026-12-31)
    画面と入力 / 音 (アプリからだけ) / 時計 / 本体 (claim・鍵の動き・光) / 絵 (WebGL) を受け持ち、遊びの中身は各 HTML が書く。
    ?mute を付けると音をスピーカーへつながない (動作確認用。鳴らした音は PK.log に残る)。
-   鍵の動きは「同じ鍵は 120ms 以上あける・全体で2秒に 26 回まで」に抑える (打鍵は毎回 100% 通電で熱になるため)。 */
+   鍵の動きは「同じ鍵は 120ms 以上あけて4秒に 8 回まで・全体で2秒に 26 回まで」に抑える
+   (打鍵は毎回 100% 通電・最大 100ms なので、連打は熱になる)。 */
 (function(){
 'use strict';
 const $=id=>document.getElementById(id), clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -105,9 +106,9 @@ PK.note=function(k,tone,pitch,o={}){
   PK.sound(tone,pitch,o);if(k==null)return;
   const go=()=>PK.hit(k,o.color,o),w=(o.at||0)-performance.now();w>4?setTimeout(go,w):go();
 };
-PK.hit=function(k,color,{vel=.8,strike=true,glow=1}={}){
+PK.hit=function(k,color,{vel=.8,strike=true,glow=1,move=k}={}){   // move = 動かす鍵 (光る鍵と別にしたいとき)
   if(color)PK.col[k]=typeof color==='string'?rgb(color):color;
-  PK.env[k]=Math.max(PK.env[k],glow);if(strike)fire(k,vel);led();
+  PK.env[k]=Math.max(PK.env[k],glow);if(strike)fire(move,vel);led();
 };
 
 // ───────── 時計 (少し先まで予約して、音の時刻をぶれさせない)
@@ -119,13 +120,14 @@ PK.clock=function(stepMs,cb){
 
 // ───────── 本体
 let pk=null,claimed=false,ledsClaimed=false,inflight=0,frameSent='',ledT=null;
-const lastHit=new Float64Array(16).fill(-1e9);
+const lastHit=new Float64Array(16).fill(-1e9),recent=Array.from({length:16},()=>[]);
 function tx(f){if(!pk)return;try{const r=f();if(r&&r.then){inflight++;r.then(()=>inflight--,()=>inflight--);}}catch(_){}}
 function fire(k,vel){
   const now=performance.now();if(now-lastHit[k]<120)return;
+  const r=recent[k];while(r.length&&now-r[0]>4000)r.shift();if(r.length>=8)return;
   while(PK.strikes.length&&now-PK.strikes[0]>2000)PK.strikes.shift();
   if(PK.strikes.length>=26)return;
-  lastHit[k]=now;PK.strikes.push(now);
+  lastHit[k]=now;r.push(now);PK.strikes.push(now);
   if(!pk)return;
   if(pk.hasFeature('SOL_API'))tx(()=>pk.solFire(k,clamp(Math.round(40+vel*80),40,120)));else tx(()=>pk.noteOn(0,k,100));
 }
@@ -208,7 +210,7 @@ c+=(hash(floor(px/1.5))+hash(floor(px/1.5)+71.)-1.)*.055;gl_FragColor=vec4(c,1.)
   const size=()=>{cv.width=Math.round(ph.clientWidth*q);cv.height=Math.round(ph.clientHeight*q);gl&&gl.viewport(0,0,cv.width,cv.height);};
   new ResizeObserver(size).observe(ph);size();
   function frame(now){
-    const raw=now-last,dt=Math.min(.05,raw/1000);last=now;time+=dt*(calm.matches?.15:1);
+    const raw=now-last,dt=Math.min(.2,raw/1000);last=now;time+=dt*(calm.matches?.15:1);
     // 描くのが追いつかない機種では、絵の細かさを落とす
     if(raw<200)slow=slow*.97+(raw>26?1:0)*.03;if(slow>.6&&q>1){q=Math.max(1,q*.8);slow=0;size();}
     for(let k=0;k<16;k++){PK.env[k]*=Math.exp(-dt/PK.fall);for(let j=0;j<3;j++)E[k*4+j]=PK.col[k][j]/255;E[k*4+3]=PK.env[k];}
