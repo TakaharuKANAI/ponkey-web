@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>MARBLE</title>
+<meta name="theme-color" content="#f3d9b8">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MARBLE">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// MARBLE — 玉が鍵から鍵へ転がり、着いた鍵が鳴る。鍵をタップすると鏡が立ち、玉はそこで直角に曲がる。
+// 鏡の並びが曲になる。玉の道すじは必ずどこかで元へ戻る (壁でも鏡でも来た道をたどれる動き方なので) = いつもループする。
+// 玉ごとに速さと音色が違う (16分いくつで1マスか): 2 / 4 / 3 / 6 → 重なると拍がずれて絡む。
+const db=PK.store('ponkey_marble_v01'),S=db.get({m:null,b:null,bpm:104});
+const COL=[[255,92,56],[60,110,255],[255,190,30],[40,190,140]];
+const KIND=[{every:2,tone:'mallet',up:0},{every:4,tone:'bass',up:-12},{every:3,tone:'glass',up:12},{every:6,tone:'pluck',up:0}];
+const DIR=[[1,0],[0,1],[-1,0],[0,-1]];
+const note=PK.scale(52,[0,3,5,7,10]);
+const ok=(v,n,max)=>Array.isArray(v)&&v.length<=n&&v.every(x=>Number.isInteger(x)&&x>=0&&x<=max);
+const mir=ok(S.m,16,2)&&S.m.length===16?S.m.slice():[0,0,0,2, 0,0,0,0, 1,0,0,0, 0,0,0,1];     // 0 なし / 1 「/」 / 2 「\」
+S.bpm=PK.clamp(+S.bpm||104,60,160);
+let balls=[];                                  // {n(種類), k(いまの鍵), d(向き), next(次に動く16分), seg(絵の区間)}
+function add(k,d=0){if(balls.length>=4){PK.msg('Four marbles is the most. Hold a marble’s key to pick it up.');return;}
+  const n=[0,1,2,3].find(i=>!balls.some(b=>b.n===i));balls.push({n,k,d,next:-1,seg:[{a:k,b:k,s:0,e:1}]});}
+const turn=(d,m)=>m===1?[3,2,1,0][d]:m===2?[1,0,3,2][d]:d;    // 「/」は右→上, 下→左 / 「\」は右→下, 上→左
+function go(k,d){const x=(k&3)+DIR[d][0],y=(k>>2)+DIR[d][1];return x<0||x>3||y<0||y>3?-1:y*4+x;}
+function step(b){                              // 1マス進む。壁なら、来た道へはね返る
+  let d=turn(b.d,mir[b.k]),to=go(b.k,d);
+  if(to<0){d=turn((d+2)&3,mir[b.k]);to=go(b.k,d);}
+  if(to<0){d=(d+2)&3;to=go(b.k,d);}
+  b.d=d;return to;
+}
+function save(){S.m=mir;S.b=balls.map(b=>[b.n,b.k,b.d]);db.set(S);}
+let holdT=[],press=Array(16).fill(0);
+PK.mount({title:'MARBLE',palette:['f3d9b8','ffb38f','bfe3dc','f7c6cf','2b1a1c'],
+  hint:'Tap a key to stand a mirror. Hold a key to drop a marble, or pick one up.',
+  foot:`<div class="tempo"><span class="big" id="bv">${S.bpm}</span><div><label for="bpm">Tempo</label><input type="range" id="bpm" min="60" max="160" value="${S.bpm}"></div></div>
+  <div class="row"><button class="txt" id="clear">Clear mirrors</button><button class="pill" id="shuffle">Shuffle mirrors</button></div>`,
+  down(k){press[k]=1;holdT[k]=setTimeout(()=>{holdT[k]=0;const i=balls.findIndex(b=>b.k===k);
+      if(i>=0){balls.splice(i,1);PK.sound('wood',72);}else{add(k,balls.length%2);PK.sound('wood',84);}save();},380);},
+  up(k){press[k]=0;if(holdT[k]){clearTimeout(holdT[k]);holdT[k]=0;mir[k]=(mir[k]+1)%3;PK.sound('wood',mir[k]?96:80,{vel:.35});save();}},
+  stop(){balls=[];save();},
+  led:k=>mir[k]?[34,30,24]:null});
+if(Array.isArray(S.b)&&S.b.every(b=>ok(b,3,15)))S.b.forEach(([n,k,d])=>{if(n<4&&!balls.some(b=>b.n===n))balls.push({n,k,d:d&3,next:-1,seg:[{a:k,b:k,s:0,e:1}]});});
+else{add(12,0);add(6,1);}
+const clk=PK.clock(()=>60000/S.bpm/4,(n,at)=>{
+  for(const b of balls){
+    const K=KIND[b.n];if(b.next<0)b.next=Math.ceil(n/K.every)*K.every;if(n<b.next)continue;b.next=n+K.every;
+    // いまの鍵に着いた → 鳴らして、次のマスへ転がり始める
+    const d=PK.degOf(b.k),m=mir[b.k];
+    PK.note(b.k,K.tone,note(d)+K.up,{at,vel:m?.85:.5,color:COL[b.n]});
+    if(m)PK.sound('wood',88,{at,vel:.28});
+    const to=step(b);b.seg.push({a:b.k,b:to,s:at,e:at+K.every*60000/S.bpm/4});if(b.seg.length>4)b.seg.shift();b.k=to;
+  }
+});
+clk.start();
+PK.$('bpm').oninput=e=>{S.bpm=+e.target.value;PK.$('bv').textContent=S.bpm;db.set(S);};
+PK.$('clear').onclick=()=>{mir.fill(0);save();};
+PK.$('shuffle').onclick=()=>{PK.audio();for(let k=0;k<16;k++)mir[k]=Math.random()<.36?1+(Math.random()*2|0):0;save();};
+PK.fall=.16;
+PK.art(`
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=ground(uv,2.1);
+ vec2 w=p+.025*vec2(sin(p.y*3.1+T*.25),cos(p.x*2.7-T*.22));
+ float d=rbox(w-2.,2.02,.46),dip=9.,hit=0.;vec3 hc=vec3(0.);
+ // 盤 = 1枚の厚い液体。鍵はそこのくぼみ
+ float mm=0.;
+ for(int i=0;i<16;i++){vec2 q=w-cell(i);float r=length(q),e=E[i].w;
+  dip=min(dip,r-.33+.05*X[i].w*0.);hit+=e*smoothstep(.44,.05,r);hc+=E[i].rgb*e*smoothstep(.44,.05,r);
+  // 鏡 = 光る棒。X.x「/」 X.y「\\\\」
+  vec2 a=rot(.7854)*q,b=rot(-.7854)*q;
+  float s1=length(max(abs(a)-vec2(.31*X[i].x,.012),0.))-.03*X[i].x,s2=length(max(abs(b)-vec2(.31*X[i].y,.012),0.))-.03*X[i].y;
+  mm=max(mm,max(smoothstep(.02,-.012,s1)*step(.05,X[i].x),smoothstep(.02,-.012,s2)*step(.05,X[i].y)));
+ }
+ float fl=.35*vn(p*1.1+T*.1)+p.x*.06-p.y*.08;
+ col=mix(col,film(fl+max(d,-.02)*1.6),.8*exp(-max(d,0.)*6.));
+ col=mix(col,vec3(1.,.99,.94),.75*exp(-pow((d-.02)*40.,2.)));
+ vec3 ink=C[4]*.8+film(fl*1.5+.2)*.06;
+ ink*=1.-.45*smoothstep(.03,-.12,dip);
+ ink+=film(fl+p.x*.12+p.y*.1)*.34*exp(-pow(dip*26.,2.))*smoothstep(-.4,.5,dot(fract(w)-.5,vec2(.7,.8)));
+ ink=mix(ink,hc/max(hit,.001),clamp(hit*.95,0.,1.));
+ ink=mix(ink,vec3(1.,.98,.9),mm);
+ col=mix(col,ink,smoothstep(.014,-.018,d));
+ // 玉 = 磨いた金属
+ for(int i=0;i<4;i++){float g=i==0?G.x:i==1?G.y:i==2?G.z:G.w;if(g<.02)continue;
+  vec2 q=(w-X[i].zw)/(.235*g);float r=length(q);
+  vec3 c=i==0?vec3(1.,.36,.22):i==1?vec3(.24,.43,1.):i==2?vec3(1.,.75,.12):vec3(.16,.75,.55);
+  col*=1.-.55*smoothstep(1.5,.7,length(q-vec2(.18,.32)));
+  if(r<1.05){float z=sqrt(max(0.,1.-r*r));vec3 n=vec3(q,z);
+   float env=.5+.5*sin(n.y*5.+n.x*2.+1.2+.8*vn(n.xy*2.+T*.3));
+   vec3 b=mix(c*.42,c*1.08,env);b=mix(b,vec3(1.),pow(max(0.,dot(n,normalize(vec3(-.45,-.6,.7)))),18.)*.95);b=mix(b,film(n.x*.4+n.y*.5),.5*pow(1.-z,2.));
+   col=mix(col,b,smoothstep(1.03,.97,r));}
+ }
+ return col;
+}`,(dt,t,now)=>{
+  for(let k=0;k<16;k++){PK.x[k*4]=PK.ease(PK.x[k*4],mir[k]===1?1:0,dt,.05);PK.x[k*4+1]=PK.ease(PK.x[k*4+1],mir[k]===2?1:0,dt,.05);}
+  for(let i=0;i<4;i++){const b=balls.find(b=>b.n===i);PK.g[i]=PK.ease(PK.g[i],b?1:0,dt,.08);if(!b)continue;
+    let s=b.seg[0];for(const q of b.seg)if(q.s<=now)s=q;
+    const f=PK.clamp((now-s.s)/(s.e-s.s),0,1),L=(a,b)=>a+(b-a)*f;PK.x[i*4+2]=L(s.a&3,s.b&3)+.5;PK.x[i*4+3]=L(s.a>>2,s.b>>2)+.5;}
+});
+</script>
+</body>
+</html>

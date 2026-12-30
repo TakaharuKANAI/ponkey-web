@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""play.js を使うアプリの HTML を組み立てる: 先頭部分は全アプリ同じなのでここで付ける。
+使い方: python3 tools/new-app.py ファイル名 タイトル 色(theme) < 中身(style/script)  →  ファイル名.html"""
+import sys
+f,title,col=sys.argv[1:4]
+open(f+'.html','w',encoding='utf8').write(f'''<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>{title}</title>
+<meta name="theme-color" content="#{col}">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="{title}">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){{navigator.serviceWorker.register('sw.js').catch(function(){{}})}});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+'''+sys.stdin.read().strip()+'\n</body>\n</html>\n')
