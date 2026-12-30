@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>FIREWORKS</title>
+<meta name="theme-color" content="#0c1230">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FIREWORKS">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// FIREWORKS — 16か所に上がる花火。触るとその場で開く。Show は「蛍の光」の節に合わせて上がる。
+//   いつも次の1月1日 0時までを数えている。Wait for midnight を押しておくと、その瞬間に自分で始まる (押さなければ鳴らない)。
+const $=PK.$,db=PK.store('ponkey_fireworks_v01'),S=db.get({kind:'mix'});if(!['mix','peony','willow','ring'].includes(S.kind))S.kind='mix';
+let shift=0;const now=()=>new Date(Date.now()+shift);          // shift = 確認用に時計をずらす (ms)
+const note=PK.scale(60,[0,2,5,7,9]);                            // ヘ長調のペンタトニック = 「蛍の光」の音だけ
+const COL=[[255,92,92],[255,176,60],[255,226,110],[120,226,150],[90,200,255],[140,140,255],[236,120,230],[255,240,210]];
+const age=new Float32Array(16).fill(99),hue=new Float32Array(16),typ=new Float32Array(16),seed=new Float32Array(16);
+function burst(k,at,vel,d,rise,c=Math.random()*8|0){           // rise = 開く前に昇ってくる秒数
+  const t=(at||performance.now())-performance.now(),open=()=>{age[k]=0;};
+  const set=()=>{hue[k]=c;seed[k]=Math.random()*9;typ[k]={peony:0,willow:1,ring:2}[S.kind]??(Math.random()*3|0);age[k]=rise?-rise:0;};
+  setTimeout(set,Math.max(0,t-(rise||0)*1000));if(rise)setTimeout(open,Math.max(0,t));
+  PK.note(k,'glass',note(d),{at,vel:vel*.8,color:COL[c]});PK.sound('kick',0,{at,vel:vel*.42});
+}
+// 節: [拍, 段, 長さ]。1番 → くり返しの2段。弱起は前の小節の4拍目
+const LINE=['0:1','2:1.5 2:.5 2:1 4:1','3:1.5 2:.5 3:1 4:1','2:1.5 2:.5 4:1 5:1','6:3 6:1','5:1.5 4:.5 4:1 2:1','3:1.5 2:.5 3:1 4:1','2:1.5 1:.5 1:1 0:1','2:3 6:1','5:1.5 4:.5 4:1 2:1','3:1.5 2:.5 3:1 6:1','5:1.5 4:.5 4:1 5:1','6:3 6:1','5:1.5 4:.5 4:1 2:1','3:1.5 2:.5 3:1 4:1','2:1.5 1:.5 1:1 0:1','2:4'];
+const MEL=[];{let t=0;for(const b of LINE)for(const x of b.split(' ')){const [d,l]=x.split(':').map(Number);MEL.push([t,d,l]);t+=l;}}
+const CH={F:[41,57,60,65],C:[36,55,60,64],B:[46,58,62,65]},BAR='FCFBFCBFFCFBFCBF';
+let show=false,gen=0,armed=false,wl=null,last=null;
+const clk=PK.clock(()=>60000/92/2,(n,at)=>{                      // 8分音符ごと
+  const t=n/2;if(t>68){const g=gen;setTimeout(()=>{if(g===gen)halt();},Math.max(0,at-performance.now())+1800);clk.stop();return;}
+  const i=MEL.findIndex(m=>m[0]===t);
+  if(i>=0){const d=MEL[i][1],hi=t>=33&&i%2?5:0,k=PK.keyOf(Math.min(15,d+[0,5,4][i%3]+(t>=33?4:0)));burst(k,at+650,.8,d+hi,.6);
+    if(MEL[i][2]>=3)[0,3,12,15].forEach((k2,j)=>burst(k2,at+650+(j+1)*190,.45,[5,7,9,10][j],.6));}
+  if(t>=1){const b=t-1,c=CH[BAR[Math.min(15,b/4|0)]],q=b%4;if(q===0)PK.sound('bass',c[0],{at:at+650,vel:.6});if(q===1||q===3)c.slice(1).forEach(x=>PK.sound('pluck',x,{at:at+650,vel:.2}));if(q===0&&b<64)PK.sound('soft',c[2],{at:at+650,vel:.3,dur:2});}
+});
+function start(){PK.audio();gen++;show=true;clk.start(60);ui();}
+function halt(){gen++;show=false;clk.stop();hint();ui();}
+const next=()=>{const d=now();return new Date(d.getFullYear()+1,0,1);};
+const isNY=()=>{const d=now();return d.getMonth()===0&&d.getDate()===1;};
+function hint(){PK.hint(isNY()?`<b>Happy New Year ${now().getFullYear()}!</b> Tap the sky.`:armed?'Leave this open. The sky will do the rest at midnight.':'Tap the sky. Every star is a firework.');}
+async function lock(){try{const w=await navigator.wakeLock.request('screen');if(armed||show)wl=w;else w.release();}catch(_){}}
+function unlock(){if(wl){wl.release().catch(()=>{});wl=null;}}
+document.addEventListener('visibilitychange',()=>{if(armed&&!document.hidden&&(!wl||wl.released))lock();});
+PK.mount({title:'FIREWORKS',palette:['0c1230','2a1c4c','143058','4a2348','05081a'],ink:'fff1d6',hint:' ',
+  foot:`<div class="row"><span class="big" id="tm"></span><span id="yr" style="text-align:right"></span></div>
+  <div class="row"><div class="seg" id="kind" role="group" aria-label="Kind"><button data-v="mix">Mix</button><button data-v="peony">Peony</button><button data-v="willow">Willow</button><button data-v="ring">Ring</button></div></div>
+  <div class="row"><button class="txt" id="arm"></button><button class="pill" id="go" style="color:#0c1230">Show</button></div>`,
+  down(k){burst(k,0,.7,PK.degOf(k)%11,0);},stop(){halt();},
+  led:k=>age[k]>=0&&age[k]<1.6?COL[hue[k]].map(v=>v*.5*Math.exp(-age[k]*2)):left>0&&left<=16&&k<left?[60,46,20]:[2,2,5]});
+let left=1e9;
+$('go').onclick=()=>show?halt():start();
+$('arm').onclick=()=>{PK.audio();armed=!armed;armed?lock():unlock();hint();ui();};
+PK.seg('kind',S.kind,v=>{S.kind=v;db.set(S);});
+function ui(){$('go').textContent=show?'Stop':'Show';$('arm').textContent=armed?'Waiting ✓':'Wait for midnight';}
+function tick(){
+  const n=next(),s=Math.ceil((n-now())/1000),y=n.getFullYear();
+  if(last!=null&&y>last){left=1e9;if(armed){armed=false;hint();if(!document.hidden||performance.now()-seen<3000)start();}else hint();ui();}      // 年が変わった
+  last=y;seen=performance.now();
+  if(s!==left){left=s;const d=s/86400|0,p=x=>String(x).padStart(2,'0');
+    $('tm').textContent=s<=60?s:d>=1?d:`${s/3600|0}:${p((s/60|0)%60)}:${p(s%60)}`;$('yr').textContent=(s<=60?'':d>=1?(d===1?'day ':'days '):'')+`until ${y}`;
+    if(armed&&s<=10&&s>0){PK.sound('wood',s<=3?88:81,{vel:.4});PK.hint(`<b>${s}</b>`);}}
+}
+let seen=0;setInterval(tick,100);
+PK.fall=.3;
+PK.art(`
+// X = (開いてからの秒 (負 = 昇っている), 色の番号, 種類, 乱数) G = (年越しまで残り16秒, 0, 0, 0)
+vec3 fc(float i){return i<.5?vec3(1.,.36,.36):i<1.5?vec3(1.,.69,.24):i<2.5?vec3(1.,.89,.43):i<3.5?vec3(.47,.89,.59):i<4.5?vec3(.35,.78,1.):i<5.5?vec3(.55,.55,1.):i<6.5?vec3(.93,.47,.90):vec3(1.,.94,.82);}
+vec3 paint(vec2 uv,vec2 p0){
+ float hz=4.75;vec2 p=p0;float wt=step(hz,p.y);                       // 水面から下は、上を映す
+ if(wt>.5){float dy=p.y-hz;p.y=hz-dy*1.55;p.x+=(.05+.05*dy)*sin(dy*26.-T*2.2+sin(p.x*3.+T))+.03*sin(dy*61.+T*3.);}
+ vec3 col=mix(C[4]*1.2,mix(C[0],C[1],.5+.5*sin(p.x*.6+1.)),smoothstep(-3.,4.6,p.y));col=mix(col,C[2],.5*vn(p*.7+T*.02));col+=vec3(.20,.09,.12)*exp(-abs(p.y-4.6)*1.3);
+ vec2 sg=p*4.;float h=hash(floor(sg)+20.);vec2 sp=fract(sg)-.5;col+=step(.90,h)*exp(-dot(sp,sp)*190.)*(.25+.2*sin(T+h*70.))*(1.-wt);
+ for(int i=0;i<16;i++){vec2 c=cell(i),q=p-c;float a=X[i].x;vec3 m=fc(X[i].y);float ty=X[i].z,sd=X[i].w,fi=float(i);
+  // 待っている星
+  float tw=.5+.5*sin(T*1.3+fi*2.4),r0=length(q);float lit=G.x<16.5?step(fi+.5,G.x):0.;
+  float idle=smoothstep(1.2,2.6,a)+step(a,-.01);col+=mix(vec3(.85,.88,1.),vec3(1.,.80,.40),lit)*clamp(idle,0.,1.)*((.45+.35*tw+.8*lit)*exp(-r0*r0*900.)+(.05+.05*tw+.20*lit)*exp(-r0*9.));
+  if(a<0.){                                                         // 昇る
+   float f=-a/.6;vec2 b=vec2(.05*sin(f*9.+sd),f*(hz-c.y));vec2 z=q-b;col+=vec3(1.,.86,.60)*(exp(-dot(z,z)*500.)+.55*exp(-abs(z.x)*46.)*smoothstep(.55,.0,z.y)*step(0.,z.y))*(1.-.4*f);continue;}
+  if(a>3.2||dot(q,q)>6.)continue;
+  float R1=ty<.5?1.02:ty<1.5?1.10:.80,sp1=1.-exp(-a*3.1),fd=ty>.5&&ty<1.5?smoothstep(3.1,.6,a):smoothstep(2.1,.35,a);
+  vec2 g=q;g.y-=(ty>.5&&ty<1.5?.24:.11)*a*a;
+  col+=mix(m,vec3(1.),.5)*exp(-a*7.)*(1.4*exp(-dot(q,q)*14.)+.30*exp(-dot(q,q)*1.3));       // 開いた瞬間
+  col+=m*.10*fd*exp(-dot(g,g)*1.6);
+  float r=length(g),an=atan(g.y,g.x);
+  for(int j=0;j<3;j++){float fj=float(j);if(ty>1.5&&j==1)continue;
+   float n=ty>1.5?20.:j==0?22.:j==1?15.:8.,ro=an+sd+fj*1.3,id=floor(ro/6.2832*n),da=(fract(ro/6.2832*n)-.5)*6.2832/n;float hh=hash(vec2(id+fi*3.,sd+fj));
+   float rr=R1*sp1*(1.-.29*fj)*(ty>1.5?1.:.86+.20*hh);
+   vec2 d=vec2(r-rr,da*max(r,.02));float s=(.024+.012*hh)*(1.-.18*a);
+   float dot1=exp(-dot(d,d)/(s*s));float tl=ty>1.5?.10:ty>.5?.85:.42;
+   float tr=exp(-d.y*d.y/(s*s*.30))*smoothstep(-tl*rr,0.,d.x)*step(d.x,0.);
+   float bl=.72+.5*sin(T*24.+hh*50.)*smoothstep(.6,1.4,a);vec3 mm=j==2?mix(m,vec3(1.,.95,.80),.75):ty>.5&&ty<1.5?mix(m,vec3(1.,.80,.45),.6):m;
+   col+=(mix(mm,vec3(1.),.55*exp(-a*2.))*dot1*1.35*bl+mm*tr*.55)*fd;}
+ }
+ // 遠くの町と水面
+ if(wt<.5){float x=p0.x*2.6,b=floor(x),bh=.10+.34*hash(vec2(b,4.))*smoothstep(.0,.3,.5+.5*sin(b*.7));float cy=smoothstep(.006,-.006,hz-bh-p0.y);vec3 bc=vec3(.035,.035,.085);
+  vec2 w=vec2(fract(x)*5.,(p0.y)*17.);float wl=step(.72,hash(floor(w)+b*7.))*step(.25,fract(w.x))*step(.35,fract(w.y))*step(.08,fract(x))*step(fract(x),.92);bc+=vec3(1.,.74,.38)*wl*.55;col=mix(col,bc,cy);}
+ else{float dy=p0.y-hz;col=col*mix(.62,.30,smoothstep(0.,3.5,dy))+vec3(.02,.03,.06);col+=vec3(1.,.72,.42)*.10*exp(-dy*7.)*(.5+.5*sin(dy*60.-T*2.));}
+ return col/(1.+.18*col);
+}`,dt=>{for(let k=0;k<16;k++){age[k]+=dt;if(age[k]>90)age[k]=90;PK.x[k*4]=age[k];PK.x[k*4+1]=hue[k];PK.x[k*4+2]=typ[k];PK.x[k*4+3]=seed[k];}PK.g[0]=left;});
+hint();ui();tick();
+</script>
+</body>
+</html>

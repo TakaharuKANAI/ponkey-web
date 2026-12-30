@@ -42,7 +42,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 #toast.show{opacity:1;transform:none}
 @media(max-width:700px){body{display:block;padding:0}
   .phone{width:100%;min-height:100svh;border-radius:0;padding:max(10px,env(safe-area-inset-top)) clamp(20px,6.6vw,30px) max(26px,env(safe-area-inset-bottom))}}
-@media(max-width:350px){.row{gap:8px}.seg{gap:9px}.seg button{min-width:0}.pill{padding:0 14px}}
+@media(max-width:350px){h1{font-size:20px;letter-spacing:-1.2px}header{gap:4px}.row{gap:8px}.seg{gap:9px}.seg button{min-width:0}.pill{padding:0 14px}}
 /* タブレット・大きい画面: 高さに合わせて絵を大きく */
 @media(min-width:701px) and (min-height:860px){.phone{width:clamp(390px,50vh,600px);min-height:min(calc(100vh - 80px),1180px);padding:26px 34px 36px}}
 /* スマホを横に: 左に題と操作、右に鍵 */
