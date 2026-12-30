@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>WINDOWS</title>
+<meta name="theme-color" content="#141a33">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WINDOWS">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// WINDOWS — 夜のアパート。16の窓の灯りをぜんぶ消す。1つ押すと、上下左右の隣も切り替わる。
+//   点いている窓はそれぞれ小さく歌っている。消すほど静かになり、最後は音も灯りもなくなって、星が出る。
+//   面は「最短で何手か」を総当たりで求めてから出すので、必ず解ける。
+const $=PK.$,db=PK.store('ponkey_windows_v01'),S=db.get({lv:1});S.lv=PK.clamp(+S.lv|0,1,999);
+const NB=Array.from({length:16},(_,k)=>[k,k-4,k+4,k&3?k-1:-1,(k&3)<3?k+1:-1].filter(x=>x>=0&&x<16));
+const MASK=NB.map(a=>a.reduce((v,k)=>v|1<<k,0));
+// 押し方 2^16 通りをぜんぶ試し、面 → 最短の手数と押し方 (4×4 では同じ面に行く押し方が16通りずつある)
+const BEST=new Uint8Array(65536).fill(99),HOW=new Uint16Array(65536);
+{let st=0,pr=0,n=0;for(let i=0;i<65536;i++){if(n<BEST[st]){BEST[st]=n;HOW[st]=pr;}const b=Math.log2((i+1)&-(i+1));if(b>15)break;pr^=1<<b;st^=MASK[b];n+=pr>>b&1?1:-1;}}
+const rnd=seed=>()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+let st=0,first=0,moves=0,par=0,done=false,gen=0,tip=-1;
+function level(){                              // 同じ番号の面はいつも同じ
+  gen++;const r=rnd(S.lv*7919),want=Math.min(7,1+Math.floor((S.lv+1)/2.5));let m;
+  do{m=0;while([...m.toString(2)].filter(x=>x==='1').length<want)m|=1<<(r()*16|0);st=0;for(let k=0;k<16;k++)if(m>>k&1)st^=MASK[k];}while(BEST[st]!==want);
+  first=st;par=want;moves=0;done=false;tip=-1;say();ui();
+}
+const say=t=>PK.hint(t||(S.lv===1?'Put the house to bed. Each switch also flips the windows next to it.':`Turn every window dark. It can be done in ${par}.`));
+const note=PK.scale(50,[0,2,4,7,9]);
+const COL=[[255,190,90],[255,150,80],[255,214,130],[255,170,120],[250,200,110],[255,140,100],[255,224,150],[240,180,100]];
+const lit=k=>st>>k&1,VO=['box','pluck','box','mallet'];
+// 窓の歌: 32歩のあいだに各窓が1〜2回。どの窓が残っても、すき間の多い節になる
+const clk=PK.clock(()=>60000/84/4,(n,at)=>{
+  if(done)return;const s=n%32;for(let k=0;k<16;k++)if(lit(k)){const a=(k*5+3)%16*2;if(s===a||(k%3===0&&s===(a+12)%32))PK.note(k,VO[k>>2],note(PK.degOf(k)%11),{at,vel:.36,color:COL[k&7],strike:s===a,glow:.7});}
+});
+PK.mount({title:'WINDOWS',palette:['141a33','2a2550','1a2f52','3b2a4a','0b0f22'],ink:'f6e6c4',hint:' ',
+  foot:`<div class="row"><span class="big" id="mv"></span><span id="lv"></span></div>
+  <div class="row"><button class="txt" id="hint2">Give me a hint</button><button class="txt" id="re">Start over</button><button class="pill" id="go" style="color:#141a33">Next</button></div>`,
+  down(k){if(!clk.on)clk.start(400);if(done){PK.sound('box',note(k%8),{vel:.3});return;}
+    st^=MASK[k];moves++;tip=-1;PK.sound('wood',lit(k)?88:76,{vel:.4});
+    NB[k].forEach((x,i)=>{if(lit(x))PK.note(x,'box',note(PK.degOf(x)%11),{at:performance.now()+i*22,vel:.4,color:COL[x&7],strike:i===0});else if(i===0)PK.hit(x,[90,90,130],{glow:.3});});
+    if(!st)night();ui();},
+  stop(){clk.stop();},led:k=>lit(k)?COL[k&7].map(v=>v*(k===tip?.5:.16)):k===tip?[30,40,90]:null});
+function night(){done=true;const g=gen,b=moves<=par;[0,2,4,7].forEach((d,i)=>setTimeout(()=>{if(g===gen)PK.sound('box',note(d),{vel:.4-.07*i});},500+i*420));
+  if(S.lv<999)S.lv++;db.set(S);say(b?`Good night. ${moves} ${moves===1?'switch':'switches'}, as few as possible.`:`Good night. ${moves} switches; it can be done in ${par}.`);}
+function ui(){$('mv').textContent=moves;$('lv').textContent=`House ${done?S.lv-1:S.lv}`;$('go').style.visibility=done?'visible':'hidden';$('hint2').style.visibility=$('re').style.visibility=done?'hidden':'visible';}
+$('go').onclick=()=>{PK.audio();level();if(!clk.on)clk.start(400);};$('re').onclick=()=>{st=first;moves=0;tip=-1;say();ui();};
+$('hint2').onclick=()=>{const h=HOW[st];tip=[...Array(16).keys()].find(k=>h>>k&1);say('Try the switch with the blue frame.');};
+const on=new Float32Array(16),bl=new Float32Array(16);PK.fall=.35;
+PK.art(`
+// X = (灯り, 住人の種類, ヒント, 押されている) G = (静かな夜, 点いている割合)
+float seg(vec2 p,vec2 a,vec2 b){vec2 u=p-a,v=b-a;return length(u-v*clamp(dot(u,v)/dot(v,v),0.,1.));}
+float who(vec2 q,float id){                       // 窓の中の影
+ float t=T*.8+id*2.;
+ if(id<.5){vec2 c=q-vec2(.10+.02*sin(t*.5),.17);float d=length(c*vec2(1.,.8))-.10;vec2 h=c-vec2(-.06,-.13);d=min(d,length(h)-.065);d=min(d,seg(h,vec2(-.045,-.03),vec2(-.05,-.085))-.014);d=min(d,seg(h,vec2(.045,-.03),vec2(.05,-.085))-.014);return min(d,seg(c,vec2(.09,.05),vec2(.17,-.06+.04*sin(t*2.)))-.016);}   // 猫
+ if(id<1.5){float d=rbox(q-vec2(-.10,.23),.07,.02);for(int i=0;i<5;i++){float a=-1.57+(float(i)-2.)*.42+.06*sin(t+float(i));d=min(d,seg(q,vec2(-.10,.17),vec2(-.10,.17)+vec2(cos(a),sin(a))*.24)-.022);}return d;}   // 植木
+ if(id<2.5){vec2 c=q-vec2(.02+.05*sin(t*.6),.12);float d=length(c-vec2(0.,-.10))-.075;return min(d,length((c-vec2(0.,.15))*vec2(1.,.75))-.135);}   // ひと
+ float d=seg(q,vec2(.12,.30),vec2(.12,.02))-.012;vec2 c=q-vec2(.12,-.03);return min(d,max(abs(c.y)-.07,abs(c.x)-.07-.7*(c.y+.07)*.6));}   // 電気スタンド
+vec3 paint(vec2 uv,vec2 p){
+ float n=G.x;
+ vec3 col=mix(C[0],C[1],smoothstep(.2,2.1,uv.y));col=mix(col,C[2],.6*vn(uv*2.+T*.02));col=mix(col,C[4],.35*n);
+ vec2 sg=uv*22.;float h=hash(floor(sg));vec2 sp=fract(sg)-.5-.3*vec2(hash(floor(sg)+3.)-.5,hash(floor(sg)+7.)-.5);
+ col+=vec3(1.,.95,.85)*step(.975-.10*n,h)*exp(-dot(sp,sp)*130.)*(.35+.25*sin(T*.8+h*80.)+.5*n);
+ vec2 mo=uv-vec2(.80,.33);float md=length(mo)-.055;col=mix(col,vec3(.99,.94,.80)*(.86+.14*vn(mo*40.)),smoothstep(.004,-.004,max(md,-(length(mo-vec2(-.028+.05*n,-.012))-.05*(1.-n)))));col+=vec3(.5,.45,.35)*.35*exp(-max(md,0.)*13.);
+ // 建物: 板から下へ続く
+ vec2 w=p-vec2(2.,0.);float bd=max(abs(w.x)-2.13,-(p.y+.16));
+ vec3 wall=mix(vec3(.30,.19,.27),vec3(.20,.13,.23),smoothstep(-.2,5.5,p.y));
+ vec2 br=vec2(p.x*5.+.5*mod(floor(p.y*11.),2.),p.y*11.);vec2 bf=abs(fract(br)-.5);wall*=.93+.10*hash(floor(br));wall*=1.-.16*smoothstep(.40,.49,max(bf.x*1.02,bf.y));
+ wall*=1.-.30*n;col=mix(col,wall,smoothstep(.01,-.01,bd));
+ float ro=max(abs(w.x)-2.22,abs(p.y+.17)-.05);col=mix(col,vec3(.16,.10,.18)*(1.-.3*n),smoothstep(.008,-.008,ro));
+ float inb=smoothstep(.01,-.01,bd);
+ for(int i=0;i<16;i++){vec2 q=p-cell(i)-vec2(0.,.03);if(dot(q,q)>.9)continue;
+  float l=X[i].x,e=E[i].w*l,fl=l*(.94+.06*sin(T*1.7+float(i)*3.)),id=X[i].y;
+  vec3 warm=mix(vec3(1.,.70,.32),vec3(1.,.84,.52),hash(vec2(float(i),3.)));
+  float d=max(abs(q.x)-.30,abs(q.y)-.36);d=max(d,length(q-vec2(0.,.02))-.415);
+  col+=warm*.20*fl*exp(-max(d,0.)*6.)*inb;
+  // 窓枠と台
+  float fr=d-.035;vec3 fc=mix(vec3(.46,.34,.38),vec3(.30,.48,1.),X[i].z*(.7+.3*sin(T*5.)));col=mix(col,fc*(.75+.5*l)*(1.-.3*n),smoothstep(.008,-.008,fr));
+  float si=max(abs(q.x)-.38,abs(q.y-.40)-.035);col=mix(col,vec3(.52,.39,.42)*(.7+.45*l)*(1.-.3*n),smoothstep(.008,-.008,si));
+  vec3 in0=mix(vec3(.07,.08,.17),vec3(.13,.16,.30),smoothstep(.35,-.35,q.y+q.x*.6))+.05*smoothstep(.05,.0,abs(q.x+q.y*.7+.05));
+  vec3 in1=warm*(1.02-.42*length(q-vec2(.02,-.12)));in1=mix(in1,vec3(1.,.96,.80),.55*exp(-dot(q-vec2(.05,-.16),q-vec2(.05,-.16))*22.)+.35*e);
+  float cu=smoothstep(.15,.24,abs(q.x)+.02*sin(q.y*9.+float(i)));in1=mix(in1,in1*mix(vec3(.88,.45,.42),vec3(.55,.62,.85),hash(vec2(float(i),9.))),cu*.65*(.85+.15*sin(q.x*90.)));
+  in1=mix(in1,vec3(.22,.10,.14),smoothstep(.010,-.010,who(q,id)));
+  vec3 v=mix(in0,in1,fl);float ba=min(abs(q.x),abs(q.y+.03));v=mix(v,fc*(.65+.4*l)*(1.-.3*n),smoothstep(.020,.012,ba));
+  col=mix(col,v,smoothstep(.006,-.006,d));
+ }
+ return col;
+}`,dt=>{let c=0;for(let k=0;k<16;k++){on[k]=PK.ease(on[k],lit(k),dt,.05,.09);bl[k]=PK.ease(bl[k],tip===k?1:0,dt,.15);c+=lit(k);PK.x[k*4]=on[k];PK.x[k*4+1]=[0,1,2,3,2,3,0,1,1,2,3,0,3,0,1,2][k];PK.x[k*4+2]=bl[k];}
+  PK.g[0]=PK.ease(PK.g[0],done?1:0,dt,1.4);PK.g[1]=c/16;});
+level();
+</script>
+</body>
+</html>

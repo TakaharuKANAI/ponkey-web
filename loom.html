@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>LOOM</title>
+<meta name="theme-color" content="#efe4d2">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LOOM">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// LOOM — 鳴る織機。16鍵 = 織り図 (4本のたて糸 × 4段)。明るい鍵 = その段でたて糸が上に出る。
+//   杼 (ひ) が左右に行ったり来たりしながら、上がっているたて糸だけをはじいて鳴らす。
+//   だから奇数段は低→高、偶数段は高→低。鳴ったとおりの布が、うしろに1段ずつ織られていく。
+const $=PK.$,db=PK.store('ponkey_loom_v01');
+const PRE_={plain:[1,0,1,0, 0,1,0,1, 1,0,1,0, 0,1,0,1],twill:[1,1,0,0, 0,1,1,0, 0,0,1,1, 1,0,0,1],basket:[1,1,0,0, 1,1,0,0, 0,0,1,1, 0,0,1,1],satin:[1,0,0,0, 0,0,1,0, 0,1,0,0, 0,0,0,1],zigzag:[1,1,0,0, 0,1,1,0, 0,0,1,1, 0,1,1,0]};
+const S=db.get({d:PRE_.twill,c:'0',bpm:92});if(!(Array.isArray(S.d)&&S.d.length===16))S.d=[...PRE_.twill];S.d=S.d.map(v=>v?1:0);S.bpm=PK.clamp(+S.bpm||92,60,140);
+const YARN=[[[232,84,60],[38,58,110]],[[242,178,52],[28,108,112]],[[226,110,140],[74,70,140]],[[120,168,96],[150,62,48]]];
+S.c=String(PK.clamp(+S.c||0,0,3));
+// たて糸4本の音。4段で布の1くり返し、4くり返しで和音がひとまわり
+const CH=[[50,57,62,66],[47,54,59,62],[43,50,55,59],[45,52,57,64]];
+let row=0,rowAt=0,rowDir=1,pick=0,frac=0;
+const s16=()=>60000/S.bpm/4;
+const clk=PK.clock(s16,(n,at)=>{
+  const p=Math.floor(n/4),r=p%4,i=n%4,dir=p%2?-1:1,c=dir>0?i:3-i,ch=CH[(p>>2)%4];
+  if(i===0){setTimeout(()=>{if(!clk.on)return;pick=p;row=r;rowAt=performance.now();rowDir=dir;},Math.max(0,at-performance.now()));
+    PK.sound('wood',r===0?74:81,{at,vel:.3});if(r===0)PK.sound('bass',ch[0]-12,{at,vel:.55});if(p%16===0)PK.sound('soft',ch[1],{at,vel:.25,dur:1.6});}
+  const k=r*4+c;if(S.d[k])PK.note(k,'pluck',ch[c]+(r===2?12:0),{at,vel:i===0?.75:.6,color:YARN[S.c][0]});
+  else if(r%2&&i===2)PK.sound('hat',0,{at,vel:.25});
+});
+PK.mount({title:'LOOM',palette:['efe4d2','e6d3b8','dfe2d6','f0dcc8','2b2230'],hint:'Each key lifts a thread. The shuttle runs there and back, plucking what is lifted.',
+  foot:`<div class="row"><select id="pre" aria-label="Weave"><option value="">Your weave</option><option value="plain">Plain</option><option value="twill">Twill</option><option value="zigzag">Zigzag</option><option value="basket">Basket</option><option value="satin">Satin</option></select><div class="seg" id="yarn" role="group" aria-label="Yarn"><button data-v="0">Navy</button><button data-v="1">Teal</button><button data-v="2">Plum</button><button data-v="3">Moss</button></div></div>
+  <div class="tempo"><span class="big" id="bv"></span><div class="row"><input type="range" id="bpm" min="60" max="140" aria-label="Tempo"><button class="pill" id="go">Weave</button></div></div>`,
+  down(k){S.d[k]^=1;db.set(S);name();const c=k&3;if(S.d[k])PK.note(k,'pluck',CH[0][c]+((k>>2)===2?12:0),{vel:.6,color:YARN[S.c][0]});else PK.sound('wood',70,{vel:.3});if(!clk.on)go();},
+  stop(){halt();},led:k=>S.d[k]?YARN[S.c][0].map(v=>v*.13):YARN[S.c][1].map(v=>v*.06)});
+function go(){PK.audio();clk.start(80);$('go').textContent='Rest';}
+function halt(){clk.stop();$('go').textContent='Weave';}
+$('go').onclick=()=>clk.on?halt():go();
+const name=()=>{const j=S.d.join('');$('pre').value=(Object.entries(PRE_).find(([,v])=>v.join('')===j)||[''])[0];};
+$('pre').onchange=e=>{const v=PRE_[e.target.value];if(v){S.d=[...v];db.set(S);if(!clk.on)go();}};
+PK.seg('yarn',S.c,v=>{S.c=v;db.set(S);});
+const tp=()=>{$('bv').textContent=S.bpm;$('bpm').value=S.bpm;};$('bpm').oninput=e=>{S.bpm=+e.target.value;db.set(S);tp();};tp();name();
+const up=new Float32Array(16),yc=new Float32Array(6);PK.fall=.18;
+PK.art(`
+// X.x = たて糸が上 (0-1)  X[0..5].y = 糸の色 (たて rgb, よこ rgb)  G = (段の位置, 杼の横位置, 織れた段数, 動いている)
+float up(float c,float r){c=mod(c,4.);r=mod(r,4.);float k=r*4.+c,v=0.;for(int i=0;i<16;i++)v+=X[i].x*(1.-step(.5,abs(float(i)-k)));return v;}
+vec3 paint(vec2 uv,vec2 p){
+ vec3 A=vec3(X[0].y,X[1].y,X[2].y),W=vec3(X[3].y,X[4].y,X[5].y);
+ // うしろ: 織れていく布 (淡く)
+ vec2 b=vec2(uv.x*72.,uv.y*72.+G.z);vec2 bi=floor(b),bf=fract(b)-.5;float u0=up(bi.x,bi.y);
+ float wa=smoothstep(.46,.36,abs(bf.x)),we=smoothstep(.46,.36,abs(bf.y));
+ vec3 bg=mix(C[0],C[1],vn(uv*2.3));
+ vec3 cl=mix(mix(W,A,.0),A,step(.5,u0));float sh=mix(we*(.75+.25*cos(bf.x*3.1)),wa*(.75+.25*cos(bf.y*3.1)),step(.5,u0));
+ float tx=smoothstep(-.15,-.75,p.y)+smoothstep(4.25,5.6,p.y);          // 文字のまわりは無地に近づける
+ vec3 col=mix(bg,mix(bg*.93,mix(bg,cl,.30),sh),.95-.72*clamp(tx,0.,1.));
+ // 織り図: 太い糸で描いた 4×4
+ float fd=rbox(p-2.,2.10,.16);col*=1.-.26*smoothstep(.26,-.05,rbox(p-vec2(2.05,2.12),2.10,.16));
+ if(fd<.02){
+  vec2 ci=floor(clamp(p,0.,3.999)),q=p-ci-.5;int k=int(ci.y*4.+ci.x+.5);float u=0.,e=0.;vec3 ec=vec3(0.);for(int i=0;i<16;i++)if(i==k){u=X[i].x;e=E[i].w;ec=E[i].rgb;}
+  vec3 hole=C[4]*.55;
+  float wx=.37,vx=q.x+.012*sin(T*22.)*e*cos(q.y*3.14);
+  float dv=abs(vx)-wx,dh=abs(q.y)-.36;
+  // 糸の丸みと、よりの筋
+  float zv=sqrt(max(0.,1.-vx*vx/(wx*wx))),zh=sqrt(max(0.,1.-q.y*q.y/(.36*.36)));
+  float tv=.90+.10*sin((p.y*2.2+vx*1.6)*18.),th=.90+.10*sin((p.x*2.2-q.y*1.6)*18.);
+  float bv=mix(.50,1.,smoothstep(.0,.42,.5-abs(q.y))),bh=mix(.50,1.,smoothstep(.0,.42,.5-abs(q.x)));
+  vec3 cv=A*(.42+.68*zv)*tv,ch=W*(.45+.75*zh)*th;cv+=.10*pow(zv,6.);ch+=.09*pow(zh,6.);
+  float pass=smoothstep(.55,.0,abs(p.x-G.y))*(1.-smoothstep(.40,.5,abs(p.y-G.x-.5)))*G.w;ch=mix(ch,vec3(1.,.95,.82),.35*pass);
+  vec3 top=mix(ch*bh,cv*bv,step(.5,u)),bot=mix(cv,ch,step(.5,u))*.42;
+  float mt=mix(smoothstep(.012,-.012,dh),smoothstep(.012,-.012,dv),step(.5,u)),mb=mix(smoothstep(.012,-.012,dv),smoothstep(.012,-.012,dh),step(.5,u));
+  vec3 c=mix(hole,bot,mb);c=mix(c,top,mt);c=mix(c,mix(ec,vec3(1.,.97,.88),.55),.55*e*mt);
+  col=mix(col,c,smoothstep(.012,-.012,fd));}
+ // 杼
+ vec2 s=p-vec2(G.y,G.x+.5);float sd=length(s*vec2(.30,1.))-.105+.02*smoothstep(.2,.5,abs(s.x));
+ col*=1.-.35*G.w*smoothstep(.10,-.04,length((s-vec2(.03,.09))*vec2(.30,1.))-.105);
+ vec3 wd=mix(vec3(.72,.48,.28),vec3(.93,.74,.50),vn(vec2(s.x*4.,s.y*34.)))*(1.05-2.2*abs(s.y));wd=mix(wd,W*1.15,smoothstep(.01,-.01,length(s*vec2(.5,1.))-.05));
+ col=mix(col,wd,smoothstep(.010,-.010,sd)*G.w);
+ return col;
+}`,(dt,t,now)=>{
+  for(let k=0;k<16;k++){up[k]=S.d[k]?1:0;PK.x[k*4]=up[k];}
+  const y=YARN[S.c].flat();for(let j=0;j<6;j++){yc[j]=yc[j]?PK.ease(yc[j],y[j]/255,dt,.15):y[j]/255;PK.x[j*4+1]=yc[j];}
+  const f=clk.on?PK.clamp((now-rowAt)/(s16()*4),0,1):frac;frac=f;
+  PK.g[0]=PK.ease(PK.g[0],row,dt,.03);PK.g[1]=rowDir>0?-.35+4.7*f:4.35-4.7*f;PK.g[2]=clk.on?pick%64+f:PK.g[2];PK.g[3]=PK.ease(PK.g[3],clk.on?1:0,dt,.12);});
+</script>
+</body>
+</html>
