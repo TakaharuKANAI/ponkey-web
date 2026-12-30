@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>OMIKUJI</title>
+<meta name="theme-color" content="#8c1f1a">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OMIKUJI">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// OMIKUJI — 16の小引き出しから1つ引く。運勢の言葉と、その運勢の節 (4小節) が出てくる。
+//   引き出しの中身は毎日入れ替わる。引いた結果はその日のあいだ残る。Next person で次の人へ。
+const $=PK.$,db=PK.store('ponkey_omikuji_v01');
+const today=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();};
+const rnd=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+// n=引き出しの数 (合計16) s=音階 r=主音 b=速さ
+const F=[
+ {n:3,j:'大吉',e:'Great luck',s:[0,2,4,7,9],r:62,b:126,c:[255,196,80],t:['Say yes first. Work out how later.','What you practise this year will stay with you.','Someone is already humming your tune.','Play loud. The room is on your side.']},
+ {n:4,j:'吉',e:'Good luck',s:[0,2,4,7,9],r:60,b:112,c:[255,150,90],t:['Small steps, steady beat. You will get there.','An old friend brings good news.','Finish one thing before you start the next two.','Your left hand knows more than you think.']},
+ {n:3,j:'中吉',e:'Fair luck',s:[0,2,5,7,9],r:57,b:104,c:[255,226,140],t:['The best part comes after the pause.','Ask. The answer is kinder than you expect.','Lend something. It comes back better.','A wrong note is only a step from a right one.']},
+ {n:3,j:'小吉',e:'A little luck',s:[0,2,4,7,9],r:65,b:100,c:[150,220,170],t:['Look down: the lucky thing is small.','Go to bed one song earlier.','Good soup. Good shoes. Good year.','Listen twice, play once.']},
+ {n:2,j:'末吉',e:'Luck on its way',s:[0,3,5,7,10],r:57,b:92,c:[130,190,255],t:['Not yet is not no.','Spring starts under the snow.','Tune up now. Your turn is coming.','Wait for the second verse.']},
+ {n:1,j:'凶',e:'Luck is resting',s:[0,1,5,7,8],r:57,b:80,c:[190,150,255],t:['It can only go up from here. Tie this one to a tree and smile.','Rain first, rainbow second. Take an umbrella.']}];
+const DEEP=F.map(f=>f.n).flatMap((n,i)=>Array(n).fill(i));
+let S=db.get({});if(S.day!==today()||!Number.isInteger(S.k)||S.k<0||S.k>15||!Number.isInteger(S.turn))S={day:today(),turn:Number.isInteger(S.turn)&&S.day===today()?S.turn:0,k:null};
+const seed=()=>S.day*31+S.turn*977;
+const deck=()=>{const r=rnd(seed()),a=DEEP.slice();for(let i=15;i>0;i--){const j=r()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
+function tune(k){                                                  // 運勢ごとの音階で 4小節: A・A'・B・終わり (主音へ帰る)
+  const f=F[deck()[k]],r=rnd(seed()*17+k*131),R=[[2,1,1,2,2],[3,1,2,2],[1,1,2,1,1,2],[2,2,3,1],[2,1,1,1,1,2]],a=R[r()*5|0],b=R[r()*5|0],ev=[];
+  let d=5+(r()*4|0);const mot=a.map(()=>[-2,-1,-1,1,1,2][r()*6|0]);
+  const put=(bar,rh,ds)=>{let t=0;rh.forEach((l,i)=>{ev.push([bar*8+t,ds[i],l]);t+=l;});};
+  const walk=(s,m)=>{let x=s;return m.map(v=>{const y=x;x+=v;if(x>12||x<3)x-=2*v;return y;});};
+  put(0,a,walk(d,mot));put(1,a,walk(d+1,mot));put(2,b,walk(d+3>10?8:d+3,b.map(()=>[-1,-1,1,-2,2][r()*5|0])));
+  put(3,[1,1,2,4],f.r<60||r()<.5?[8,6,7,5]:[7,8,9,10]);return{f,ev,len:32};
+}
+let gen=0,playing=false,wait=0,msg='';
+function play(k){
+  PK.audio();const g=++gen,{f,ev}=tune(k),N=PK.scale(f.r-12,f.s),e=30000/f.b,t0=performance.now()+120;playing=true;ui();
+  const at=(t,fn)=>setTimeout(()=>{if(g===gen)fn();},t0+t*e-performance.now());
+  ev.forEach(([t,d,l],i)=>at(t,()=>PK.note(i===ev.length-1?k:PK.keyOf(Math.min(15,d)),'pluck',N(d),{vel:t%8===0?.85:.68,color:f.c})));
+  for(let b=0;b<4;b++){at(b*8,()=>PK.sound('bass',N(b===2?3:0)-0,{vel:.5}));at(b*8+4,()=>PK.sound('soft',N(b===2?5:3),{vel:.3,dur:e*3/1000}));}
+  at(28,()=>[5,7,8,10].forEach((d,i)=>PK.sound('glass',N(d)+12,{at:performance.now()+i*70,vel:.32})));
+  at(34,()=>{playing=false;ui();});
+}
+const halt=()=>{gen++;playing=false;ui();};
+const open=new Float32Array(16),shake=new Float32Array(16);
+function draw(k){
+  if(performance.now()<wait)return;
+  if(S.k!=null){if(k===S.k){play(k);return;}shake[k]=1;PK.note(k,'wood',72,{vel:.3,color:[90,40,30],strike:false,glow:.4});PK.hint('One each. Tap the open drawer to hear it again.');return;}
+  halt();S.day=today();S.k=k;const g=gen;wait=performance.now()+1500;
+  for(let i=0;i<5;i++)setTimeout(()=>{if(g===gen){shake[k]=1;PK.sound('wood',[70,74,72,76,79][i],{vel:.3+.06*i});}},i*150);          // 木箱をふる音
+  setTimeout(()=>{if(g===gen){db.set(S);show();play(k);}else{S.k=null;wait=0;}},900);
+}
+function show(){const has=S.k!=null;$('slip').classList.toggle('on',has);$('next').style.visibility=has?'':'hidden';
+  if(!has){PK.hint(S.turn?'Next, please. Think of your question, then open a drawer.':'Think of your question, then open a drawer.');$('slip').innerHTML='';return;}
+  const f=F[deck()[S.k]],r=rnd(seed()+S.k*7),t=f.t[r()*f.t.length|0];
+  $('slip').innerHTML=`<b lang="ja">${f.j}</b><div><strong>${f.e}</strong><p>${t}</p></div>`;PK.hint('Your fortune, and its tune.');
+  $('luck').innerHTML=`Lucky key <b>${1+(r()*16|0)}</b> &nbsp;Tempo <b>${f.b}</b>`;}
+PK.mount({title:'OMIKUJI',palette:['d8402c','b32a1f','f07a3c','8c1f1a','2b0a08'],ink:'fff3dc',hint:' ',
+  foot:`<style>#slip{display:flex;gap:14px;align-items:center;min-height:104px;border-radius:3px;color:#2b0a08;opacity:0;transform:translateY(10px);transition:.5s}#slip.on{background:#fff8ea;opacity:1;transform:none;padding:10px 16px;box-shadow:0 8px 24px #2b0a0866}
+  #slip b{writing-mode:vertical-rl;font:700 34px/1 "Hiragino Mincho ProN","Yu Mincho",serif;color:#c12a1c;letter-spacing:2px;border-right:1px solid #c12a1c55;padding-right:10px;padding-left:2px}#slip strong{font:900 17px Arial,sans-serif;letter-spacing:-.4px}#slip p{margin:5px 0 0;font-size:12.5px;line-height:1.5}@media(max-height:620px) and (max-width:500px){#slip{min-height:82px}#slip.on{padding:4px 14px}#slip b{font-size:28px}#luck{font-size:11px;white-space:nowrap}}</style>
+  <div id="slip" aria-live="polite"></div>
+  <div class="row" style="margin-top:12px"><span id="luck"></span><button class="pill" id="next" style="color:#8c1f1a">Next person</button></div>`,
+  down:draw,stop(){halt();},led:k=>S.k===k&&open[k]>.5?F[deck()[k]].c.map(v=>v*.2):S.k==null?[14,3,1]:null});
+$('next').onclick=()=>{if(performance.now()<wait)return;halt();S.k=null;S.turn++;db.set(S);$('luck').textContent='';show();};
+const roll=()=>{if(!document.hidden&&S.day!==today()&&!playing){S={day:today(),turn:0,k:null};db.set(S);$('luck').textContent='';show();}};
+document.addEventListener('visibilitychange',roll);setInterval(roll,20000);
+function ui(){}
+PK.fall=.35;
+PK.art(`
+// X = (開き 0-1, ふるえ, 0, 0)
+vec3 paint(vec2 uv,vec2 p){
+ // 朱塗りの箪笥
+ float gr=vn(vec2(p.x*1.2,p.y*16.))*.5+vn(vec2(p.x*3.,p.y*46.))*.5;
+ vec3 lac=mix(C[3]*.62,C[1]*.80,.35+.4*gr);lac+=.05*film(p.x*.2+p.y*.15);
+ vec3 col=lac*(1.-.35*sq((uv.x-.5)*1.9));
+ float fr=rbox(p-2.,2.12,.10);col*=mix(1.,.62,smoothstep(.03,-.03,fr));col+=vec3(.95,.66,.28)*exp(-sq((fr-.02)*70.))*.6;       // 金の縁
+ for(int i=0;i<16;i++){float o=X[i].x,sk=X[i].y,e=E[i].w;vec2 q=p-cell(i)-vec2(.03*sk*sin(T*60.),0.);
+  if(abs(q.x)>.72||abs(q.y)>.85)continue;
+  float s=1.+.13*o;vec2 z=(q-vec2(0.,.10*o))/s;
+  float sh=rbox(q-vec2(.03+.05*o,.07+.16*o),.42*s,.05);col*=1.-(.45+.2*o)*smoothstep(.10+.12*o,-.06,sh);     // 影
+  // 開いた引き出しの中と、紙
+  if(o>.01){float bx=rbox(vec2(q.x,(q.y+.20*o)*1.),.41,.04);col=mix(col,vec3(.10,.02,.015),smoothstep(.01,-.01,bx)*o);
+   vec2 pp=q+vec2(0.,.36*o);float pa=max(abs(pp.x)-.25,abs(pp.y)-.20);vec3 pc=vec3(1.,.97,.90)-.10*step(.5,fract(pp.x*8.+.5))*step(abs(pp.y),.13)*step(.35,hash(floor(vec2(pp.x*8.+.5,pp.y*26.))));
+   pc+=E[i].rgb*e*.25;col=mix(col,pc,smoothstep(.01,-.01,pa)*smoothstep(.1,.6,o));}
+  float d=rbox(z,.42,.05)*s;float g2=vn(vec2(z.x*2.+float(i)*3.,z.y*20.))*.6+vn(vec2(z.x*5.,z.y*60.+float(i)))*.4;
+  vec3 f=mix(C[1],C[0],.35+.5*g2);f*=1.08-.38*(z.y+.4)*.8;f+=vec3(1.,.8,.6)*.22*exp(-sq((z.y+.36)*16.))*smoothstep(.40,.2,abs(z.x));f+=.09*film(z.x*.5-z.y*.4+float(i)*.07);
+  f=mix(f,E[i].rgb*1.05,e*.62*exp(-dot(z,z)*3.));
+  f=mix(f,vec3(.98,.72,.32),.75*exp(-sq((rbox(z,.355,.03))*70.)));                       // 金の線
+  // 座金と輪
+  float r=length(z-vec2(0.,-.06));vec3 br=mix(vec3(.55,.33,.10),vec3(1.,.86,.50),clamp(.55-z.x*2.-z.y*2.,0.,1.));
+  f=mix(f,br,smoothstep(.105,.095,r));f*=1.-.35*exp(-sq((r-.115)*50.));
+  float rg=abs(length(z-vec2(0.,.045+.02*sin(T*1.5+float(i))*(.2+sk+e)))-.125);f*=1.-.35*smoothstep(.05,.0,rg-.012)*step(-.02,z.y);f=mix(f,br*1.08,smoothstep(.026,.016,rg));
+  f=mix(f,vec3(.30,.15,.05),smoothstep(.032,.024,length(z-vec2(0.,-.075))));
+  col=mix(col,f,smoothstep(.008,-.008,d));}
+ return col;
+}`,dt=>{for(let k=0;k<16;k++){open[k]+=((S.k===k&&performance.now()>wait-650?1:0)-open[k])*Math.min(1,dt*7);shake[k]*=Math.exp(-dt*7);PK.x[k*4]=open[k];PK.x[k*4+1]=shake[k];}});
+show();ui();
+</script>
+</body>
+</html>
