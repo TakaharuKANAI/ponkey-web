@@ -59,9 +59,9 @@ function judge(){
 function finish(){
   over=true;const g=gen,B=8*165,t0=performance.now()+900,bass=[0,3,1,2,0,3,1,0];
   order.forEach((m,i)=>{const ks=card.map((c,k)=>c===m?k:-1).filter(k=>k>=0),at=t0+i*B;
-    PK.sound('bass',note(bass[i])-24,{at,vel:.6});PK.sound('soft',note(bass[i])-12,{at,vel:.4,dur:B/1000*.8});
+    setTimeout(()=>{if(g!==gen)return;PK.sound('bass',note(bass[i])-24,{vel:.6});PK.sound('soft',note(bass[i])-12,{vel:.4,dur:B/1000*.8});},at-performance.now());
     for(const rep of [0,1])for(const [d,t] of mot[m]){const a=at+(rep*4+t)*165;setTimeout(()=>{if(g!==gen)return;PK.note(ks[rep],rep?'glass':'mallet',note(d)+(rep?12:0),{vel:.7,color:COL[m]});wob[ks[rep]]=.35;},a-performance.now());}});
-  songEnd=t0+8*B+400;[0,2,4,7].forEach((d,i)=>PK.sound('glass',note(d),{at:t0+8*B+i*60,vel:.5}));
+  songEnd=t0+8*B+400;setTimeout(()=>{if(g===gen)[0,2,4,7].forEach((d,i)=>PK.sound('glass',note(d),{at:performance.now()+i*60,vel:.5}));},t0+8*B-performance.now());
   let t;if(S.pl===2)t=score[0]===score[1]?'A tie! You found this song together.':`Player ${score[0]>score[1]?1:2} wins. You found this song together.`;
   else{const b=S.best[S.see],n=!b||tries<b;if(n){S.best[S.see]=tries;db.set(S);}t=n&&b?`Your best yet: ${tries} tries. This is the song you found.`:`All found in ${tries} tries. This is the song you found.`;}
   say(t);ui();

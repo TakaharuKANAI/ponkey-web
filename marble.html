@@ -41,12 +41,14 @@ function step(b){                              // 1マス進む。壁なら、�
   b.d=d;return to;
 }
 function save(){S.m=mir;S.b=balls.map(b=>[b.n,b.k,b.d]);db.set(S);}
+// 押した瞬間に、その鍵の上に見えている玉か (b.k は次に着く場所なので使えない)
+const seenAt=(b,k)=>{const t=performance.now(),s=[...b.seg].reverse().find(s=>s.s<=t)||b.seg[0];return s.b===k||(t<s.e&&s.a===k);};
 let holdT=[],press=Array(16).fill(0);
 PK.mount({title:'MARBLE',palette:['f3d9b8','ffb38f','bfe3dc','f7c6cf','2b1a1c'],
   hint:'Tap a key to stand a mirror. Hold a key to drop a marble, or pick one up.',
   foot:`<div class="tempo"><span class="big" id="bv">${S.bpm}</span><div><label for="bpm">Tempo</label><input type="range" id="bpm" min="60" max="160" value="${S.bpm}"></div></div>
   <div class="row"><button class="txt" id="clear">Clear mirrors</button><button class="pill" id="shuffle">Shuffle mirrors</button></div>`,
-  down(k){press[k]=1;holdT[k]=setTimeout(()=>{holdT[k]=0;const i=balls.findIndex(b=>b.k===k);
+  down(k){press[k]=1;const hit=balls.find(b=>seenAt(b,k));holdT[k]=setTimeout(()=>{holdT[k]=0;const i=balls.indexOf(hit);
       if(i>=0){balls.splice(i,1);PK.sound('wood',72);}else{add(k,balls.length%2);PK.sound('wood',84);}save();},380);},
   up(k){press[k]=0;if(holdT[k]){clearTimeout(holdT[k]);holdT[k]=0;mir[k]=(mir[k]+1)%3;PK.sound('wood',mir[k]?96:80,{vel:.35});save();}},
   stop(){balls=[];save();},
@@ -86,10 +88,10 @@ vec3 paint(vec2 uv,vec2 p){
  }
  float fl=.35*vn(p*1.1+T*.1)+p.x*.06-p.y*.08;
  col=mix(col,film(fl+max(d,-.02)*1.6),.8*exp(-max(d,0.)*6.));
- col=mix(col,vec3(1.,.99,.94),.75*exp(-pow((d-.02)*40.,2.)));
+ col=mix(col,vec3(1.,.99,.94),.75*exp(-sq((d-.02)*40.)));
  vec3 ink=C[4]*.8+film(fl*1.5+.2)*.06;
  ink*=1.-.45*smoothstep(.03,-.12,dip);
- ink+=film(fl+p.x*.12+p.y*.1)*.34*exp(-pow(dip*26.,2.))*smoothstep(-.4,.5,dot(fract(w)-.5,vec2(.7,.8)));
+ ink+=film(fl+p.x*.12+p.y*.1)*.34*exp(-sq(dip*26.))*smoothstep(-.4,.5,dot(fract(w)-.5,vec2(.7,.8)));
  ink=mix(ink,hc/max(hit,.001),clamp(hit*.95,0.,1.));
  ink=mix(ink,vec3(1.,.98,.9),mm);
  col=mix(col,ink,smoothstep(.014,-.018,d));
@@ -100,7 +102,7 @@ vec3 paint(vec2 uv,vec2 p){
   col*=1.-.55*smoothstep(1.5,.7,length(q-vec2(.18,.32)));
   if(r<1.05){float z=sqrt(max(0.,1.-r*r));vec3 n=vec3(q,z);
    float env=.5+.5*sin(n.y*5.+n.x*2.+1.2+.8*vn(n.xy*2.+T*.3));
-   vec3 b=mix(c*.42,c*1.08,env);b=mix(b,vec3(1.),pow(max(0.,dot(n,normalize(vec3(-.45,-.6,.7)))),18.)*.95);b=mix(b,film(n.x*.4+n.y*.5),.5*pow(1.-z,2.));
+   vec3 b=mix(c*.42,c*1.08,env);b=mix(b,vec3(1.),pow(max(0.,dot(n,normalize(vec3(-.45,-.6,.7)))),18.)*.95);b=mix(b,film(n.x*.4+n.y*.5),.5*sq(1.-z));
    col=mix(col,b,smoothstep(1.03,.97,r));}
  }
  return col;

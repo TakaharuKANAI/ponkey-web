@@ -43,7 +43,7 @@ const STY={
 const ROW=[{t:'hat',c:[255,196,40]},{t:'snare',c:[255,86,70]},{t:'kick',c:[70,120,255]},{t:'bass',c:[40,186,130]}];
 const bassN=PK.scale(33,[0,3,5,7,10]);            // A のマイナーペンタ (低い)
 const db=PK.store('ponkey_pocket_v01'),S=db.get({s:'house',on:[1,1,1,1],bpm:{}});
-if(!STY[S.s])S.s='house';if(!(Array.isArray(S.on)&&S.on.length===4&&S.on.every(v=>v>=-1&&v<4)))S.on=[1,1,1,1];if(!S.bpm||typeof S.bpm!=='object')S.bpm={};
+if(!STY[S.s])S.s='house';if(!(Array.isArray(S.on)&&S.on.length===4&&S.on.every(v=>Number.isInteger(v)&&v>=-1&&v<4)))S.on=[1,1,1,1];if(!S.bpm||typeof S.bpm!=='object')S.bpm={};
 const bpm=()=>PK.clamp(+S.bpm[S.s]||STY[S.s].bpm,70,150),pat=(r,c)=>STY[S.s].k[r][c];
 const over=[null,null,null,null];               // 長押し中の差し替え {k,prev}
 let downT=Array(16).fill(0),started=false;
@@ -92,7 +92,7 @@ vec3 paint(vec2 uv,vec2 p){
   float sh=pow(abs(cos(an-.9)),10.)+.6*pow(abs(cos(an+.75)),16.);v+=film(r*.7+an*.16+float(i)*.13)*sh*(.12+.2*u)*smoothstep(.38,.5,r);
   // ふちの16個の点 = この1小節
   float a=atan(q.x,-q.y)/6.2832;a=fract(a);float id=mod(floor(a*16.+.5),16.),da=(a*16.-floor(a*16.+.5))/16.*6.2832;
-  float on=mod(floor(X[i].z/exp2(id)+.001),2.);float dd=length(vec2(da*.875,r-.875));
+  float on=mod(floor((X[i].z+.5)/exp2(id)),2.);float dd=length(vec2(da*.875,r-.875));
   float hd=G.x*16.,now=1.-smoothstep(.0,1.2,mod(hd-id+16.,16.));now*=u*G.y;
   v=mix(v,mix(vec3(.45,.40,.36),mix(L,vec3(1.,.98,.92),.3+.6*now),on)*(on>.5?.75+.35*u:.55),smoothstep(.014,-.010,dd-mix(.016,.050+.03*now,on)));
   // ラベル: 回る
@@ -101,7 +101,7 @@ vec3 paint(vec2 uv,vec2 p){
   lb=mix(lb*.62+.06,lb,.35+.65*u);lb=mix(lb,vec3(1.,.99,.93),.6*e);
   v=mix(v,lb,smoothstep(.012,-.012,zr-.36));v=mix(v,vec3(1.,.95,.85),smoothstep(.012,-.012,zr-.035));
   col=mix(col,v,smoothstep(1.012,.985,r));
-  col=mix(col,vec3(1.,.99,.94),.6*u*exp(-pow((r-1.005)*70.,2.)));
+  col=mix(col,vec3(1.,.99,.94),.6*u*exp(-sq((r-1.005)*70.)));
  }
  return col;
 }`,(dt,t,now)=>{

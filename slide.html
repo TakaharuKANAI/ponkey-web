@@ -53,7 +53,7 @@ const stepMs=()=>60000/SONG[S.song].bpm;let cur=0,curAt=0;
 const BASS={twinkle:[48,53,53,43],ode:[48,43,48,43],frere:[48,48,48,48],mary:[48,48,43,48],london:[48,48,43,48]};
 const clk=PK.clock(stepMs,(n,at)=>{
   const k=n%16;cur=k;curAt=at;
-  if(listen>=0){sing(beats[k],k,at,stepMs(),.75);if(k%4===0)PK.sound('soft',BASS[S.song][k>>2],{at,vel:.4,dur:stepMs()*3.4/1000});if(++listen>=16){listen=-1;const g=gen;setTimeout(()=>{if(g===gen)say();},stepMs());}return;}
+  if(listen>=0){sing(beats[k],k,at,stepMs(),.75);if(k%4===0)PK.sound('soft',BASS[S.song][k>>2],{at,vel:.4,dur:stepMs()*3.4/1000});if(++listen>=16){listen=-1;const g=gen;setTimeout(()=>{if(g===gen)say(won?wonMsg:'');},stepMs());}return;}
   if(won&&k%4===0)PK.sound('bass',BASS[S.song][k>>2]-12,{at,vel:.55});
   if(won&&k%2)PK.sound('hat',0,{at,vel:.35});
   if(board[k]!==15)sing(beats[board[k]],k,at,stepMs(),good(k)?.72:.5);
@@ -72,9 +72,9 @@ PK.mount({title:'SLIDE',palette:['f2dcc0','f5bfae','bfe0dc','f7e8a8','23202b'],h
     if(solved())win();ui();},
   stop(){clk.stop();loop=false;ui();},
   led:k=>board[k]===15?null:COL[CI[beats[board[k]].replace('-','')[0]]||0].map(v=>beats[board[k]]==='_'?12:v*(good(k)?.2:.07))});
-let loop=true;
+let loop=true,wonMsg='';
 function win(){won=true;S.done[S.song]=1;db.set(S);listen=-1;loop=true;clk.start(500);
-  [0,4,7,12,16].forEach((s,i)=>PK.sound('glass',72+s,{at:performance.now()+i*60,vel:.35}));say(`That’s it! <b>${SONG[S.song].n}</b> in ${moves} moves.`);}
+  [0,4,7,12,16].forEach((s,i)=>PK.sound('glass',72+s,{at:performance.now()+i*60,vel:.35}));wonMsg=`That’s it! <b>${SONG[S.song].n}</b> in ${moves} moves.`;say(wonMsg);}
 function ui(){$('mv').textContent=moves;$('loop').textContent=clk.on||(loop&&!clk.on&&moves===0&&false)?'Pause':'Play';
   [...$('song').options].forEach(o=>o.textContent=SONG[o.value].n+(S.done[o.value]?' ✓':''));}
 $('song').value=S.song;$('song').onchange=e=>{S.song=e.target.value;db.set(S);clk.stop();deal();};
@@ -92,7 +92,7 @@ vec3 paint(vec2 uv,vec2 p){
  col*=1.-.22*smoothstep(.22,-.05,rbox(p-vec2(2.05,2.12),2.06,.42));
  vec3 tray=mix(C[4]*1.05,film(p.x*.12+p.y*.1+T*.02)*.33+C[4]*.6,.35);tray*=.88+.12*vn(p*2.);
  col=mix(col,tray,smoothstep(.012,-.012,tr));
- col+=film(p.x*.2-p.y*.14)*.5*exp(-pow((tr+.012)*46.,2.));
+ col+=film(p.x*.2-p.y*.14)*.5*exp(-sq((tr+.012)*46.));
  // 場所のくぼみと、いま鳴っている場所
  for(int i=0;i<16;i++){vec2 q=p-cell(i);float d=rbox(q,.43,.2);float hd=(1.-smoothstep(.0,.9,abs(G.x-float(i))))*G.y;
   col=mix(col,C[4]*.62,smoothstep(.01,-.03,d)*.55);col+=C[3]*.30*hd*exp(-abs(d-.015)*42.);}
@@ -108,7 +108,7 @@ vec3 paint(vec2 uv,vec2 p){
   // 半拍おくれて入る石は左半分が暗い、のばす拍の石は横の線
   if(kd>2.5)c=mix(c,C[4],.55*smoothstep(.01,-.01,q.x));
   if(kd>.5&&kd<1.5)c=mix(c,C[4],.6*smoothstep(.026,.010,abs(q.y))*step(abs(q.x),.19));
-  c=mix(c,vec3(1.,.99,.95),.9*X[i].w*exp(-pow((length(q)-.21)*44.,2.))*(kd>.5?.75:1.));
+  c=mix(c,vec3(1.,.99,.95),.9*X[i].w*exp(-sq((length(q)-.21)*44.))*(kd>.5?.75:1.));
   c+=.5*smoothstep(.09,.02,length((q-vec2(-.21,-.25))*vec2(.7,1.3)));
   c=mix(c,vec3(1.,.98,.92),.55*e);
   col=mix(col,c,smoothstep(.010,-.010,d));col+=m*.35*e*exp(-max(d,0.)*14.)*step(0.,d);

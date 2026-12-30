@@ -33,10 +33,13 @@ let ringing=0,gen=0;
 function bell(i,k,at,vel){PK.note(k,'glass',BELL[i],{at,vel,color:COL[i]});PK.sound('glass',BELL[i]-12,{at,vel:vel*.55});}
 function ring(q,hour,vel=.6){
   const g=++gen,b=520;let t=performance.now()+200;const jobs=[];
-  Q[q].forEach((p,n)=>{PH[p].forEach((i,j)=>jobs.push([t+j*b,()=>bell(i,(n&3)*4+i,performance.now(),vel)]));t+=5.2*b;});
-  if(q===0){t+=500;const n=hour%12||12;for(let j=0;j<n;j++)jobs.push([t+j*1500,()=>{PK.sound('glass',52,{vel:vel*.9});PK.sound('glass',40,{vel:vel*.8});PK.note([12,13,14,15][j&3],'soft',40,{vel:vel*.4,dur:.8,color:[255,170,90]});}]);t+=n*1500;}
-  ringing=t;jobs.forEach(([a,f])=>setTimeout(()=>{if(g===gen)f();},a-performance.now()));
+  Q[q].forEach((p,n)=>{PH[p].forEach((i,j)=>jobs.push([t+j*b,at=>bell(i,(n&3)*4+i,at,vel)]));t+=5.2*b;});
+  if(q===0){t+=500;const n=hour%12||12;for(let j=0;j<n;j++)jobs.push([t+j*1500,at=>{PK.sound('glass',52,{at,vel:vel*.9});PK.sound('glass',40,{at,vel:vel*.8});PK.note([12,13,14,15][j&3],'soft',40,{at,vel:vel*.4,dur:.8,color:[255,170,90]});}]);t+=n*1500;}
+  ringing=t;bells=jobs.map(([at,f])=>({at,f,g}));
 }
+let bells=[];                                  // これから鳴る鐘。裏に回っても間隔が崩れないよう、少し先まで予約する
+setInterval(()=>{if(!bells.length)return;const now=performance.now(),to=now+(document.hidden?1500:60);
+  bells=bells.filter(b=>{if(b.g!==gen)return false;if(b.at>to)return true;if(b.at>now-1000)b.f(b.at);return false;});},25);
 const night=()=>{const h=now().getHours();return h>=22||h<7;};
 let started=false,lastQ=-1,wl=null;
 function check(){

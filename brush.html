@@ -70,7 +70,7 @@ vec3 paint(vec2 uv,vec2 p){
  // 口: 赤い口の中と歯ぐき
  float mo=rbox((p-vec2(2.,2.))*vec2(1.,.96),2.12,.95);col*=1.-.20*smoothstep(.22,-.06,rbox((p-vec2(2.03,2.12))*vec2(1.,.96),2.12,.95));
  vec3 lip=mix(vec3(.96,.48,.50),vec3(1.,.66,.64),smoothstep(-.1,.10,mo+.10+.04*sin(p.x*3.)));col=mix(col,lip,smoothstep(.012,-.012,mo-.06));
- vec3 inm=mix(vec3(.62,.16,.24),vec3(.42,.08,.18),exp(-pow((p.y-2.)*1.6,2.)));
+ vec3 inm=mix(vec3(.62,.16,.24),vec3(.42,.08,.18),exp(-sq((p.y-2.)*1.6)));
  float gu=smoothstep(.0,.25,.62-min(p.y+.1,4.1-p.y)+.06*cos((p.x)*6.2832));inm=mix(inm,vec3(.97,.56,.60),gu*.9);col=mix(col,inm,smoothstep(.012,-.012,mo+.03));
  for(int i=0;i<16;i++){vec2 q=p-cell(i);if(dot(q,q)>.62)continue;float c=X[i].x,a=X[i].y,e=E[i].w,fi=float(i),dn=X[i].z;
   float s=dn>.5?-1.:1.;q.y*=s;q.y-=.03*sin(T*9.+fi)*a+.02*e;q.x+=.018*sin(T*21.)*a;

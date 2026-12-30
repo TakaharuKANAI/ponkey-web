@@ -43,7 +43,7 @@ function sing(){
   SONG.forEach(([t,p,l],i)=>q.push([t,()=>{const k=on[(p*7+i)%on.length];PK.note(k,'mallet',p,{vel:.75,color:COL[i&3]});PK.sound('glass',p+12,{vel:.22});}]));
   BAR.forEach(([t,c,one])=>{const h=CH[c];q.push([t,()=>PK.sound('bass',h[0],{vel:.55})]);if(!one){q.push([t+1,()=>h.slice(1).forEach(x=>PK.sound('pluck',x,{vel:.26}))]);if(t<19)q.push([t+2,()=>h.slice(1).forEach(x=>PK.sound('pluck',x,{vel:.22}))]);}});
   q.push([25.5,()=>{phase='wish';hint();ui();}]);
-  for(const [t,f] of q)setTimeout(()=>{if(g===gen)f();},t0+(t+(t>=16&&t<18?.12*(t-15):t>=18?.35:0))*b-performance.now());      // 3行目の終わりで少しためる
+  for(const [t,f] of q){const due=t0+(t+(t>=16&&t<18?.12*(t-15):t>=18?.35:0))*b;setTimeout(()=>{if(g===gen&&(t>25||performance.now()-due<600))f();},due-performance.now());}      // 3行目の終わりで少しためる
 }
 function out(k){
   lit[k]=false;puff[k]=1;const n=left(),d=count()-n;PK.sound('hush',0,{vel:.9,dur:.5});PK.note(k,'glass',[60,62,64,65,67,69,70,72,74,76,77,79,81,82,84,86][Math.min(15,d-1)],{vel:.45,color:[120,120,170],glow:.5});

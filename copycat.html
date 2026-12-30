@@ -45,7 +45,7 @@ function reset(){run++;st='idle';seq=[];pos=0;tries=3;who=0;mood=0;$('score').te
 // 次の音: 近い鍵へ歩くように選ぶ → 覚えやすく、節に聞こえる
 function next(){const last=seq.length?PK.degOf(seq[seq.length-1]):4+(Math.random()*6|0);let d;do{d=last+[-3,-2,-1,1,2,3,4,-4][Math.random()*8|0];}while(d<0||d>15||(seq.length>1&&PK.keyOf(d)===seq[seq.length-2]&&Math.random()<.7));return PK.keyOf(d);}
 async function show(add){
-  const me=++run;st='show';paint();if(add)seq.push(next());PK.hint(seq.length===1?'Watch…':'Watch… '+seq.length+' notes');await W(add?650:900);
+  const me=++run;st='show';if(add)seq.push(next());paint();PK.hint(seq.length===1?'Watch…':'Watch… '+seq.length+' notes');await W(add?650:900);
   const gap=Math.max(230,540-seq.length*20);
   for(const k of seq){if(me!==run)return;ring(k);await W(gap);}
   if(me!==run)return;await W(120);if(me!==run)return;st='turn';pos=0;PK.hint('Your turn.');paint();
@@ -84,12 +84,12 @@ vec3 paint(vec2 uv,vec2 p){
  vec2 w=p+.02*vec2(sin(p.y*2.3+T*.3),cos(p.x*2.1-T*.28));
  float d=9.;for(int i=0;i<16;i++){vec2 q=w-cell(i);d=smn(d,length(q*vec2(1.,1.04))-.405-.04*X[i].w,.16);}
  col=mix(col,film(uv.y*.5+d*1.6+uv.x*.2),.75*exp(-max(d,0.)*8.));
- col=mix(col,vec3(1.,.99,.94),.7*exp(-pow((d-.018)*46.,2.)));
+ col=mix(col,vec3(1.,.99,.94),.7*exp(-sq((d-.018)*46.)));
  vec3 sk=C[4]*(1.+.25*vn(p*5.));sk+=film(p.x*.12+p.y*.1)*.10*smoothstep(-.12,0.,d);
  col=mix(col,sk,smoothstep(.014,-.018,d));
  for(int i=0;i<16;i++){vec2 q=w-cell(i);float r=length(q);if(r>.6)continue;float e=E[i].w,wd=X[i].w,fi=float(i);
   float R1=.315+.045*wd;float op=X[i].z;
-  float lidy=mix(.0,R1*1.05,op);float eye=max(r-R1,abs(q.y+.0)-lidy*sqrt(max(0.,1.-pow(q.x/(R1*1.12),2.))));
+  float lidy=mix(.0,R1*1.05,op);float eye=max(r-R1,abs(q.y+.0)-lidy*sqrt(max(0.,1.-sq(q.x/(R1*1.12)))));
   vec3 wh=vec3(1.,.985,.94)*(1.-.32*smoothstep(.12,.36,r))-.16*smoothstep(.1,-.32,q.y);
   vec2 g=X[i].xy*.125;vec2 z=q-g;
   if(G.x>.05){float a=T*7.+fi;z=q-vec2(cos(a),sin(a))*.09*G.x-g*(1.-G.x);}

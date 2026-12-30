@@ -62,10 +62,14 @@ function graph(ctx,out){                    // どの context でも同じ配線
   return{bus:m,wet:w};
 }
 function audio(){
-  if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;ac=new C();const g=graph(ac,MUTE?null:ac.destination);bus=g.bus;wet=g.wet;}
+  if(!ac){const C=window.AudioContext||window.webkitAudioContext;if(!C)return;ac=new C();const g=graph(ac,MUTE?null:ac.destination);bus=g.bus;wet=g.wet;ac.onstatechange=flush;}
   if(ac.state!=='running')ac.resume().catch(()=>{});
 }
 PK.audio=audio;
+// 指で触る端末では、押した瞬間ではなく離した瞬間に音が使えるようになる
+for(const ev of ['pointerup','touchend','click'])document.addEventListener(ev,audio,true);
+let early=[];                                 // 音がまだ使えないうちに押された音。使えるようになったら、直前のぶんだけ鳴らす
+const flush=()=>{if(!ac||ac.state!=='running')return;const t=performance.now(),e=early;early=[];for(const n of e)if(t-n.t<450)emit(n.tone,n.pitch,n.dur,n.vel,n.at);};
 document.addEventListener('visibilitychange',()=>{if(ac&&!document.hidden)audio();});
 const hz=n=>440*Math.pow(2,(n-69)/12);
 let nb=null;const noise=ctx=>{if(nb&&nb.sampleRate===ctx.sampleRate)return nb;nb=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return nb;};
@@ -95,10 +99,13 @@ PK.TONES=TONES;
 // 音を1つ。at = performance.now() の時刻 (省略 = いま)
 PK.sound=function(tone,pitch,{dur=.3,vel=.8,at=0}={}){
   PK.log.push({tone,pitch,vel,at:at||performance.now()});if(PK.log.length>4000)PK.log.splice(0,2000);
-  if(!ac||ac.state!=='running')return;
+  if(!ac||ac.state!=='running'){early.push({tone,pitch,dur,vel,at,t:performance.now()});if(early.length>8)early.shift();return;}
+  emit(tone,pitch,dur,vel,at);
+};
+function emit(tone,pitch,dur,vel,at){
   const t=ac.currentTime+Math.max(0,(at||0)-performance.now())/1000+.003;
   TONES[tone](ac,t,pitch,dur,clamp(vel,0,1),(n,s)=>{n.connect(bus);const g=ac.createGain();g.gain.value=s;n.connect(g);g.connect(wet);});
-};
+}
 // 音量の確認: 音の並びを無音のまま書き出し、最大値と実効値を返す
 PK.measure=async function(list,sec){const c=new OfflineAudioContext(2,44100*sec,44100),g=graph(c,c.destination);
   for(const n of list)TONES[n.tone](c,n.t,n.pitch,n.dur||.3,n.vel==null?.8:n.vel,(x,s)=>{x.connect(g.bus);const q=c.createGain();q.gain.value=s;x.connect(q);q.connect(g.wet);});
@@ -117,12 +124,12 @@ PK.hit=function(k,color,{vel=.8,strike=true,glow=1,move=k}={}){   // move = 動�
 // ───────── 時計 (少し先まで予約して、音の時刻をぶれさせない)
 PK.clock=function(stepMs,cb){
   let next=0,n=0,on=false;
-  setInterval(()=>{if(!on)return;const now=performance.now();if(now-next>500)next=now+20;while(next<now+(document.hidden?1500:70)){cb(n++,next);next+=stepMs();}},16);
+  setInterval(()=>{if(!on)return;const now=performance.now();if(now-next>500)next=now+20;while(on&&next<now+(document.hidden?1500:70)){cb(n++,next);next+=stepMs();}},16);
   return{start(delay=60){n=0;next=performance.now()+delay;on=true;},stop(){on=false;},get on(){return on;},get n(){return n;},get next(){return next;}};
 };
 
 // ───────── 本体
-let pk=null,claimed=false,ledsClaimed=false,inflight=0,frameSent='',ledT=null;
+let pk=null,quiet=false,claimed=false,ledsClaimed=false,inflight=0,frameSent='',ledT=null;
 const lastHit=new Float64Array(16).fill(-1e9),recent=Array.from({length:16},()=>[]);
 function tx(f){if(!pk)return;try{const r=f();if(r&&r.then){inflight++;r.then(()=>inflight--,()=>inflight--);}}catch(_){}}
 function fire(k,vel){
@@ -131,7 +138,7 @@ function fire(k,vel){
   while(PK.strikes.length&&now-PK.strikes[0]>2000)PK.strikes.shift();
   if(PK.strikes.length>=26)return;
   lastHit[k]=now;r.push(now);PK.strikes.push(now);
-  if(!pk)return;
+  if(!pk||quiet)return;                       // quiet = 本体がふだんの演奏へ戻った → もう鍵を動かさない
   if(pk.hasFeature('SOL_API'))tx(()=>pk.solFire(k,clamp(Math.round(40+vel*80),40,120)));else tx(()=>pk.noteOn(0,k,100));
 }
 function led(){
@@ -143,6 +150,7 @@ function led(){
 setInterval(led,66);
 function setConn(){$('conn').className=pk?'ok':'';$('conn').textContent=!pk?'Offline':claimed?'Connected':'Limited';$('btnConnect').textContent=pk?'Disconnect':'Connect';}
 function doClaim(){
+  quiet=false;
   if(!(pk.hasFeature('CLAIM')&&pk.hasFeature('KEY_EVENTS'))){PK.msg('This PONKEY firmware can’t hand over its keys (v4.5.70 or later needed).');return;}
   ledsClaimed=pk.hasFeature('LED_CLAIM');tx(()=>pk.claim({grid:true,partKeys:true,leds:ledsClaimed}));claimed=true;
   if(pk.hasFeature('PASSTHRU_DECL'))tx(()=>pk.passthru([16]));
@@ -151,7 +159,7 @@ function doClaim(){
 }
 function claimLeds(){if(!pk||!claimed||ledsClaimed||!pk.hasFeature('LED_CLAIM'))return;ledsClaimed=true;frameSent='';tx(()=>pk.claim({grid:true,partKeys:true,leds:true}));}
 async function restore(){                    // 借りる前の状態へ戻してから切る
-  if(!pk)return;const p=pk,was=claimed;claimed=ledsClaimed=false;A.stop&&A.stop();
+  if(!pk)return;const p=pk,was=claimed;claimed=ledsClaimed=false;quiet=true;                      // 画面の遊びは止めない (庭や途中のゲームを消さないため)
   if(p.hasFeature('LED_RGB_FRAME'))tx(()=>p.ledFrame(Array(16).fill([0,0,0])));if(was)tx(()=>p.release());frameSent='';
   await Promise.race([p._sendQueue,new Promise(r=>setTimeout(r,1000))]);
 }
@@ -163,7 +171,7 @@ PK.wire=function(p){
   p.on('partup',()=>{if(claimed)tx(()=>p.sendCC(0x53,0));});                       // 長押しで録音が始まるのを止める
   p.on('cc',e=>{if(claimed&&e.cc===0x53&&e.val)tx(()=>p.sendCC(0x53,0));});
   p.on('caps',claimLeds);
-  p.on('claim',e=>{if(claimed&&!e.grid&&!e.partKeys){claimed=ledsClaimed=false;setConn();PK.msg('PONKEY is back to normal play. Reconnect to use it here again.');}});
+  p.on('claim',e=>{if(claimed&&!e.grid&&!e.partKeys){claimed=ledsClaimed=false;quiet=true;setConn();PK.msg('PONKEY is back to normal play. Reconnect to use it here again.');}});
   p.on('disconnect',()=>{if(pk!==p)return;pk=null;claimed=ledsClaimed=false;inflight=0;frameSent='';for(const [s,k] of [...held])if(s[0]==='d')up(k,s);setConn();PK.msg('Disconnected');});
 };
 async function connect(){
@@ -181,6 +189,7 @@ PK._fake=p=>{pk=p;PK.wire(p);doClaim();setConn();};      // 動作確認用: に
 // ───────── 絵
 const PRE=`precision highp float;
 uniform vec2 R;uniform vec4 B;uniform float T;uniform vec3 C[5];uniform vec4 E[16];uniform vec4 X[16];uniform vec4 G;
+float sq(float x){return x*x;}
 float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 float rbox(vec2 p,float b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
@@ -197,8 +206,8 @@ PK.pal=null;PK.fall=.13;                                       // fall = 光の�
 PK.art=function(body,each){
   const cv=$('art'),ph=$('phone'),bd=$('board'),gl=cv.getContext('webgl',{antialias:false,alpha:false});
   PK.pal=new Float32Array(A.palette.flatMap(h=>rgb(h).map(v=>v/255)));
-  let pr=null,u={};
-  if(gl){
+  let pr=null,u={},lost=false;
+  const init=()=>{
     const mk=(ty,s)=>{const o=gl.createShader(ty);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o;};
     pr=gl.createProgram();gl.attachShader(pr,mk(gl.VERTEX_SHADER,'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
     gl.attachShader(pr,mk(gl.FRAGMENT_SHADER,PRE+body+`
@@ -208,7 +217,10 @@ c+=(hash(floor(px/1.5))+hash(floor(px/1.5)+71.)-1.)*.055;gl_FragColor=vec4(c,1.)
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
     const a=gl.getAttribLocation(pr,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
     for(const n of 'RBTCEXG')u[n]=gl.getUniformLocation(pr,n);
-  }else console.warn('no webgl');
+  };
+  if(gl)init();else console.warn('no webgl');
+  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();lost=true;});
+  cv.addEventListener('webglcontextrestored',()=>{init();lost=false;size();});
   let q=Math.min(devicePixelRatio||1,1.6),slow=0,last=0,time=0;const E=new Float32Array(64);
   const size=()=>{cv.width=Math.round(ph.clientWidth*q);cv.height=Math.round(ph.clientHeight*q);gl&&gl.viewport(0,0,cv.width,cv.height);};
   new ResizeObserver(size).observe(ph);size();
@@ -218,7 +230,7 @@ c+=(hash(floor(px/1.5))+hash(floor(px/1.5)+71.)-1.)*.055;gl_FragColor=vec4(c,1.)
     if(raw<200)slow=slow*.97+(raw>26?1:0)*.03;if(slow>.6&&q>1){q=Math.max(1,q*.8);slow=0;size();}
     for(let k=0;k<16;k++){PK.env[k]*=Math.exp(-dt/PK.fall);for(let j=0;j<3;j++)E[k*4+j]=PK.col[k][j]/255;E[k*4+3]=PK.env[k];}
     each&&each(dt,time,now);
-    if(gl){const a=ph.getBoundingClientRect(),b=bd.getBoundingClientRect();
+    if(gl&&!lost){const a=ph.getBoundingClientRect(),b=bd.getBoundingClientRect();
       gl.uniform2f(u.R,cv.width,cv.height);gl.uniform4f(u.B,(b.left-a.left)*q,(b.top-a.top)*q,b.width*q,b.height*q);gl.uniform1f(u.T,time);
       gl.uniform3fv(u.C,PK.pal);gl.uniform4fv(u.E,E);gl.uniform4fv(u.X,PK.x);gl.uniform4fv(u.G,PK.g);gl.drawArrays(gl.TRIANGLES,0,3);}
     requestAnimationFrame(frame);

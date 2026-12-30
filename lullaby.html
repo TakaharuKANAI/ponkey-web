@@ -32,7 +32,7 @@ PK.mount({title:'LULLABY',palette:['1b1622','3b2430','2a1c2c','41291f','0d0a10']
   <div class="row"><span id="left"></span><button class="pill" id="go" style="color:#1b1622">Begin</button></div>`,
   down(k){PK.note(k,'box',note(PK.degOf(k)),{vel:.45*(on?vol():.8),color:[255,190,110],strike:false,glow:.8});stars.push(Math.random());PK.g[1]=Math.min(1,PK.g[1]+.08);},
   stop(){end();},
-  led:k=>{const l=moon(k);return on||l?[26*l,12*l,3*l].map(v=>v*(on?1-prog()*.6:.5)):null;}});
+  led:k=>{if(done)return null;const l=moon(k);return on||l?[26*l,12*l,3*l].map(v=>v*(on?1-prog()*.6:.5)):null;}});
 const moon=k=>on?PK.clamp(16-prog()*16-k,0,1):1;                 // 月 k の満ち欠け (左上から消える順は逆 = 右下から)
 // 節: 4小節の問いと答え。3拍子。問いは上がって止まり、答えは主音へ帰る。3回に1回だけ新しくする → 覚えて安心する
 function compose(){const s=[4,5,7,2][Math.random()*4|0],a=[s,s+(Math.random()<.5?1:2),s+1],b=[s+2,null,s+(Math.random()<.5?3:1)];return[a,b,[s+1,null,s],[s-1,null,null],a,b,[s+1,s,s-1],[5,null,null]];}
@@ -48,10 +48,12 @@ const clk=PK.clock(next,(n,at)=>{
   }
   if(S.snd!=='box'&&n%6===0)PK.sound('hush',0,{at,vel:.9*v,dur:next()*5.6/1000});
 });
-async function begin(){PK.audio();on=true;t0=performance.now();phrase=[];clk.start(200);ui();try{wl=await navigator.wakeLock.request('screen');}catch(_){}}
+const HINT='It slows, softens and darkens, then ends by itself. Keep the volume low.';
+async function begin(){PK.audio();on=true;done=false;PK.hint(HINT);t0=performance.now();phrase=[];clk.start(200);ui();lock();}
+async function lock(){try{const w=await navigator.wakeLock.request('screen');if(on)wl=w;else w.release();}catch(_){}}
 function end(natural){on=false;clk.stop();ui();if(wl){wl.release().catch(()=>{});wl=null;}if(natural){done=true;PK.hint('Good night.');}else{done=false;PK.hint('It slows, softens and darkens, then ends by itself. Keep the volume low.');}}
 let done=false;
-document.addEventListener('visibilitychange',async()=>{if(on&&!document.hidden&&(!wl||wl.released))try{wl=await navigator.wakeLock.request('screen');}catch(_){}});
+document.addEventListener('visibilitychange',()=>{if(on&&!document.hidden&&(!wl||wl.released))lock();});
 function ui(){$('go').textContent=on?'Stop':'Begin';}
 $('go').onclick=()=>on?end():begin();
 PK.seg('min',S.min,v=>{S.min=+v;db.set(S);if(on)t0=performance.now();});PK.seg('snd',S.snd,v=>{S.snd=v;db.set(S);});

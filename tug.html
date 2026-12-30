@@ -24,7 +24,7 @@
 const $=PK.$,db=PK.store('ponkey_tug_v01'),S=db.get({m:'2'});if(!['2','easy','hard'].includes(String(S.m)))S.m='2';
 const WIN=6,note=PK.scale(48,[0,3,5,7,10]);
 const C2=[[60,130,255],[255,128,40]];            // 0 = 上 (青) / 1 = 下 (オレンジ)
-let on=false,front=0,cue=null,due=0,round=0,wins=[0,0],ended=0,fake=[0,0],botAt=0,flash=[0,0],cueAt=0,ms=0;
+let hitAt=-1e9,on=false,front=0,cue=null,due=0,round=0,wins=[0,0],ended=0,fake=[0,0],botAt=0,flash=[0,0],cueAt=0,ms=0;
 const side=k=>k<8?0:1,mirror=k=>15-k;            // 点対称: どちらから見ても同じ場所
 const bpm=()=>104+Math.abs(front)*9+Math.min(round,12)*1.5;
 const e8=()=>30000/bpm();
@@ -45,10 +45,11 @@ function bot(id,t){setTimeout(()=>{if(cue&&cue.id===id)press(cue.k[0]);},t);}
 function press(k){
   const s=side(k),d=s?1:-1;                       // front: + = オレンジが上へ押している
   if(!on){PK.note(k,'pluck',note(PK.degOf(k)%10),{vel:.5,color:C2[s]});return;}
-  if(cue&&!cue.trap&&cue.k[s]===k){ms=performance.now()-cueAt;const deg=5+Math.abs(front);cue=null;front+=d;flash[s]=1;
+  if(cue&&!cue.trap&&cue.k[s]===k){ms=performance.now()-cueAt;const deg=5+Math.abs(front);cue=null;hitAt=performance.now();front+=d;flash[s]=1;
     PK.note(k,'mallet',note(deg),{vel:.85,color:C2[s]});PK.sound('glass',note(deg)+12,{vel:.3});
     PK.hint(`${s?'Orange':'Blue'} was first: ${Math.round(ms)} ms`);if(Math.abs(front)>=WIN)win(s);else wait();
-  }else{const why=cue&&cue.trap?'That was a trap!':'Too soon or wrong key!';if(performance.now()-fake[s]<350)return;fake[s]=performance.now();
+  }else{if(!cue&&performance.now()-hitAt<500)return;          // 僅差で遅れただけの押しは罰しない
+    const why=cue&&cue.trap?'That was a trap!':'Too soon or wrong key!';if(performance.now()-fake[s]<350)return;fake[s]=performance.now();
     if(cue&&cue.trap){cue=null;wait();}front-=d;PK.note(k,'buzz',40,{vel:.6,color:[230,60,60],strike:false});PK.hint(`${s?'Orange':'Blue'} slips. ${why}`);if(Math.abs(front)>=WIN)win(s^1);}
 }
 function win(s){

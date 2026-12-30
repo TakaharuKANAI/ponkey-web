@@ -81,7 +81,7 @@ vec3 paint(vec2 uv,vec2 p){
  // 土: 鍵ごとの丸い畝が、となりとゆるくつながる
  float d=9.;for(int i=0;i<16;i++)d=smn(d,length(w-cell(i))-.40,.22);
  col=mix(col,film(uv.y*.4+d+T*.01),.7*exp(-max(d,0.)*9.)*(1.-.6*nt));
- col=mix(col,vec3(1.,.99,.92),.6*exp(-pow((d-.018)*46.,2.))*(1.-.6*nt));
+ col=mix(col,vec3(1.,.99,.92),.6*exp(-sq((d-.018)*46.))*(1.-.6*nt));
  vec3 so=vec3(.125,.165,.12)*(1.-.35*nt)*(.8+.5*vn(p*9.))+.05*vn(p*30.);
  col=mix(col,so,smoothstep(.014,-.018,d));
  for(int i=0;i<16;i++){float a=X[i].x;if(a<.01)continue;
@@ -102,7 +102,7 @@ vec3 paint(vec2 uv,vec2 p){
   // 種・芽
   if(a<.34)col=mix(col,vec3(.93,.86,.66),smoothstep(.012,-.012,length(q*vec2(1.,1.35))-.05-.05*a)*smoothstep(.06,.16,a));
   // 綿毛
-  float wf=X[i].w;if(wf>.02){float sp=pow(abs(cos(an*9.+.4*sin(r*20.))),14.);float ring=smoothstep(.30,.27,r)*smoothstep(.03,.06,r);col=mix(col,vec3(1.,.99,.95),wf*ring*(.14+.7*sp));col=mix(col,vec3(1.),wf*exp(-pow((r-.27)*40.,2.))*pow(abs(cos(an*9.)),3.)*.9);}
+  float wf=X[i].w;if(wf>.02){float sp=pow(abs(cos(an*9.+.4*sin(r*20.))),14.);float ring=smoothstep(.30,.27,r)*smoothstep(.03,.06,r);col=mix(col,vec3(1.,.99,.95),wf*ring*(.14+.7*sp));col=mix(col,vec3(1.),wf*exp(-sq((r-.27)*40.))*pow(abs(cos(an*9.)),3.)*.9);}
   col=mix(col,c,.35*e*exp(-max(r-.3,0.)*7.));
  }
  return col;

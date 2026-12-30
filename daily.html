@@ -55,17 +55,19 @@ PK.mount({title:'DAILY',palette:['f6d9c4','f4b9b4','cfd9f2','fae6b8','2a2136'],h
     const n=nOf(k),now=performance.now();if(n<0){if(k<4&&cur.length)play(cur,now,260,'mallet');else if(G.length)play(G[G.length-1],now,260,'mallet');return;}
     PK.note(k,'mallet',SEMI[n],{vel:.75,color:COL[n]});if(over||now<busy||cur.length>=4)return;
     cur.push(n);if(cur.length===4){const g=gen;clearTimeout(tm);tm=setTimeout(()=>{if(g===gen&&cur.length===4)submit();},1000);}ui();},
-  stop(){gen++;busy=0;cur=[];ui();},led:k=>{const n=nOf(k);if(n>=0){const m=know()[n];return m===0?null:COL[n].map(v=>v*(m>0?.3:.09));}
+  stop(){gen++;busy=0;cur=[];say();ui();},led:k=>{const n=nOf(k);if(n>=0){const m=know()[n];return m===0?null:COL[n].map(v=>v*(m>0?.3:.09));}
     if(k<4)return cur[k]!=null?COL[cur[k]].map(v=>v*.4):[6,6,9];const r=rev[k-4];return r===2?[110,100,70]:r===1?[34,28,12]:null;}});
 let tm=0;                                       // 4つ目を入れてから1秒は Undo で直せる
 function submit(){
   busy=performance.now()+1500;
-  const r=judge(cur,ans),gg=cur,g=gen;G.push(gg);if(!free){S.heard=heard;db.set(S);}
+  const r=judge(cur,ans),gg=cur,g=gen;G.push(gg);
+  // 勝ち負けと連続日数は、演出を待たずに先に決めて残す (途中で画面を離れても失わない)
+  const win=r.every(v=>v===2);over=win||G.length>=6;
+  if(!free){S.heard=heard;if(over){S.played++;if(win){S.won++;S.streak=S.last===S.day-1?S.streak+1:1;S.last=S.day;}else S.streak=0;}db.set(S);}
   rev=[-1,-1,-1,-1];const t0=performance.now();
   gg.forEach((x,i)=>setTimeout(()=>{if(g!==gen)return;rev[i]=r[i];PK.note(4+i,r[i]===2?'glass':r[i]===1?'soft':'wood',r[i]?SEMI[x]+(r[i]===2?12:0):64,{vel:r[i]===2?.6:.4,dur:.25,color:r[i]===2?[255,236,170]:[150,140,150],strike:r[i]===2});},i*240));
-  setTimeout(()=>{if(g!==gen)return;cur=[];busy=0;const win=r.every(v=>v===2);over=win||G.length>=6;
-    if(over){if(!free){S.played++;if(win){S.won++;S.streak=S.last===S.day-1?S.streak+1:1;S.last=S.day;}else S.streak=0;db.set(S);}
-      const t=performance.now()+300;if(win){play(ans,t,200,'mallet');play(ans,t+900,200,'glass');[0,4,7,12].forEach((s,i)=>PK.sound('soft',48+s,{at:t+1750+i*20,vel:.4,dur:1.2}));}else play(ans,t,420,'mallet');}
+  setTimeout(()=>{if(g!==gen)return;cur=[];busy=0;
+    if(over){const t=performance.now()+300;if(win){play(ans,t,200,'mallet');play(ans,t+900,200,'glass');[0,4,7,12].forEach((s,i)=>PK.sound('soft',48+s,{at:t+1750+i*20,vel:.4,dur:1.2}));}else play(ans,t,420,'mallet');}
     say();ui();},1150);
 }
 const left=()=>3-heard;
@@ -117,7 +119,8 @@ vec3 paint(vec2 uv,vec2 p){
   else if(k<4){PK.x[i]=1;if(cur[k]!=null)PK.x[i+1]=cur[k];fill[k]=PK.ease(fill[k],cur[k]!=null?1:0,dt,.05,.12);}
   else{PK.x[i]=2;const r=rev[k-4];if(r>=0)st[k]=PK.ease(st[k],r,dt,.12);else st[k]=PK.ease(st[k],0,dt,.08);PK.x[i+2]=st[k];fill[k]=PK.ease(fill[k],r>=0?1:0,dt,.1);}
   PK.x[i+3]=fill[k];}});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!free&&S.day!==today())load();});
+const newDay=()=>{if(!document.hidden&&!free&&S.day!==today()&&!cur.length&&performance.now()>busy)load();};
+document.addEventListener('visibilitychange',newDay);setInterval(newDay,20000);
 load();
 </script>
 </body>

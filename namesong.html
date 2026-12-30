@@ -107,10 +107,10 @@ function play(){
       if(b>=2)for(let i=0;i<8;i++)ev.push({t:(b*8+i)*e8,f:at=>PK.sound('hat',0,{at,vel:i%2?.5:.28})});
       if(b>=2&&b!==3)[0,4].forEach(i=>ev.push({t:(b*8+i)*e8,f:at=>PK.sound(i?'snare':'kick',0,{at,vel:i?.34:.5})}));
       if(song.arp&&b>=4)for(let i=1;i<8;i+=2)ev.push({t:(b*8+i)*e8,f:at=>PK.sound('glass',P(c+[0,2,4,7][i>>1])+12,{at,vel:.2})});}});
-  ev.push({t:66*e8,f:()=>setTimeout(halt,60)});ev.sort((a,b)=>a.t-b.t);
+  ev.push({t:66*e8,f:at=>{const g=t0;setTimeout(()=>{if(g===t0)halt();},Math.max(0,at-performance.now())+60);}});ev.sort((a,b)=>a.t-b.t);
   ix=0;t0=performance.now()+90;playing=true;$('sung').classList.add('go');$('play').textContent='Stop';
 }
-setInterval(()=>{if(!playing)return;const to=performance.now()+70;while(ix<ev.length&&t0+ev[ix].t<=to){ev[ix].f(t0+ev[ix].t);ix++;}},16);
+setInterval(()=>{if(!playing)return;const now=performance.now(),to=now+(document.hidden?1500:70);if(ix<ev.length&&now-t0-ev[ix].t>500)t0=now-ev[ix].t;while(ix<ev.length&&t0+ev[ix].t<=to){ev[ix].f(t0+ev[ix].t);ix++;}},16);
 let typeT;$('w').oninput=e=>{if(e.isComposing)return;set(e.target.value);clearTimeout(typeT);};
 $('w').addEventListener('compositionend',e=>set(e.target.value));
 $('w').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.target.blur();if(playing)halt();play();}};
@@ -130,8 +130,8 @@ vec3 paint(vec2 uv,vec2 p){
   d=smn(d,r,.34);float m=smoothstep(.10,-.22,length(q)-.30);hit+=e*m;hc+=E[i].rgb*e*m;}
  float sy=abs(p.x-2.),fl=.22*sin(sy*2.6+G.x*20.)+.2*sin(p.y*2.2-sy*1.5+T*.3)+G.x;
  col=mix(col,film(fl+max(d,-.02)*2.4),.85*exp(-max(d,0.)*4.6));
- col=mix(col,vec3(1.,.99,.94),.75*exp(-pow((d-.025)*36.,2.)));
- vec3 ink=C[4]*.8;ink+=film(fl*1.4+d*2.)*(.10+.42*exp(-pow((d+.10)*14.,2.)));
+ col=mix(col,vec3(1.,.99,.94),.75*exp(-sq((d-.025)*36.)));
+ vec3 ink=C[4]*.8;ink+=film(fl*1.4+d*2.)*(.10+.42*exp(-sq((d+.10)*14.)));
  ink+=.10*smoothstep(-.02,-.3,d)*film(fl+.3);
  ink=mix(ink,mix(hc/max(hit,.001),vec3(1.,.99,.93),.18),clamp(hit*1.15,0.,1.));
  return mix(col,ink,smoothstep(.016,-.02,d));

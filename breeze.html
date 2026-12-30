@@ -36,19 +36,19 @@ PK.mount({title:'BREEZE',slide:true,palette:AIR[S.air].p,hint:'Slide a finger ac
   <div><label for="w" style="font-size:12px">Wind</label><input type="range" id="w" min="0" max="100"></div>`,
   down(k){touched=true;const now=performance.now(),q=now-lastT<400;let v=.62;if(q&&lastK>=0){v=PK.clamp(.95-(now-lastT)/500,.35,.9);const d=(k&3)-(lastK&3);if(d)lean=Math.sign(d);}
     pluckS(k,v,0,true,lean);lastK=k;lastT=now;nextG=Math.max(nextG,now+1600);},
-  stop(){running=false;ui();},led:k=>AIR[S.air].k[k>>2].map(v=>v*(.04+.12*Math.min(1,amp[k])))});
+  stop(){running=false;blow++;ui();},led:k=>AIR[S.air].k[k>>2].map(v=>v*(.04+.12*Math.min(1,amp[k])))});
 // 風: ひとかたまりの突風が横切り、通った弦を鳴らす
 function gust(now){
   const w=S.w/100,dir=Math.random()<.75?lean:-lean,n=1+(Math.random()*(1+w*2.6)|0),r0=Math.random()*(5-n)|0,sp=330-190*w+Math.random()*120;let t=now+60;
-  for(let i=0;i<4;i++){const c=dir>0?i:3-i;for(let r=0;r<n;r++){const k=(r0+r)*4+c;if(Math.random()<.45+.5*w)pluckS(k,(.18+.34*w)*(.7+Math.random()*.5),t+r*(42+Math.random()*50),w>.25&&r===0,dir);}t+=sp*(.8+Math.random()*.4);}
+  for(let i=0;i<4;i++){const c=dir>0?i:3-i;for(let r=0;r<n;r++){const k=(r0+r)*4+c;if(Math.random()<.45+.5*w){const v=(.18+.34*w)*(.7+Math.random()*.5),hit=w>.25&&r===0,id=blow;setTimeout(()=>{if(running&&id===blow)pluckS(k,v,0,hit,dir);},t+r*(42+Math.random()*50)-performance.now());}}t+=sp*(.8+Math.random()*.4);}
   gusts.push({t0:now,dir,y:r0+n/2,dur:sp*5});if(gusts.length>3)gusts.shift();
   nextG=t+(5200-4400*w)*(.5+Math.random());
 }
-let touched=false;
+let touched=false,blow=0;                     // blow が変わると、吹きかけの風も止まる
 setInterval(()=>{const now=performance.now();if(running&&S.w>0&&!document.hidden&&now>nextG&&touched)gust(now);},120);
 addEventListener('pointerdown',()=>{if(!touched){touched=true;nextG=performance.now()+1500;}},true);addEventListener('keydown',()=>touched=true,true);
 function ui(){$('go').textContent=running?'Still':'Blow';}
-$('go').onclick=()=>{PK.audio();running=!running;nextG=performance.now()+200;ui();};
+$('go').onclick=()=>{PK.audio();running=!running;blow++;nextG=performance.now()+200;ui();};
 $('w').value=S.w;$('w').oninput=e=>{S.w=+e.target.value;db.set(S);if(S.w&&!running){running=true;ui();}nextG=Math.min(nextG,performance.now()+700);};
 const pal0=()=>AIR[S.air].p.flatMap(h=>PK.rgb(h).map(v=>v/255));
 const ink=()=>document.documentElement.style.setProperty('--ink','#'+AIR[S.air].p[4]);
