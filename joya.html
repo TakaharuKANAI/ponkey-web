@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>JOYA</title>
+<meta name="theme-color" content="#1a1a26">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="JOYA">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// JOYA — 除夜の鐘。16鍵 = 梵鐘の表面にならぶ突起「乳 (ち)」。108回撞くと、すべての乳に灯がともる。
+//   By hand = 自分で撞く / Every 12 s = 12秒ごとに / To midnight = 107回を年内に、108回目を年が明けてから
+const $=PK.$,db=PK.store('ponkey_joya_v01'),S=db.get({n:0});S.n=PK.clamp(S.n|0,0,108);
+let shift=0;const now=()=>Date.now()+shift;                    // shift = 確認用に時計をずらす (ms)
+const GAP=12000,note=PK.scale(38,[0,3,5,7,10]);
+const GOLD=[255,190,96],age=new Float32Array(16).fill(99);
+let mode='hand',next=0,lastC=-1e9,wl=null,sway=0;
+const ny=()=>{const d=new Date(now());return +new Date(d.getFullYear()+1,0,1);};
+let goal=0;                                                      // To midnight で目指す 0時 (選んだ時に決める)
+const dueAt=j=>goal+GAP/2-(108-j)*GAP;                          // j 回目を撞く時刻。107回目 = 0時の6秒前、108回目 = 0時の6秒後
+const lamp=k=>{const n=S.n;return ((n/16|0)+(k<n%16?1:0))/7;}; // 乳の灯: 108回が16個へ順に積もる
+function ring(k,pitch,vel,at){PK.note(k,'temple',pitch,{at,vel,color:GOLD});setTimeout(()=>{age[k]=0;sway=1;},Math.max(0,(at||0)-performance.now()));}
+function count(){if(S.n>=108)return;S.n++;db.set(S);if(S.n===108)done();ui();}
+function done(){setMode('hand');PK.hint('<b>108.</b> The old year is washed clean.');}
+function byHand(k){
+  const t=performance.now(),d=PK.degOf(k),calm=t-lastC>1500;ring(k,note(d),calm?.7:.4);
+  if(S.n>=108)return;if(calm){lastC=t;count();if(S.n<108)say();}else PK.hint('Let it ring. Then strike again.');
+}
+const hm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
+function say(){PK.hint(S.n>=108?'<b>108.</b> The old year is washed clean.':mode==='hand'?'Strike the bell 108 times, once for every worry of the year.':mode==='auto'?'The bell rings by itself. Just listen.':now()<dueAt(1)?`The first bell is at <b>${hm(dueAt(1))}</b>, the last one just after midnight. Leave this open.`:'The last bell comes just after midnight.');}
+async function lock(){try{const w=await navigator.wakeLock.request('screen');if(mode!=='hand')wl=w;else w.release();}catch(_){}}
+function setMode(m){
+  mode=m;paintMode(m);if(m==='hand'){if(wl){wl.release().catch(()=>{});wl=null;}}else lock();
+  if(m!=='hand'&&S.n>=108){S.n=0;db.set(S);}
+  if(m==='auto')next=performance.now()+700;
+  if(m==='mid'){goal=ny();S.n=PK.clamp(Math.floor((now()-dueAt(0))/GAP),0,107);db.set(S);}   // 途中から加わったら、もう鳴ったはずの数から
+  say();ui();
+}
+document.addEventListener('visibilitychange',()=>{if(mode!=='hand'&&!document.hidden&&(!wl||wl.released))lock();});
+setInterval(()=>{                                                // 時刻どおりに撞く (裏に回っても間が崩れないよう、少し先まで予約)
+  if(mode==='hand'||S.n>=108)return;const p=performance.now(),j=S.n+1,at=mode==='auto'?next:p+dueAt(j)-now();
+  if(at>p+(document.hidden?1500:60))return;
+  if(at<p-3000){if(mode==='auto')next=p+500;else{S.n=j<108?j:107;if(j>=108)goal=0;db.set(S);if(j>=108){S.n=108;done();}ui();}return;}   // 眠っていて過ぎた鐘は鳴らさず数える
+  if(j===1)setTimeout(say,300);ring((j-1)%16,j===108?33:38,j===108?.8:.62,at);next=at+GAP;count();
+},25);
+PK.mount({title:'JOYA',palette:['20202e','3a2f2a','27323a','43302c','0c0c14'],ink:'f6e7cb',hint:' ',
+  foot:`<style>#dots{display:grid;grid-template-columns:repeat(36,1fr);gap:4px 2px;margin:2px 0 10px}#dots i{aspect-ratio:1;border-radius:50%;background:#f6e7cb;opacity:.16;max-width:6px;transition:opacity .8s,background .8s}#dots i.on{opacity:1;background:#ffc163}</style>
+  <div class="row"><div><span class="big" id="n"></span> <span>/ 108</span></div><button class="txt" id="clear">Start over</button></div>
+  <div id="dots" aria-hidden="true">${'<i></i>'.repeat(108)}</div>
+  <div class="row"><div class="seg" id="mode" role="group" aria-label="Who rings"><button data-v="hand">By hand</button><button data-v="auto">Every 12 s</button><button data-v="mid">To midnight</button></div></div>`,
+  down:byHand,stop(){setMode('hand');},led:k=>lamp(k)>0?GOLD.map(v=>v*.16*lamp(k)):[3,2,1]});
+const paintMode=PK.seg('mode',mode,setMode),dots=[...$('dots').children];
+$('clear').onclick=()=>{S.n=0;lastC=-1e9;db.set(S);if(mode!=='hand')setMode('hand');say();ui();};
+function ui(){$('n').textContent=S.n;dots.forEach((d,i)=>d.classList.toggle('on',i<S.n));}
+PK.fall=.9;
+PK.art(`
+// X = (撞いてからの秒, 灯の明るさ 0-1, 0, 0)  G = (鐘のゆれ, 0,0,0)
+vec3 paint(vec2 uv,vec2 p){
+ vec2 w=p;w.x+=G.x*(.35+.12*p.y);                                  // 鐘は上から吊られて、ゆっくりゆれる
+ // 雪の夜
+ vec3 night=mix(vec3(.05,.06,.11),vec3(.13,.15,.23),smoothstep(3.,7.,p.y));
+ float lip=5.02+.10*sq((w.x-2.)/2.4),body=smoothstep(.012,-.012,w.y-lip);
+ // 青銅: 丸みの陰と、緑青のむら
+ float cx=(w.x-2.)/3.1,rd=sqrt(max(0.,1.-cx*cx));
+ float pat=vn(w*2.3)*.6+vn(w*7.)*.4;vec3 br=mix(vec3(.17,.125,.095),vec3(.42,.30,.19),rd*rd*.75+.2*pat);
+ br=mix(br,vec3(.20,.31,.28),.42*smoothstep(.52,.85,vn(w*1.5+4.)*.65+pat*.35));
+ br*=.55+.55*smoothstep(-.9,.9,rd-.35*cx);br+=.035*(hash(floor(w*90.))-.5);
+ // 帯 (たて・よこの筋)
+ float ln=0.;for(int i=0;i<3;i++){float f=float(i);ln+=exp(-sq((w.y+.16+f*.075)*60.))+exp(-sq((w.y-4.16-f*.075)*60.))+exp(-sq((w.y-4.78-.10*sq((w.x-2.)/2.4)-f*.05)*70.));}
+ float sd=abs(w.x-2.);ln+=exp(-sq((sd-2.10)*60.))+exp(-sq((sd-2.17)*60.));
+ br+=ln*vec3(.20,.145,.085)*(.4+.6*rd);
+ float rip=0.;vec3 glow=vec3(0.);
+ for(int i=0;i<16;i++){vec2 q=w-cell(i);float r=length(q),a=X[i].x,l=X[i].y;
+  // 響き: 青銅の上を走る輪
+  if(a<7.){float f=a*1.5;rip+=exp(-sq((r-f)*2.4))*exp(-a*.62)*sin((r-f)*16.);glow+=vec3(1.,.68,.32)*(.42*exp(-a*1.1)*exp(-r*1.5));}
+  // 乳: 根もとの輪と、まるい頭
+  float R1=.30,sh=smoothstep(.46,.26,length(q-vec2(.05,.09)));br*=1.-.5*sh*step(R1,r);
+  br+=vec3(.22,.16,.09)*exp(-sq((r-.355)*42.));
+  if(r<R1){float z=sqrt(1.-sq(r/R1));vec3 n=vec3(q/R1,z);float df=max(0.,dot(n,normalize(vec3(-.45,-.65,.62))));
+   vec3 st=mix(vec3(.13,.09,.07),vec3(.60,.43,.26),df)+vec3(1.,.86,.62)*pow(df,24.)*.55;st+=vec3(.20,.25,.38)*sq(1.-z)*.6;
+   float hot=smoothstep(0.,.06,l)*.14+l*.78+1.3*exp(-a*.85);st=mix(st,vec3(1.,.66,.28)*(.55+.75*z),clamp(hot*.72,0.,1.));st+=vec3(1.,.86,.6)*sq(z)*z*clamp(hot,0.,1.4)*.32;
+   br=mix(br,st,smoothstep(R1,R1-.015,r));}
+  glow+=vec3(1.,.58,.22)*l*.26*exp(-max(r-R1,0.)*4.5);}
+ br+=rip*vec3(.30,.21,.12)+glow*(.35+.65*rd);
+ vec3 col=mix(night+glow*.10,br,body);
+ col+=vec3(1.,.75,.45)*.16*exp(-sq((w.y-lip)*34.))*rd;
+ col=mix(col,vec3(.02,.02,.035),.55*body*smoothstep(-.4,-2.2,p.y));      // 上は暗がりへ
+ // 雪: 手前ほど大きく速い
+ for(int i=0;i<3;i++){float f=float(i),s=1.5+f*1.3;vec2 g=p*s+vec2(.35*sin(T*.35+f*2.+p.y*.7),-T*(.42-.05*f)*s*.6);vec2 id=floor(g);float h=hash(id+f*17.);
+  if(h>.72){vec2 o=fract(g)-.5-.3*vec2(sin(h*90.),cos(h*70.));float r=length(o);col+=vec3(.80,.86,1.)*smoothstep(.075,.0,r)*(.50-.10*f)*mix(1.,.55,body);}}
+ return col;
+}`,dt=>{sway*=Math.exp(-dt*.28);for(let k=0;k<16;k++){age[k]=Math.min(90,age[k]+dt);PK.x[k*4]=age[k];PK.x[k*4+1]+=(lamp(k)-PK.x[k*4+1])*Math.min(1,dt*2);}PK.g[0]=.05*sway*Math.sin(performance.now()/1000*1.9);});
+say();ui();
+</script>
+</body>
+</html>

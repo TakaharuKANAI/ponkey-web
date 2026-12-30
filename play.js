@@ -89,6 +89,9 @@ const TONES={
   wood(c,t,p,d,v,o){const g=env(c,t,.001,.45*v,.03);osc(c,t,'sine',hz(p||84),t+.3).connect(g);o(g,.2);},
   // 音楽箱 (子守唄用。とても小さく、角がない)
   box(c,t,p,d,v,o){const f=hz(p),e=t+3.6,g=env(c,t,.012,.26*v,.85);osc(c,t,'sine',f,e).connect(g);const h=env(c,t,.008,.05*v,.22);osc(c,t,'sine',f*3.01,t+1.6).connect(h);h.connect(g);o(g,.9);},
+  // 梵鐘: 低い響きに、わずかにずれた2本を重ねて うなり を作る。上の音ほど早く消える
+  temple(c,t,p,d,v,o){const f=hz(p),m=c.createGain();m.gain.value=v;for(const [r,a,q] of [[1,.20,3],[1.007,.13,2.6],[2.01,.13,1.5],[2.03,.06,1.3],[2.76,.09,.8],[3.8,.05,.45],[5.3,.035,.2]]){if(f*r>9000)continue;const g=env(c,t,.006,a,q);osc(c,t,'sine',f*r,t+Math.min(14,q*5)).connect(g);g.connect(m);}
+    nz(c,t,'lowpass',420,.5,.16,.03,(n)=>n.connect(m),0);o(m,.55);},
   // 寄せて返す息の音
   hush(c,t,p,d,v,o){const n=c.createBufferSource();n.buffer=noise(c);n.loop=true;n.start(t,Math.random()*.5);n.stop(t+d+.1);const b=c.createBiquadFilter();b.type='lowpass';b.Q.value=.3;b.frequency.setValueAtTime(260,t);b.frequency.linearRampToValueAtTime(620,t+d*.42);b.frequency.linearRampToValueAtTime(240,t+d);
     const g=c.createGain();g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.16*v,t+d*.42);g.gain.linearRampToValueAtTime(.0001,t+d);n.connect(b);b.connect(g);o(g,.1);},
