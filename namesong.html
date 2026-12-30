@@ -69,12 +69,22 @@ function compose(word){
     if(big>=3&&big<=5&&small>=2)break;}      // 大小が必ず混ざるまで引き直す
   return{word,chars,mel,bars,mode,root,bpm,hue,crest,tone:['mallet','pluck','glass'][R()*3|0],arp:R()<.5};
 }
+// 「Mia & Leo」= 二重唱。1人目の調・速さ・和音の上で、2人目の節を重ねる。1人目が歌い出し、2人目が答え、後半は一緒に
+function duet(text){
+  const p=text.split(/\s*[&＆]\s*/).filter(x=>x.trim());if(p.length<2)return compose(text);
+  const a=compose(p[0].trim()),b=compose(p.slice(1).join(' ').trim()),snap=(d,bar)=>{const c=a.bars[bar],o=[0,2,4].map(x=>(c+x)%7);for(const y of[0,-1,1,-2,2])if(d+y>=0&&d+y<16&&o.includes((d+y)%7))return d+y;return d;};
+  const off=a.chars.length+3,A=[],B=[];
+  a.mel.forEach(n=>{if(n.t>>4!==1)A.push({...n,v:0});});
+  b.mel.forEach(n=>{const s=n.t>>4;if(s===0)return;let d=n.d;if(s>1)d=d>=8?d-3:d+4;B.push({t:n.t,d:snap(PK.clamp(d,0,15),n.t>>3),i:n.i+off,l:n.l,v:1});});
+  const m=[...A,...B].sort((x,y)=>x.t-y.t||x.v-y.v),t2={mallet:'glass',pluck:'mallet',glass:'pluck'}[a.tone];
+  return{...a,word:text,chars:[...a.chars,' ','&',' ',...b.chars],mel:m,tone2:t2,hue2:b.hue,crest:a.crest.map((v,k)=>(k&3)<2?v:b.crest[k])};   // 紋章は左半分が1人目、右半分が2人目
+}
 const hsl=(h,s,l)=>{const f=n=>{const k=(n+h*12)%12;return Math.round(255*(l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1))));};return[f(0),f(8),f(4)];};
 let song=null,ev=[],playing=false,t0=0,ix=0;
 const pitch=d=>PK.scale(song.root,song.mode.s)(d),col=d=>hsl((song.hue+d*.035)%1,.95,.62);
 PK.mount({title:'NAMESONG',palette:['d3ecf0','ffe6a6','a9c8ff','f7c7dd','1c2140'],
-  hint:'Type a name or a word. It has a song of its own.',
-  foot:`<input id="w" maxlength="16" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Name or word" placeholder="your name">
+  hint:'Type a name or a word. It has a song of its own. Try two: Mia &amp; Leo.',
+  foot:`<input id="w" maxlength="24" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Name or word" placeholder="your name">
   <div id="sung" aria-hidden="true"></div>
   <div class="row" style="margin-top:6px"><span id="info" style="font-size:11px"></span><div style="display:flex;gap:22px"><button class="txt" id="link">Copy link</button><button class="pill" id="play">Play</button></div></div>`,
   down(k){if(song)PK.note(k,song.tone,pitch(PK.degOf(k)),{vel:.7,color:col(PK.degOf(k))});},
@@ -82,14 +92,14 @@ PK.mount({title:'NAMESONG',palette:['d3ecf0','ffe6a6','a9c8ff','f7c7dd','1c2140'
 function halt(){playing=false;$('sung').classList.remove('go');$('play').textContent='Play';[...$('sung').children].forEach(e=>e.classList.remove('on'));}
 function set(word,quiet){
   halt();word=word.trim();if(!word){song=null;$('sung').textContent='';$('info').textContent='';return;}
-  song=compose(word);const s=$('sung');s.textContent='';song.chars.forEach(c=>{const i=document.createElement('i');i.textContent=c===' '?'\u00a0':c;s.append(i);});
+  song=duet(word);const s=$('sung');s.textContent='';song.chars.forEach(c=>{const i=document.createElement('i');i.textContent=c===' '?'\u00a0':c;s.append(i);});
   $('info').textContent=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][song.root%12]+' '+song.mode.n+' · '+song.bpm;
   if(!quiet)db.set({w:word});
 }
 function play(){
   if(!song)return;PK.audio();if(playing){halt();return;}
   const e8=60000/song.bpm/2;ev=[];
-  song.mel.forEach(n=>ev.push({t:n.t*e8,f:at=>{PK.note(PK.keyOf(n.d),song.tone,pitch(n.d),{at,vel:n.t%8===0?.82:.68,color:col(n.d),dur:n.l*e8/1000});
+  song.mel.forEach(n=>ev.push({t:n.t*e8,f:at=>{PK.note(PK.keyOf(n.d),n.v?song.tone2:song.tone,pitch(n.d),{at,vel:n.t%8===0?.82:.68,color:n.v?hsl(song.hue2,.95,.62):song.tone2?hsl(song.hue,.95,.62):col(n.d),dur:n.l*e8/1000});
     setTimeout(()=>{if(playing)[...$('sung').children].forEach((e,i)=>e.classList.toggle('on',i===n.i));},Math.max(0,at-performance.now()));}}));
   song.bars.forEach((c,b)=>{const P=d=>pitch(d);
     ev.push({t:b*8*e8,f:at=>{PK.sound('bass',P(c)-12,{at,vel:.62});[0,2,4].forEach((x,i)=>PK.sound('soft',P(c+x),{at:at+i*9,vel:.36,dur:e8*7/1000}));}});
@@ -106,9 +116,9 @@ $('w').addEventListener('compositionend',e=>set(e.target.value));
 $('w').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.target.blur();if(playing)halt();play();}};
 $('play').onclick=play;
 $('link').onclick=async()=>{if(!song)return;const u=location.origin+location.pathname+'#'+encodeURIComponent(song.word);try{await navigator.clipboard.writeText(u);PK.msg('Link copied. Whoever opens it hears this song.');}catch(_){PK.msg(u);}};
-function fromHash(){try{return decodeURIComponent(location.hash.slice(1)).slice(0,16);}catch(_){return'';}}
+function fromHash(){try{return decodeURIComponent(location.hash.slice(1)).slice(0,24);}catch(_){return'';}}
 addEventListener('hashchange',()=>{const w=fromHash();if(w){$('w').value=w;set(w);}});
-const w0=fromHash()||db.get({w:'PONKEY'}).w||'PONKEY';$('w').value=String(w0).slice(0,16);set($('w').value,true);
+const w0=fromHash()||db.get({w:'PONKEY'}).w||'PONKEY';$('w').value=String(w0).slice(0,24);set($('w').value,true);
 const sz=new Float32Array(16).fill(.2);
 PK.fall=.2;
 PK.art(`

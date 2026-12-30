@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SLIDE</title>
+<meta name="theme-color" content="#f2dcc0">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SLIDE">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// SLIDE — 並べると曲になる 15 パズル。16拍の曲を1拍ずつ15枚の石に分け、最後の1拍(のばす音)が空きになっている。
+//   ぐるぐる鳴り続けるので、そろえるほど知っている曲に近づく。同じ高さの石はどれでもよい (聞こえ方が合っていれば正解)。
+//   色 = 音の高さ。正しい場所にある石には白い輪がつく。
+const $=PK.$,db=PK.store('ponkey_slide_v01'),S=db.get({song:'twinkle',lv:'20',done:{}});
+// 1拍ずつ。大文字 = 上のオクターブ、_ = 前の音をのばす、2文字 = 8分音符2つ、e. = 付点+次の拍に食い込み。すべて著作権の切れた曲
+const SONG={
+  twinkle:{n:'Twinkle',ja:'きらきら星',bpm:112,s:'c c g g a a g _ f f e e d d c _'},
+  ode:{n:'Ode to Joy',ja:'よろこびのうた',bpm:116,s:'e e f g g f e d c c d e e -d d _'},
+  frere:{n:'Frère Jacques',ja:'かねがなる',bpm:116,s:'c d e c c d e c e f g _ e f g _'},
+  mary:{n:'Mary’s Lamb',ja:'メリーさんのひつじ',bpm:116,s:'e d c d e e e _ d d d _ e g g _'},
+  london:{n:'London Bridge',ja:'ロンドンばし',bpm:120,s:'g -a g f e f g _ d e f _ e f g _'},
+};
+const P={c:60,d:62,e:64,f:65,g:67,a:69,b:71,C:72},CI={c:0,d:1,e:2,f:3,g:4,a:5,b:6,C:0};
+if(!SONG[S.song])S.song='twinkle';if(!['8','20','70'].includes(String(S.lv)))S.lv='20';if(!S.done||typeof S.done!=='object')S.done={};
+const COL=[[255,84,74],[255,146,44],[242,200,40],[84,190,92],[44,178,214],[74,108,246],[166,92,232]];
+let beats=[],board=[],won=false,moves=0,listen=-1,gen=0;     // board[場所] = 石の番号 (15 = 空き)
+const px=new Float32Array(16),py=new Float32Array(16),ok=new Float32Array(16),big=new Float32Array(16);
+const good=k=>beats[board[k]]===beats[k];
+const solved=()=>board[15]===15&&board.every((_,k)=>good(k));
+function deal(){
+  gen++;beats=SONG[S.song].s.split(' ');won=false;moves=0;listen=-1;
+  do{board=[...Array(16).keys()];let g=15,last=-1;for(let i=0;i<+S.lv;i++){const n=nb(g).filter(x=>x!==last),t=n[Math.random()*n.length|0];board[g]=board[t];board[t]=15;last=g;g=t;}}while(board.filter((_,k)=>!good(k)).length<Math.min(6,+S.lv*.7));
+  say();ui();
+}
+const nb=g=>[g-4,g+4,g%4?g-1:-1,g%4<3?g+1:-1].filter(x=>x>=0&&x<16);
+const say=t=>PK.hint(t||`Slide the stones until it sounds like <b>${SONG[S.song].n}</b>. A white ring means that one is right.`);
+function sing(tok,k,at,step,vel){               // 1拍ぶん
+  if(!tok||tok==='_')return;const col=c=>COL[CI[c]];
+  if(tok[0]==='-'){PK.note(k,'mallet',P[tok[1]],{at:at+step/2,vel:vel*.8,color:col(tok[1])});return;}
+  [...tok].forEach((c,i)=>PK.note(k,'mallet',P[c],{at:at+i*step/tok.length,vel:i?vel*.8:vel,color:col(c)}));
+}
+const stepMs=()=>60000/SONG[S.song].bpm;let cur=0,curAt=0;
+const BASS={twinkle:[48,53,53,43],ode:[48,43,48,43],frere:[48,48,48,48],mary:[48,48,43,48],london:[48,48,43,48]};
+const clk=PK.clock(stepMs,(n,at)=>{
+  const k=n%16;cur=k;curAt=at;
+  if(listen>=0){sing(beats[k],k,at,stepMs(),.75);if(k%4===0)PK.sound('soft',BASS[S.song][k>>2],{at,vel:.4,dur:stepMs()*3.4/1000});if(++listen>=16){listen=-1;const g=gen;setTimeout(()=>{if(g===gen)say();},stepMs());}return;}
+  if(won&&k%4===0)PK.sound('bass',BASS[S.song][k>>2]-12,{at,vel:.55});
+  if(won&&k%2)PK.sound('hat',0,{at,vel:.35});
+  if(board[k]!==15)sing(beats[board[k]],k,at,stepMs(),good(k)?.72:.5);
+});
+PK.mount({title:'SLIDE',palette:['f2dcc0','f5bfae','bfe0dc','f7e8a8','23202b'],hint:' ',
+  foot:`<div class="row"><select id="song" aria-label="Song">${Object.entries(SONG).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('')}</select><div class="seg" id="lv" role="group" aria-label="Level"><button data-v="8">Easy</button><button data-v="20">Medium</button><button data-v="70">Hard</button></div></div>
+  <div class="row"><span class="big" id="mv"></span><button class="txt" id="loop"></button><button class="txt" id="hear">Hear the tune</button><button class="pill" id="new">Shuffle</button></div>`,
+  down(k){
+    const g=board.indexOf(15);if(k===g)return;
+    if(won){sing(beats[board[k]],k,performance.now(),200,.7);return;}
+    const same=(k>>2)===(g>>2)?Math.sign(k-g):(k&3)===(g&3)?Math.sign(k-g)*4:0;
+    if(!same){big[k]=.6;sing(beats[board[k]],k,performance.now(),200,.5);return;}           // 動けない石は鳴るだけ
+    let x=g;while(x!==k){board[x]=board[x+same];x+=same;moves++;}board[k]=15;
+    PK.sound('wood',79,{vel:.35});sing(beats[board[g]],g,performance.now(),200,.7);
+    if(!clk.on&&loop)clk.start(500);
+    if(solved())win();ui();},
+  stop(){clk.stop();loop=false;ui();},
+  led:k=>board[k]===15?null:COL[CI[beats[board[k]].replace('-','')[0]]||0].map(v=>beats[board[k]]==='_'?12:v*(good(k)?.2:.07))});
+let loop=true;
+function win(){won=true;S.done[S.song]=1;db.set(S);listen=-1;loop=true;clk.start(500);
+  [0,4,7,12,16].forEach((s,i)=>PK.sound('glass',72+s,{at:performance.now()+i*60,vel:.35}));say(`That’s it! <b>${SONG[S.song].n}</b> in ${moves} moves.`);}
+function ui(){$('mv').textContent=moves;$('loop').textContent=clk.on||(loop&&!clk.on&&moves===0&&false)?'Pause':'Play';
+  [...$('song').options].forEach(o=>o.textContent=SONG[o.value].n+(S.done[o.value]?' ✓':''));}
+$('song').value=S.song;$('song').onchange=e=>{S.song=e.target.value;db.set(S);clk.stop();deal();};
+PK.seg('lv',S.lv,v=>{S.lv=v;db.set(S);deal();});
+$('new').onclick=()=>{PK.audio();deal();loop=true;if(!clk.on)clk.start(300);ui();};
+$('loop').onclick=()=>{PK.audio();if(clk.on){clk.stop();loop=false;}else{loop=true;clk.start(100);}listen=-1;ui();};
+$('hear').onclick=()=>{PK.audio();listen=0;clk.start(250);loop=true;say('This is how it should sound. Follow the lights.');ui();};
+PK.fall=.17;deal();for(let k=0;k<16;k++){px[board[k]]=k&3;py[board[k]]=k>>2;}
+PK.art(`
+// X[石] = (場所x, 場所y, 色の番号 + 種類*10, 正しい度)  G = (いまの拍の場所, 鳴っている, 完成, 空きの場所)
+vec3 sc(float i){return i<.5?vec3(1.,.33,.29):i<1.5?vec3(1.,.57,.17):i<2.5?vec3(.95,.78,.16):i<3.5?vec3(.33,.75,.36):i<4.5?vec3(.17,.70,.84):i<5.5?vec3(.29,.42,.96):vec3(.65,.36,.91);}
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=ground(uv,2.9);
+ float tr=rbox(p-2.,2.06,.42);
+ col*=1.-.22*smoothstep(.22,-.05,rbox(p-vec2(2.05,2.12),2.06,.42));
+ vec3 tray=mix(C[4]*1.05,film(p.x*.12+p.y*.1+T*.02)*.33+C[4]*.6,.35);tray*=.88+.12*vn(p*2.);
+ col=mix(col,tray,smoothstep(.012,-.012,tr));
+ col+=film(p.x*.2-p.y*.14)*.5*exp(-pow((tr+.012)*46.,2.));
+ // 場所のくぼみと、いま鳴っている場所
+ for(int i=0;i<16;i++){vec2 q=p-cell(i);float d=rbox(q,.43,.2);float hd=(1.-smoothstep(.0,.9,abs(G.x-float(i))))*G.y;
+  col=mix(col,C[4]*.62,smoothstep(.01,-.03,d)*.55);col+=C[3]*.30*hd*exp(-abs(d-.015)*42.);}
+ for(int i=0;i<15;i++){vec2 q=p-X[i].xy-.5;if(max(abs(q.x),abs(q.y))>.56)continue;
+  int ci=0;float e=0.;vec2 ce=floor(X[i].xy+.5);for(int j=0;j<16;j++){if(abs(cell(j).x-.5-ce.x)<.1&&abs(cell(j).y-.5-ce.y)<.1)e=E[j].w;}
+  float kd=floor(X[i].z/10.),id=X[i].z-kd*10.,s=.405+.025*e+.012*G.z,d=rbox(q,s,.17);
+  col*=1.-.45*smoothstep(.10,-.06,rbox(q-vec2(.02,.06),s,.17))*step(0.,d);
+  vec3 m=kd>.5&&kd<1.5?vec3(.62,.60,.60):sc(id);
+  float h=clamp(-d/.17,0.,1.),z=sqrt(1.-(1.-h)*(1.-h));
+  vec2 gd=normalize(q+1e-4);float li=.5+.5*dot(normalize(vec3(gd*(1.-z),z+.15)),normalize(vec3(-.5,-.7,.6)));
+  vec3 c=m*(.52+.62*li)+film(h*.8+q.x*.5-q.y*.4+id*.2)*.13*(1.4-h);
+  c=mix(c,c*1.1+.05*vn(q*9.+id),.5);
+  // 半拍おくれて入る石は左半分が暗い、のばす拍の石は横の線
+  if(kd>2.5)c=mix(c,C[4],.55*smoothstep(.01,-.01,q.x));
+  if(kd>.5&&kd<1.5)c=mix(c,C[4],.6*smoothstep(.026,.010,abs(q.y))*step(abs(q.x),.19));
+  c=mix(c,vec3(1.,.99,.95),.9*X[i].w*exp(-pow((length(q)-.21)*44.,2.))*(kd>.5?.75:1.));
+  c+=.5*smoothstep(.09,.02,length((q-vec2(-.21,-.25))*vec2(.7,1.3)));
+  c=mix(c,vec3(1.,.98,.92),.55*e);
+  col=mix(col,c,smoothstep(.010,-.010,d));col+=m*.35*e*exp(-max(d,0.)*14.)*step(0.,d);
+ }
+ return col;
+}`,(dt,t,now)=>{
+  const g=PK.g;g[0]=cur;g[1]=PK.ease(g[1],clk.on?1:0,dt,.1);g[2]=PK.ease(g[2],won?1:0,dt,.3);
+  for(let k=0;k<16;k++){const s=board[k];px[s]=PK.ease(px[s],k&3,dt,.05);py[s]=PK.ease(py[s],k>>2,dt,.05);ok[s]=PK.ease(ok[s],good(k)?1:0,dt,.1);
+    const b=beats[s],kd=b==='_'?1:b[0]==='-'?3:0,c=b==='_'?0:CI[b.replace('-','')[0]];
+    if(s<15){PK.x[s*4]=px[s];PK.x[s*4+1]=py[s];PK.x[s*4+2]=c+kd*10;PK.x[s*4+3]=ok[s];}}
+  const l=clk.on?'Pause':'Play';if($('loop').textContent!==l)$('loop').textContent=l;
+});
+ui();
+</script>
+</body>
+</html>

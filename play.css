@@ -22,6 +22,7 @@ h1{margin:0 auto 0 0;font:900 25px/1 Arial,sans-serif;letter-spacing:-1.5px}
 .cell:focus-visible{outline-offset:-6px;border-radius:24px}
 .foot{margin-top:auto;padding-top:16px}
 .row{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.foot select{font:inherit;font-weight:700;color:inherit;background:none;border:0;border-bottom:2px solid currentColor;border-radius:0;min-height:44px;padding:0 2px;max-width:46%}
 .seg{display:flex;gap:20px;touch-action:manipulation}
 .seg button{position:relative;font-size:12px;opacity:.72;min-width:32px;white-space:nowrap}
 .seg button[aria-pressed=true]{opacity:1;font-weight:700}
@@ -41,4 +42,10 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
 #toast.show{opacity:1;transform:none}
 @media(max-width:700px){body{display:block;padding:0}
   .phone{width:100%;min-height:100svh;border-radius:0;padding:max(10px,env(safe-area-inset-top)) clamp(20px,6.6vw,30px) max(26px,env(safe-area-inset-bottom))}}
+/* タブレット・大きい画面: 高さに合わせて絵を大きく */
+@media(min-width:701px) and (min-height:860px){.phone{width:clamp(390px,50vh,600px);min-height:min(calc(100vh - 80px),1180px);padding:26px 34px 36px}}
+/* スマホを横に: 左に題と操作、右に鍵 */
+@media(orientation:landscape) and (max-height:500px){body{display:block;padding:0}
+  .phone{width:100%;min-height:100svh;border-radius:0;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto 1fr;column-gap:36px;padding:12px max(28px,env(safe-area-inset-right)) 14px max(28px,env(safe-area-inset-left))}
+  header,#hint,.foot{grid-column:1}.foot{align-self:end;padding-top:4px}.stage{grid-column:2;grid-row:1/4;width:min(calc(100svh - 26px),46vw);margin:auto 0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

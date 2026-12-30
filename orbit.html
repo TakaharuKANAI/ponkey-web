@@ -24,7 +24,8 @@
 const LEN={30:12,60:24,120:48};          // 周期(秒) → N。どれも1周 1.1〜2.5 秒になる
 const db=PK.store('ponkey_orbit_v01'),S=db.get({len:60,on:[]});if(!LEN[S.len])S.len=60;
 const on=Array(16).fill(false);(Array.isArray(S.on)?S.on:[]).forEach(k=>{if(k>=0&&k<16)on[k]=true;});
-const note=PK.scale(50,[0,2,4,7,9]);       // D のペンタトニック: どう重なっても濁らない
+const NOTE=[50,47,43,45].map(r=>PK.scale(r,[0,2,4,7,9]));   // ペンタトニック: どう重なっても濁らない
+const note=(d,n)=>NOTE[((Math.floor(n)%4)+4)%4](d);         // 全員が揃うたびに、次の調へ移る (D → B → G → A)
 const COL=d=>{const a=[[255,120,60],[255,205,90],[120,230,190],[110,150,255]],x=d/15*3,i=Math.min(2,x|0),f=x-i;return a[i].map((v,j)=>Math.round(v+(a[i+1][j]-v)*f));};
 let t0=performance.now();                    // 周期の始まり (全員がてっぺんにいる時刻)
 const done=new Float64Array(16);             // 鳴らし終えた周回の番号 (鍵ごと)
@@ -48,7 +49,7 @@ setInterval(()=>{
   for(let d=0;d<16;d++){const k=PK.keyOf(d),n=Math.floor(turns(d,to));
     if(n>done[k]){done[k]=n;if(on[k])due.push([k,d,t0+n*1000*S.len/(LEN[S.len]+d)]);}}
   const many=due.length>5;
-  due.forEach(([k,d,at],i)=>PK.note(k,d<5?'mallet':'glass',note(d),{at:at+(many?i*14:0),vel:(.72-.02*d)*(many?.6:1),color:COL(d)}));
+  due.forEach(([k,d,at],i)=>PK.note(k,d<5?'mallet':'glass',note(d,(at-t0+5)/1000/S.len),{at:at+(many?i*14:0),vel:(.72-.02*d)*(many?.6:1),color:COL(d)}));
 },16);
 PK.fall=.22;
 PK.art(`

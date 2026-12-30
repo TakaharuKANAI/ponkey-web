@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>PAIRS</title>
+<meta name="theme-color" content="#cfd6ff">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PAIRS">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// PAIRS — 音の神経衰弱。16個の泡に、8つの短い節が2つずつ入っている。
+//   同じ節の2つを見つけると真珠になる。全部見つけると、見つけた順に8つの節がつながって1曲になる。
+//   Look = 色と花の形も出る (小さい子でも遊べる) / Listen = 音だけ。2人なら、当てた人がもう一度。
+const $=PK.$,db=PK.store('ponkey_pairs_v01'),S=db.get({see:'look',pl:1,best:{}});
+if(!['look','listen'].includes(S.see))S.see='look';S.pl=+S.pl===2?2:1;if(!S.best||typeof S.best!=='object')S.best={};
+const note=PK.scale(55,[0,2,4,7,9]);           // G のペンタトニック: 8つの節がどの順につながっても濁らない
+// 節 = [段, 8分音符いくつ目]。リズムと向きがはっきり違うものだけを集めてある (耳だけで区別できるように)
+const POOL=[[[0,0],[2,1],[4,2]],[[7,0],[5,1],[3,2]],[[3,0],[3,1],[3,2],[6,3]],[[8,0],[2,2]],[[2,0],[8,2]],[[5,0],[6,1],[5,2],[6,3]],
+  [[0,0],[0,3]],[[9,0],[8,1],[7,2],[4,3]],[[1,0],[4,1],[1,2]],[[6,0],[4,2],[6,3]],[[2,0],[3,1],[4,2],[5,3]],[[9,0],[9,1]]];
+const COL=[[255,82,82],[255,150,40],[245,206,40],[70,196,96],[40,190,200],[70,120,255],[156,92,240],[250,104,190]];
+const E8=190;                                  // 節を聞かせるときの8分音符 (ms)
+let card=[],mot=[],open=[],found=[],order=[],turn=0,score=[0,0],tries=0,busyTo=0,over=false,timer=0,songEnd=0,gen=0;
+const wob=new Float32Array(16),op=new Float32Array(16),fd=new Float32Array(16);
+const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
+function deal(){gen++;clearTimeout(timer);mot=shuf([...POOL]).slice(0,8);card=shuf([0,1,2,3,4,5,6,7,0,1,2,3,4,5,6,7]);open=[];found=Array(16).fill(false);order=[];score=[0,0];turn=0;tries=0;over=false;busyTo=0;songEnd=0;say();ui();}
+function playMotif(k,at,vel=.8){let end=at;for(const [d,t] of mot[card[k]]){const a=at+t*E8;end=Math.max(end,a);PK.note(k,'mallet',note(d),{at:a,vel,color:S.see==='look'||found[k]?COL[card[k]]:[235,238,255]});}return end+E8*1.4;}
+const base='Every bubble hides a little tune. Find the two that match.';
+function say(t){PK.hint(t||(S.pl===2?`Player ${turn+1}, find two that match.`:base));}
+PK.mount({title:'PAIRS',palette:['cfd6ff','f3d3f0','c6eef0','fdf0d4','1d1a3a'],hint:base,
+  foot:`<div class="row"><div class="seg" id="see" role="group" aria-label="Clues"><button data-v="look">Look</button><button data-v="listen">Listen</button></div><div class="seg" id="pl" role="group" aria-label="Players"><button data-v="1">1 player</button><button data-v="2">2 players</button></div></div>
+  <div class="row"><span class="big" id="sc"></span><span id="sub"></span><button class="pill" id="go">New game</button></div>`,
+  down(k){
+    const now=performance.now();if(over){if(now>songEnd)playMotif(k,now,.6);return;}
+    if(found[k]){playMotif(k,Math.max(now,busyTo),.45);return;}
+    if(open.length>=2||open.includes(k)){wob[k]=.5;return;}
+    open.push(k);wob[k]=1;busyTo=playMotif(k,Math.max(now,busyTo));       // 1つ目が鳴り終わってから2つ目が鳴る
+    if(open.length===2){const g=gen;tries++;timer=setTimeout(()=>{if(g===gen)judge();},busyTo-now+(card[open[0]]===card[open[1]]?0:350));}
+    ui();},
+  stop(){deal();},led:k=>found[k]?COL[card[k]].map(v=>v*.13):open.includes(k)?(S.see==='look'?COL[card[k]].map(v=>v*.35):[70,72,90]):null});
+function judge(){
+  const [a,b]=open;open=[];
+  if(card[a]===card[b]){found[a]=found[b]=true;order.push(card[a]);score[turn]++;wob[a]=wob[b]=1;
+    [0,4,7,12].forEach((s,i)=>PK.sound('glass',67+s,{at:performance.now()+i*70,vel:.4}));PK.hit(a,COL[card[a]]);PK.hit(b,COL[card[b]]);
+    if(order.length===8){finish();return;}say(S.pl===2?`Player ${turn+1} goes again.`:undefined);
+  }else{PK.sound('wood',72,{vel:.3});if(S.pl===2){turn^=1;}say();}
+  ui();
+}
+// 全部そろったら、見つけた順に1曲。低い音を足して締める
+function finish(){
+  over=true;const g=gen,B=8*165,t0=performance.now()+900,bass=[0,3,1,2,0,3,1,0];
+  order.forEach((m,i)=>{const ks=card.map((c,k)=>c===m?k:-1).filter(k=>k>=0),at=t0+i*B;
+    PK.sound('bass',note(bass[i])-24,{at,vel:.6});PK.sound('soft',note(bass[i])-12,{at,vel:.4,dur:B/1000*.8});
+    for(const rep of [0,1])for(const [d,t] of mot[m]){const a=at+(rep*4+t)*165;setTimeout(()=>{if(g!==gen)return;PK.note(ks[rep],rep?'glass':'mallet',note(d)+(rep?12:0),{vel:.7,color:COL[m]});wob[ks[rep]]=.35;},a-performance.now());}});
+  songEnd=t0+8*B+400;[0,2,4,7].forEach((d,i)=>PK.sound('glass',note(d),{at:t0+8*B+i*60,vel:.5}));
+  let t;if(S.pl===2)t=score[0]===score[1]?'A tie! You found this song together.':`Player ${score[0]>score[1]?1:2} wins. You found this song together.`;
+  else{const b=S.best[S.see],n=!b||tries<b;if(n){S.best[S.see]=tries;db.set(S);}t=n&&b?`Your best yet: ${tries} tries. This is the song you found.`:`All found in ${tries} tries. This is the song you found.`;}
+  say(t);ui();
+}
+function ui(){$('sc').textContent=S.pl===2?`${score[0]} – ${score[1]}`:tries;const b=S.best[S.see];$('sub').textContent=S.pl===2?'':(tries===1?'try':'tries')+(b?` · best ${b}`:'');}
+$('go').onclick=()=>{PK.audio();deal();};
+PK.seg('see',S.see,v=>{S.see=v;db.set(S);deal();});PK.seg('pl',S.pl,v=>{S.pl=+v;db.set(S);deal();});
+PK.fall=.2;
+PK.art(`
+// X = (開き, 見つかった, 節の番号, 揺れ)   G.x = 1 なら色を見せる
+vec3 mc(float i){return i<.5?vec3(1.,.32,.32):i<1.5?vec3(1.,.59,.16):i<2.5?vec3(.97,.81,.16):i<3.5?vec3(.27,.77,.38):i<4.5?vec3(.16,.75,.78):i<5.5?vec3(.27,.47,1.):i<6.5?vec3(.61,.36,.94):vec3(.98,.41,.75);}
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=ground(uv,1.7);
+ for(int i=0;i<16;i++){vec2 q=p-cell(i);if(dot(q,q)>.6)continue;
+  float o=X[i].x,f=X[i].y,w=X[i].w,e=E[i].w,fi=float(i),an=atan(q.y,q.x);
+  q.y+=.02*sin(T*.9+fi*1.7)*(1.-f);
+  float R1=.385-.045*f+.03*e+.02*w*sin(T*22.+an*2.)+.006*sin(an*3.+T*.8+fi);
+  float r=length(q);vec3 m=mix(vec3(.93,.94,1.),mc(X[i].z),max(G.x,f));
+  col*=1.-.20*smoothstep(.16,-.10,length(q-vec2(.05,.11))-R1);
+  if(r<R1+.03){float z=sqrt(max(0.,1.-r*r/(R1*R1))),rim=1.-z;vec3 n=vec3(q/R1,z);
+   // 泡: ふちに虹、中は透ける
+   vec3 fl=film(rim*1.5+vn(q*3.5+T*.12+fi*5.)*.8+fi*.21);
+   vec3 b=mix(col*1.10+.03,fl*1.06,.16+.62*rim*rim);b=mix(b,C[4],.30*pow(rim,3.));b=mix(b,film(vn(q*4.+T*.15+fi)*1.4+fi*.3),.30);
+   // 中の花: 花びらの数 = 節の番号
+   vec2 z2=rot(T*.25+fi)*q;float pa=atan(z2.y,z2.x),pn=X[i].z+2.,fr=.19*(.72+.28*cos(pa*pn))*mix(.3,1.,o);
+   float fm=smoothstep(.012,-.012,r-fr)*o*G.x*(1.-f);b=mix(b,m,fm);b=mix(b,vec3(1.),fm*smoothstep(.05,.03,r));
+   b=mix(b,m,o*(1.-f)*(.16*G.x+.3*(1.-G.x)*smoothstep(.34,.0,r)));
+   // 真珠: 見つかった組
+   float li=clamp(dot(n,normalize(vec3(-.45,-.6,.75))),0.,1.);
+   vec3 pe=m*(.50+.62*li)+film(rim*1.1+li*.4+fi*.1)*.20;pe=mix(pe,vec3(1.),.35*pow(rim,2.5));
+   float pf=.72+.28*cos(atan(q.y,q.x)*pn);pe=mix(pe,pe*1.16+.05,smoothstep(.012,-.012,r-.17*pf)*.8);
+   b=mix(b,pe,f);
+   b+=vec3(1.)*(.85*smoothstep(.075,.03,length((q-vec2(-.14,-.17))*vec2(1.,1.35)))+.35*smoothstep(.04,.01,length(q-vec2(.16,.19))));
+   b=mix(b,mix(m,vec3(1.),.5),.45*e);
+   col=mix(col,b,smoothstep(.008,-.012,r-R1));}
+  col+=m*(.10*f+.25*e)*exp(-max(r-R1,0.)*9.)*.6;
+ }
+ return col;
+}`,dt=>{PK.g[0]=PK.ease(PK.g[0],S.see==='look'?1:0,dt,.2);
+  for(let k=0;k<16;k++){op[k]=PK.ease(op[k],open.includes(k)?1:0,dt,.08,.16);fd[k]=PK.ease(fd[k],found[k]?1:0,dt,.18);wob[k]*=Math.exp(-dt/.35);PK.x[k*4]=op[k];PK.x[k*4+1]=fd[k];PK.x[k*4+2]=(op[k]>.03||fd[k]>.03)?card[k]:0;PK.x[k*4+3]=wob[k];}});
+deal();
+</script>
+</body>
+</html>
