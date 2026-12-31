@@ -40,14 +40,14 @@ PK.mount=function(app){
 if(!Array.prototype.at)Array.prototype.at=function(i){return this[i<0?this.length+i:i];};      // iOS 15.3 以前
 const held=new Map();           // src → 鍵
 function down(k,src){audio();if(held.has(src))up(held.get(src),src);held.set(src,k);A.down&&A.down(k,src);}
-function up(k,src){if(held.get(src)!==k)return;held.delete(src);A.up&&A.up(k,src);}
+function up(k,src,cancel){if(held.get(src)!==k)return;held.delete(src);A.up&&A.up(k,src,cancel);}
 PK.isHeld=k=>[...held.values()].includes(k);
 const KEYS=['Digit1','Digit2','Digit3','Digit4','KeyQ','KeyW','KeyE','KeyR','KeyA','KeyS','KeyD','KeyF','KeyZ','KeyX','KeyC','KeyV'];
 const typing=e=>/^(INPUT|TEXTAREA)$/.test(e.target.tagName)&&e.target.type!=='range';
 addEventListener('keydown',e=>{if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||typing(e))return;const k=KEYS.indexOf(e.code);if(k>=0){e.preventDefault();down(k,'c'+k);}});
 addEventListener('keyup',e=>{if(e.key==='Meta')for(const [s,k] of [...held])if(s[0]==='c')up(k,s);      // Mac は Cmd の間に離したキーを知らせてこない
   const k=KEYS.indexOf(e.code);if(k>=0)up(k,'c'+k);});
-addEventListener('blur',()=>{for(const [s,k] of [...held])if(s[0]!=='d')up(k,s);});
+addEventListener('blur',()=>{for(const [s,k] of [...held])if(s[0]!=='d')up(k,s,true);});
 PK.hint=t=>{const h=$('hint');if(h.dataset.t===t)return;h.dataset.t=t;h.style.opacity=0;setTimeout(()=>{if(h.dataset.t===t){h.innerHTML=t;h.style.opacity=1;}},h.innerHTML?260:0);};
 let toastT;PK.msg=t=>{$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),3200);};
 PK.seg=(id,val,fn)=>{const bs=[...$(id).querySelectorAll('button')],paint=v=>bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(v)));

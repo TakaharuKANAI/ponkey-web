@@ -1,7 +1,7 @@
 /* game.js — マス目のないゲーム用の土台 (2026-12-31)。play.js のあとに読む。
    画面いっぱいが1枚の絵 (canvas 2D) で、どこに触ってもよい。16鍵は「どれでも跳ぶ」「左半分/右半分」など、ゲームごとの操作ボタン。
    PK.game({title,palette,ink,hint,foot, w,h (盤の大きさ。省くと画面そのもの), step(dt) (1/120 秒きざみ), draw(g,view,t),
-            press(o) / release(o) … o = {k 鍵 (画面なら null), x,y 盤の座標, side 左-1/右1, id}, move(o), stop(), led(k)}) */
+            press(o) / release(o) … o = {k 鍵 (画面なら null), x,y 盤の座標, side 左-1/右1, id, cancel (中断されて離れた)}, move(o), stop(), led(k)}) */
 (function(){
 'use strict';
 const PK=window.PK,$=PK.$;
@@ -9,16 +9,17 @@ const PK=window.PK,$=PK.$;
 PK.game=function(app){
   const src=new Map();let view={s:1,x:0,y:0,w:390,h:700,top:0,bottom:700,land:false};
   const fromKey=(k,s)=>({k,x:null,y:null,side:(k&3)<2?-1:1,id:s});
-  PK.mount({...app,down(k,s){const o=fromKey(k,s);src.set(s,o);app.press&&app.press(o);},up(k,s){src.delete(s);app.release&&app.release(fromKey(k,s));},stop(){app.stop&&app.stop();},led:app.led});
+  PK.mount({...app,down(k,s){const o=fromKey(k,s);src.set(s,o);app.press&&app.press(o);},up(k,s,cancel){src.delete(s);app.release&&app.release({...fromKey(k,s),cancel});},stop(){app.stop&&app.stop();},led:app.led});
   const ph=$('phone'),cv=$('art'),g=cv.getContext('2d',{alpha:false});ph.classList.add('free');
   const at=e=>{const r=ph.getBoundingClientRect(),x=(e.clientX-r.left-view.x)/view.s,y=(e.clientY-r.top-view.y)/view.s;return{k:null,x,y,side:x<view.w/2?-1:1,id:'p'+e.pointerId};};
   const ui=e=>e.target.closest('button,a,input,select,label');
   ph.addEventListener('pointerdown',e=>{if(e.button||ui(e))return;e.preventDefault();if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();PK.audio();try{ph.setPointerCapture(e.pointerId);}catch(_){}const o=at(e);src.set(o.id,o);app.press&&app.press(o);});
   ph.addEventListener('pointermove',e=>{if(src.has('p'+e.pointerId)&&app.move)app.move(at(e));});
-  for(const t of ['pointerup','pointercancel','lostpointercapture'])ph.addEventListener(t,e=>{const id='p'+e.pointerId;const o0=src.get(id);if(!o0)return;src.delete(id);app.release&&app.release({...at(e),side:o0.side});});
-  addEventListener('blur',()=>{for(const [id,o] of [...src])if(id[0]==='p'||id==='space'){src.delete(id);app.release&&app.release(o);}});
+  for(const t of ['pointerup','pointercancel','lostpointercapture'])ph.addEventListener(t,e=>{const id='p'+e.pointerId;const o0=src.get(id);if(!o0)return;src.delete(id);app.release&&app.release({...at(e),side:o0.side,cancel:t==='pointercancel'});});
+  addEventListener('blur',()=>{for(const [id,o] of [...src])if(id[0]==='p'||id==='space'){src.delete(id);app.release&&app.release({...o,cancel:true});}});
   addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat||/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target.tagName))return;e.preventDefault();PK.audio();const o=fromKey(0,'space');src.set('space',o);app.press&&app.press(o);});
   addEventListener('keyup',e=>{if(e.code==='Space'&&src.delete('space'))app.release&&app.release(fromKey(0,'space'));});
+  ph.addEventListener('click',e=>{const b=e.detail&&e.target.closest('button');if(b)b.blur();});      // マウスで押したボタンに焦点を残さない (次の Space が遊びに届くように)
   ph.oncontextmenu=e=>e.preventDefault();
   // 盤を、題と下の操作のあいだ (横向きなら右側) に収める
   let q=Math.min(devicePixelRatio||1,2),slow=0;

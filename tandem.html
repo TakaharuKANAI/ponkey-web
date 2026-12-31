@@ -27,10 +27,12 @@ const TUNE=[[60,64,67,64,69,67,64,72],[65,69,72,69,74,72,69,77],[62,65,69,65,72,
 let lv=1,lives=3,score=0,holes=[],star=[],si=0,ye=[0,0],tg=[0,0],b,st='ready',t=0,own=new Map(),fall=null,overT=0,fx=[],roll=0,gen=0,got=[],hint2=0;
 function wall(){const n=Math.min(17,3+lv*2),r=PK.rnd(lv*331+5);holes=[];let g=0;while(holes.length<n&&g++<3000){const h={x:52+r()*286,y:56+r()*400};if(holes.every(q=>Math.hypot(q.x-h.x,q.y-h.y)>72))holes.push(h);}
   star=[];g=0;while(star.length<8&&g++<4000){const i=star.length,p={x:48+r()*294,y:i<1?430-r()*60:46+r()*430,g:0};if(holes.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>40)&&(!i||Math.hypot(star[i-1].x-p.x,star[i-1].y-p.y)>95))star.push(p);}si=0;}
-function home(){ye=[H-34,H-34];tg=[H-34,H-34];b={x:195,v:0};fall=null;own.clear();}
-function fresh(){gen++;PK.listen(false);lv=1;lives=3;score=0;fx=[];wall();home();st='ready';PK.hint('One plank, two people. Each lifts one end. Roll to the <b>star</b>.');ui();}
-function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);}const i=o.side<0?0:1;own.set(o.id,{i,y0:o.y,s0:tg[i],k:o.k});}
-function move(o){const q=own.get(o.id);if(!q||q.k!=null)return;tg[q.i]=PK.clamp(q.s0+(o.y-q.y0)*1.25,20,H-34);}
+const hold0=()=>{for(const q of own.values())q.y0=null;};      // 指を置いたままでも、つぎの玉でそのまま動かせる
+function home(){ye=[H-34,H-34];tg=[H-34,H-34];b={x:195,v:0};fall=null;hold0();}
+function fresh(){if(score>S.best){S.best=score;db.set(S);}own.clear();gen++;PK.listen(false);lv=1;lives=3;score=0;fx=[];wall();home();st='ready';PK.hint('One plank, two people. Each lifts one end. Roll to the <b>star</b>.');ui();}
+function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);}const i=o.side<0?0:1;if(o.k==null)for(const[id,q]of own)if(q.i===i&&q.k==null)own.delete(id);own.set(o.id,{i,y0:o.y,s0:tg[i],k:o.k});}
+const put=(i,v)=>{tg[i]=PK.clamp(PK.clamp(v,tg[1-i]-TILT,tg[1-i]+TILT),20,H-34);};      // 上限で止まるのは動かした側だけ
+function move(o){const q=own.get(o.id);if(!q||q.k!=null||st!=='run')return;if(q.y0==null){q.y0=o.y;q.s0=tg[q.i];}put(q.i,q.s0+(o.y-q.y0)*1.25);}
 function release(o){own.delete(o.id);}
 const yAt=x=>ye[0]+(ye[1]-ye[0])*(x-X0)/(X1-X0);
 function step(dt){
@@ -38,14 +40,14 @@ function step(dt){
   if(st==='fall'){fall.e+=dt;if(fall.e>1.1){if(lives<=0){st='over';overT=performance.now();PK.listen(false);const rec=score>S.best;if(rec){S.best=score;db.set(S);}PK.hint('<b>'+score+(score===1?' star':' stars')+'</b> together.'+(rec?' Your best yet.':'')+' Touch to play again.');ui();}else{home();st='run';}}return;}
   if(st==='next'){fall.e+=dt;if(fall.e>1.9){lv++;wall();home();st='run';PK.hint('Wall '+lv+'. More holes.');ui();}return;}
   if(st!=='run')return;
-  for(const q of own.values())if(q.k!=null)tg[q.i]=PK.clamp(tg[q.i]+(q.k<8?-95:95)*dt,20,H-34);
-  for(let i=0;i<2;i++){const o=tg[1-i];tg[i]=PK.clamp(tg[i],o-TILT,o+TILT);const d=tg[i]-ye[i];ye[i]+=PK.clamp(d*Math.min(1,dt*14),-260*dt,260*dt);}
+  for(const q of own.values())if(q.k!=null)put(q.i,tg[q.i]+(q.k<8?-95:95)*dt);
+  for(let i=0;i<2;i++){const d=tg[i]-ye[i];ye[i]+=PK.clamp(d*Math.min(1,dt*14),-260*dt,260*dt);}
   {const d=ye[0]-ye[1];if(Math.abs(d)>TILT){const f=(Math.abs(d)-TILT)/2*Math.sign(d);ye[0]-=f;ye[1]+=f;}}
   const a=Math.atan2(ye[1]-ye[0],X1-X0);b.v+=Math.sin(a)*620*dt;b.v*=Math.exp(-dt*.75);b.x+=b.v*Math.cos(a)*dt;if(b.x<X0+BR+4){b.x=X0+BR+4;if(b.v<-60)PK.sound('wood',60,{vel:Math.min(.4,-b.v/500)});b.v=Math.abs(b.v)*.3;}if(b.x>X1-BR-4){b.x=X1-BR-4;if(b.v>60)PK.sound('wood',62,{vel:Math.min(.4,b.v/500)});b.v=-Math.abs(b.v)*.3;}
   roll+=b.v*dt/BR;const y=yAt(b.x)-BR-4;
-  for(const h of holes){const d=Math.hypot(h.x-b.x,h.y-y);if(d<HOLD-3){st='fall';lives--;fall={x:b.x,y,h,e:0};own.clear();const now=performance.now();[62,57,52,47].forEach((p,i)=>PK.sound('mallet',p,{at:now+i*90,vel:.4}));PK.sound('wood',45,{vel:.5});if(lives>0)PK.hint(lives===1?'Last ball. Slowly, together.':'Into a hole. '+lives+' balls left.');ui();return;}}
+  for(const h of holes){const d=Math.hypot(h.x-b.x,h.y-y);if(d<HOLD-3){st='fall';lives--;fall={x:b.x,y,h,e:0};const now=performance.now();[62,57,52,47].forEach((p,i)=>PK.sound('mallet',p,{at:now+i*90,vel:.4}));PK.sound('wood',45,{vel:.5});if(lives>0)PK.hint(lives===1?'Last ball. Slowly, together.':'Into a hole. '+lives+' balls left.');ui();return;}}
   const s=star[si];if(s&&Math.hypot(s.x-b.x,s.y-y)<BR+14){s.g=1;s.ok=1;score++;const T=TUNE[(lv-1)%4],p=T[si%8],now=performance.now();PK.note((si*5+lv)%16,'glass',p+12,{vel:.6,color:PK.rgb(COL[si%4])});PK.sound('mallet',p,{vel:.55});PK.sound('bass',T[0]-12,{vel:.3});if(si%2)PK.sound('pluck',p+7-12,{at:now+110,vel:.3});for(let i=0;i<14;i++)fx.push({x:s.x,y:s.y,vx:(R()-.5)*220,vy:-R()*200,t,c:COL[i%4]});si++;
-    if(si===1&&lv===1)PK.hint('Tilt gently. The next star is lit.');if(si>=star.length){st='next';fall={e:0};own.clear();T.forEach((q,i)=>PK.note((i*5+lv)%16,'mallet',q,{at:now+350+i*130,vel:.5,color:PK.rgb(COL[i%4])}));PK.hint('<b>The whole tune.</b> On to the next wall.');}ui();}
+    if(si===1&&lv===1)PK.hint('Tilt gently. The next star is lit.');if(si>=star.length){st='next';fall={e:0};T.forEach((q,i)=>PK.note((i*5+lv)%16,'mallet',q,{at:now+350+i*130,vel:.5,color:PK.rgb(COL[i%4])}));PK.hint('<b>The whole tune.</b> On to the next wall.');}ui();}
 }
 const G=PK.game({title:'TANDEM',palette:['f3d9b8','fbeed8','e6bd90','e8604c','3a2b33'],ink:'3a2b33',hint:'',w:W,h:H,hintRoom:48,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,

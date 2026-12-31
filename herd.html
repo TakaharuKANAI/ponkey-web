@@ -34,7 +34,7 @@ function move(o){if(o.id!==hold)return;tgt=o.x==null?[48+(o.k%4)*98,75+(o.k>>2)*
 function release(o){if(o.id===hold){hold=null;if(o.x!=null)tgt=null;}}
 const clk=PK.clock(()=>230,(n,at)=>{if(st!=='run'&&st!=='won')return;const c=CHD[(n>>3)%4],inn=sh.filter(s=>s.in);if(n%8===0)PK.sound('bass',N(c)-24,{at,vel:.34});if(!inn.length){if(n%4===0)PK.sound('pluck',N(c+(n>>2)%2*2)-12,{at,vel:.22});return;}
   const s=inn[(n*3)%Math.max(4,inn.length)];if(s){const p=N(c+[0,2,4,5,7][s.n%5])+(s.bk?-12:0);PK.note((s.n*5)%16,s.n%2?'pluck':'mallet',p,{at,vel:.34+.2*(st==='won'),color:s.bk?[120,110,160]:[255,240,210]});setTimeout(()=>{s.h=1;note.push({x:s.x,y:s.y-20,t});if(note.length>14)note.shift();},Math.max(0,at-performance.now()));}if(inn.length>5&&n%2===0)PK.sound('hat',0,{at,vel:.12});});
-function enter(s){s.in=1;s.h=1;const now=performance.now(),c=sh.filter(q=>q.in).length;PK.note((s.n*5)%16,'glass',N(c+2)+12,{vel:.5,color:[255,230,160]});PK.sound('soft',N(c)+0,{at:now+90,dur:.4,vel:.45});if(c===sh.length)won();else if(sh.length-c===1)PK.hint('Just one more.');else if(lv===1&&c===1)PK.hint('It joins the song. Go round <b>behind</b> the rest.');ui();}
+function enter(s){if(st!=='run')return;s.in=1;s.h=1;const now=performance.now(),c=sh.filter(q=>q.in).length;PK.note((s.n*5)%16,'glass',N(c+2)+12,{vel:.5,color:[255,230,160]});PK.sound('soft',N(c)+0,{at:now+90,dur:.4,vel:.45});if(c===sh.length)won();else if(sh.length-c===1)PK.hint('Just one more.');else if(lv===1&&c===1)PK.hint('It joins the song. Go round <b>behind</b> the rest.');ui();}
 function won(){st='won';overT=performance.now();PK.listen(false);const g=gen;if(lv>S.best){S.best=lv;db.set(S);}PK.hint('All home with <b>'+Math.ceil(left)+' seconds</b> of light left. Touch for the next field.');setTimeout(()=>{if(g===gen)clk.stop();},6500);[0,2,4,7].forEach((d,i)=>PK.sound('glass',N(d+5),{at:overT+200+i*110,vel:.34}));}
 function lost(){st='over';overT=performance.now();clk.stop();PK.listen(false);[4,2,0].forEach((d,i)=>PK.sound('soft',N(d)-12,{at:overT+i*260,vel:.4,dur:.4}));const n=sh.filter(s=>!s.in).length;PK.hint('Night fell with '+n+' still out. You cleared <b>'+(lv-1)+'</b> '+(lv===2?'field':'fields')+'. Touch to start again.');ui();}
 function step(dt){
@@ -56,7 +56,7 @@ function step(dt){
     ax+=Math.max(0,24-s.x)*40-Math.max(0,s.x-(W-24))*40;ay+=Math.max(0,30-s.y)*40-Math.max(0,s.y-(H-24))*40;
     s.vx+=ax*dt;s.vy+=ay*dt;const k=Math.exp(-dt*(mx>40?1.6:2.6));s.vx*=k;s.vy*=k;const v=Math.hypot(s.vx,s.vy),M=mx*(s.bk?1.08:1);if(v>M){const q=1-Math.min(1,dt*9)*(1-M/v);s.vx*=q;s.vy*=q;}
     const ox=s.x,oy=s.y;s.x=PK.clamp(s.x+s.vx*dt,13,W-13);s.y=PK.clamp(s.y+s.vy*dt,18,H-13);if(Math.abs(s.vx)>7)s.d=Math.sign(s.vx);s.hop+=Math.hypot(s.vx,s.vy)*dt*.16;
-    if(s.x>P.x-12&&s.x<P.x+P.w+12&&s.y<by+10&&s.y>P.y-14){if(s.x>gx0+2&&s.x<gx1-2){if(s.y<by-8)enter(s);}else if(oy>=by+9){s.y=by+10;s.vy=Math.max(0,s.vy);s.vx+=(P.x+P.w/2-s.x)*dt*2;}else{s.x=s.x<P.x+P.w/2?P.x-12:P.x+P.w+12;s.vx=0;}}
+    if(s.x>P.x-12&&s.x<P.x+P.w+12&&s.y<by+10&&s.y>P.y-14){if(s.x>gx0+2&&s.x<gx1-2){if(run&&s.y<by-8)enter(s);}else if(oy>=by+9){s.y=by+10;s.vy=Math.max(0,s.vy);s.vx+=(P.x+P.w/2-s.x)*dt*2;}else{s.x=s.x<P.x+P.w/2?P.x-12:P.x+P.w+12;s.vx=0;}}
   }
 }
 const G=PK.game({title:'HERD',palette:['9ccf86','c4e2a0','6fae70','f2d98a','22402f'],ink:'22402f',hint:'',w:W,h:H,hintRoom:48,

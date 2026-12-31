@@ -46,7 +46,7 @@ const pull=()=>{const dx=aim.x0-aim.x,dy=aim.y0-aim.y,d=Math.hypot(dx,dy);return
 function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st!=='aim'||aim||hold)return;if(o.k!=null)hold={id:o.id,a:-Math.PI/2+o.k*Math.PI/8,t0:t};else aim={id:o.id,x0:o.x,y0:o.y,x:o.x,y:o.y};}
 function move(o){if(aim&&aim.id===o.id){aim.x=o.x;aim.y=o.y;}}
 const holdP=()=>{const u=((t-hold.t0)/1.5)%2;return PK.clamp(u<1?u:2-u,.06,1);};
-function release(o){if(hold&&hold.id===o.id){const h=hold,p=holdP();hold=null;shoot(h.a,p);}else if(aim&&aim.id===o.id){const q=pull();aim=null;if(q.p>.02)shoot(q.a,q.p);}}
+function release(o){if(o.cancel){if(hold&&hold.id===o.id)hold=null;if(aim&&aim.id===o.id)aim=null;return;}if(hold&&hold.id===o.id){const h=hold,p=holdP();hold=null;shoot(h.a,p);}else if(aim&&aim.id===o.id){const q=pull();aim=null;if(q.p>.02)shoot(q.a,q.p);}}
 function shoot(a,p){if(st!=='aim')return;const v=70+p*(VMAX-70);ball.vx=Math.cos(a)*v;ball.vy=Math.sin(a)*v;st='roll';roll=0;strokes++;PK.sound('wood',72,{vel:.3+.4*p});PK.sound('kick',0,{vel:.2+.3*p});PK.listen(true);ui();}
 function ring(v,x,y,big){if(v<26)return;const c=TUNE[hi%5],m=c[n%8]+(big?12:0),vel=PK.clamp(v/620,.22,.9);PK.note((n*5+hi)%16,big?'glass':'mallet',m,{vel,color:PK.rgb(COL[n%5])});if(n%4===0)PK.sound('bass',c[0]-12,{vel:.35*vel+.1});if(v>380)PK.sound('hat',0,{vel:.18});fx.push({x,y,t,c:COL[n%5],r:big?46:30});if(fx.length>14)fx.shift();n++;}
 function bounce(nx,ny,x,y,e,big,wv=0){const vn=ball.vx*nx+ball.vy*ny-wv;if(vn<0){ball.vx-=(1+e)*vn*nx;ball.vy-=(1+e)*vn*ny;ring(-vn,x,y,big);return true;}return false;}

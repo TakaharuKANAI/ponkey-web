@@ -45,7 +45,7 @@ function go(i){
   if(way.length>1&&way.at(-2)===i){back1();return true;}
   return false;}
 function back1(){if(st!=='play'||!way.length)return;if(way.length===1){way=[];ui();return;}const b=way.pop(),a=way.at(-1);used[eid(a,b)]=0;PK.sound('wood',60,{vel:.25});ui();}
-function stuck(){bad=t;PK.sound('soft',50,{vel:.4,dur:.3});PK.hint('No way on from here. <b>Step back</b>, or start from another lantern.');}
+function stuck(){bad=t;PK.sound('soft',50,{vel:.4,dur:.3});PK.hint('No way on from here. <b>Step back</b>, or <b>Clear</b> to start again.');}
 function win(){st='won';doneT=performance.now()+900+way.length*170;const g=gen,now=performance.now()+700;PK.hint('Every string is lit. This was your tune.');const w=way.slice();S.lv++;db.set(S);
   w.forEach((v,i)=>{const at=now+i*170;PK.note(v%16,'glass',pitch(v)+12,{at,vel:.45,color:PK.rgb(V[v].c)});PK.sound('pluck',pitch(v),{at,vel:.45});if(i%4===0)PK.sound('bass',pitch(v)-24,{at,vel:.4});setTimeout(()=>{if(g===gen){V[v].g=1;playI=i;}},at-performance.now());});
   setTimeout(()=>{if(g===gen){for(const v of V)for(let k=0;k<4;k++)spark.push({x:v.x,y:v.y,vx:(Math.random()-.5)*60,vy:-40-Math.random()*60,l:1.6,c:v.c});[0,2,4].forEach(d=>PK.sound('soft',N(d+3),{vel:.35,dur:1.4}));PK.hint('Lovely. Touch for the next sky.');}},doneT-performance.now()-100);}
