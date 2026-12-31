@@ -22,16 +22,18 @@
 // SEESAW — 動物を全部シーソーに乗せて、水平にする。重い動物ほど低い声で歌うので、触って聞けば重さの順がわかる。つり合いは 重さ × 真ん中からの距離。
 //   問題は make(n) が番号から作る。先につり合う並びを作ってから何匹か下ろすので必ず解ける (別の答えでもよい)。鉢植えの席には座れない。
 //   鍵: 上の8つ = 待っている動物、下の8つ = 席。左2列が板の左、右2列が板の右、いちばん手前の段が遠い席 (SE)。触る時は引きずるか、動物→席の順に触る。
-//   本体: 板の上がっている側の、はしの席の鍵が浮く (大きく傾くと2本)。つり合うと全部沈む。待っている動物も浮く。
+//   本体: 板の上がっている側の、座れる席のうち、はしの鍵が浮く (大きく傾くと2本)。空きが無ければ、そこにいて動かせる動物の席。それも無ければ、その側が金色に光る。つり合うと全部沈む。待っている動物も浮く。
 //     動物の鍵を押さえると手の上に乗り、軽い子はすぐ、重い子はゆっくり指を押し返す。押さえたまま、もう片方の手で席を押すと乗る (押さえている間は何度でも乗せかえられる)。
 const $=PK.$,db=PK.store('ponkey_seesaw_v01'),S=db.get({at:0,done:0});for(const k of['at','done'])if(!Number.isInteger(S[k])||S[k]<0)S[k]=0;S.at=Math.min(S.at,S.done);
 const W=390,H=560,PX=195,PY=338,GAP=39,TY=486,R=Math.random,now=()=>performance.now();
 const AN={1:['#a8a4b8','mouse',84],2:['#ffd0dc','rabbit',79],3:['#ffb35a','cat',76],4:['#f6f2e8','sheep',72],5:['#ff9fb0','pig',67],6:['#b07848','bear',60],8:['#8fa8d0','elephant',52]},WS=[1,2,3,4,5,6,8];
 let n=S.at,A=[],pots=[],ang=0,av=0,st='play',drag=null,sel=null,calm=0,fx=[],t=0,wt=0,sng=0,bad=0,moves=0;
 const SE=[-2,-1,1,2,-4,-3,3,4],seatK=d=>8+SE.indexOf(d),body=o=>typeof o.id==='string'&&o.id[0]==='d';let hd=new Map(),sat=-9,halt=0;
+// 上がっている側で、押して意味のある席の鍵 (はしから)
+const ups=T=>{const s=T>0?-1:1,L=[4,3,2,1].map(d=>d*s),e=L.filter(d=>!pots.includes(d)&&!A.some(a=>a.d===d)),m=e.length?e:L.filter(d=>A.some(a=>a.d===d&&!a.fix));return m.slice(0,Math.abs(T)>7?2:1).map(seatK);};
 const inHand=a=>[...hd.values()].includes(a);
-function lift(k){if(st!=='play'||halt||t-sat<.3)return 0;if(k<8){const a=A.find(a=>!a.fix&&a.i===k);if(!a)return 0;if(inHand(a))return t-a.pt>a.w*.14?2:0;return !a.d&&!hd.size&&a!==sel?1:0;}const T=torque();if(!T)return 0;const s=T>0?-1:1;return k===seatK(s*4)||Math.abs(T)>7&&k===seatK(s*3)?4:0;}
-function led(k){if(k<8){const a=A.find(a=>!a.fix&&a.i===k);return a?PK.rgb(AN[a.w][0]).map(v=>v*(sel===a?.4:a.d?.04:.14)):null;}const d=SE[k-8],a=A.find(a=>a.d===d);return a?PK.rgb(AN[a.w][0]).map(v=>v*.2):pots.includes(d)?null:[8,8,6];}
+function lift(k){if(st!=='play'||halt||t-sat<.3)return 0;if(k<8){const a=A.find(a=>!a.fix&&a.i===k);if(!a)return 0;if(inHand(a))return t-a.pt>a.w*.14?2:0;return !a.d&&!hd.size&&a!==sel?1:0;}const T=torque();if(!T)return 0;return ups(T).includes(k)?4:0;}
+function led(k){if(k<8){const a=A.find(a=>!a.fix&&a.i===k);return a?PK.rgb(AN[a.w][0]).map(v=>v*(sel===a?.4:a.d?.04:.14)):null;}const d=SE[k-8],a=A.find(a=>a.d===d),T=torque();if(st==='play'&&T&&d*T<0&&!ups(T).length)return[120,90,20];return a?PK.rgb(AN[a.w][0]).map(v=>v*.2):pots.includes(d)?null:[8,8,6];}
 const rad=w=>12+w*2.35,seat=d=>{const x=d*GAP;return[PX+Math.cos(ang)*x-Math.sin(ang)*-13,PY+Math.sin(ang)*x-Math.cos(ang)*13];};
 const torque=()=>A.reduce((s,a)=>s+(a.d?a.w*a.d:0),0),slot=i=>{const m=A.filter(a=>!a.fix).length;return 195+(i-(m-1)/2)*Math.min(74,340/m);};
 function make(k){

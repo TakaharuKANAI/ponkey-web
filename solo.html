@@ -24,8 +24,9 @@
 //   どの配りも必ず解ける (配る時に solve() で確かめている)。札は全部おもて向きで、Undo は何回でも。途中でやめても続きから。
 //   鍵は音そのもの: 低い方から10鍵 = 1〜10 の札を取る、残りの6鍵 = 山札 (行き止まりなら1つ戻す)。矢印で札を選び、Space で取る (選んでいなければ山札)。
 //   本体: いま取れる数の鍵 (1つ上と1つ下) が浮く。取れる札が無ければ右奥の山札の鍵だけが浮き、それも沈んでいれば行き止まり。
-//     取った鍵を押さえていると音がのびて指を押し返す。そのまま、もう片方の手で次の浮いた鍵を押すと、手から手へ和音になって続く。
-//     いまの数の鍵を 0.6秒 押さえたまま山札の鍵を押すと、1つ戻る (札を山へ返す)。
+//     取った鍵を押さえていると音がのびて指を押し返す。次に取れる札が無くなると、その鍵は沈む。そのまま、もう片方の手で次の浮いた鍵を押すと、手から手へ和音になって続く。
+//     札を取って下の札があらわれると、その数の鍵がポンと跳ねる。開いているがまだ取れない数は、うすく光る = 先を読む手がかり。
+//     左奥の鍵 = 1つ戻る (赤い光)。山札の鍵 (右奥) が浮いている時は、何を押さえていても必ずめくる。
 const $=PK.$,db=PK.store('ponkey_solo_v01'),W=390,H=560,R=Math.random,now=()=>performance.now(),SC=[60,62,64,65,67,69,71,72,74,76],CW=42,CH=62,X0=6,Y0=52,DY=43,
 COL=['#e8604c','#f0843a','#f4a83a','#e8c83c','#9cc048','#4eb07a','#3fa8b0','#4a86cc','#7a6cc8','#b85aa8'];
 // 並べ方: 段ごとの x (札の幅が 1)。下の段の札が少しでも重なっていると取れない
@@ -46,7 +47,7 @@ function recount(){chain=0;for(let i=Hs.length-1;i>=0&&Hs[i]>=0;i--)chain++;}
 const px=c=>X0+c.x*CW,py=c=>Y0+(5-LAY[S.g.l].length)*12+c.j*DY,HX=236,HY=404,DX=112;
 function save(){S.g.h=Hs.slice();db.set(S);}
 function take(c){if(!can(c)){if(!c.on)return;sh={i:c.i,t:.4};PK.sound('wood',free(c)?55:48,{vel:.12});return;}
-  c.on=0;Hs.push(c.i);chain++;cu=-1;from={x:px(c),y:py(c),t:0,r:c.r};lit[c.r]=1;const p=SC[c.r],a=now();PK.note(PK.keyOf(c.r),'mallet',p,{vel:.33,color:PK.rgb(COL[c.r])});if(chain>1)PK.sound('soft',[48,53,55,48][(chain>>1)&3],{vel:.09+Math.min(chain,8)*.008,dur:.4});if(chain>3)PK.sound('glass',p+12,{vel:.09,at:a+70});if(chain>6)PK.sound('pluck',p-12,{vel:.12});
+  c.on=0;Hs.push(c.i);chain++;cu=-1;from={x:px(c),y:py(c),t:0,r:c.r};lit[c.r]=1;const p=SC[c.r],a=now(),m1=mask();if(PK.live())for(const q of C)if(q.on&&cov[q.i]>>c.i&1&&!(cov[q.i]&m1)&&!can(q))PK.note(PK.keyOf(q.r),'wood',SC[q.r],{at:a+190,vel:.1,color:PK.rgb(COL[q.r])});PK.note(PK.keyOf(c.r),'mallet',p,{vel:.33,color:PK.rgb(COL[c.r])});if(chain>1)PK.sound('soft',[48,53,55,48][(chain>>1)&3],{vel:.09+Math.min(chain,8)*.008,dur:.4});if(chain>3)PK.sound('glass',p+12,{vel:.09,at:a+70});if(chain>6)PK.sound('pluck',p-12,{vel:.12});
   for(let i=0;i<8;i++)fx.push({x:px(c)+21,y:py(c)+31,vx:(R()-.5)*150,vy:-40-R()*110,g:300,l:.7,c:COL[c.r]});if(chain>S.best)S.best=chain;if(chain%5===0)fx.push({x:195,y:352,vy:-16,l:1.4,s:chain+' in a row'});PK.hint('');save();ui();if(!C.some(q=>q.on))win();else stuck();}
 function draw1(){if(si>=D.length){sh={i:-1,t:.4};PK.sound('wood',45,{vel:.12});stuck();return;}si++;Hs.push(-1);chain=0;cu=-1;flip=1;from={x:DX,y:HY,t:0,r:D[si-1],b:1};lit[D[si-1]]=1;PK.sound('hush',0,{vel:.11,dur:.07});PK.note(PK.keyOf(D[si-1]),'soft',SC[D[si-1]],{vel:.17,color:PK.rgb(COL[D[si-1]])});save();ui();stuck();}
 function stuck(){if(C.some(can))return;if(si<D.length){if(S.won<2)PK.hint('No step to take? Turn over the <b>pile</b>.');}else PK.hint('No more steps. <b>Undo</b>, or <b>Restart</b> this deal.');}
@@ -54,7 +55,7 @@ function undo(){if(!Hs.length||st!=='play')return;const m=Hs.pop();if(m<0)si--;e
 function win(q){st='win';overT=now();if(!q){S.won++;db.set(S);}mel=[...Hs.filter(m=>m>=0).map(m=>C[m].r)];rp={i:0,w:.7};for(let i=0;i<mel.length;i++)fx.push({bird:mel[i],x:60+R()*270,y:380,d:.7+i*.16,l:3+i*.16,s0:R()*6});PK.hint('<b>Cleared!</b> This is the tune you made. Touch for the next deal.');ui();}
 const body=o=>typeof o.id==='string'&&o.id[0]==='d';let hk=new Map(),tk=0;      // hk = 押さえている鍵 → [段, 押した時刻]
 const heldAt=d=>{for(const h of hk.values())if(h[0]===d)return h[1];return 0;};
-function lift(k){if(st!=='play'||off||now()-tk<220)return 0;const d=PK.degOf(k);if(d===cur()&&heldAt(d))return 2;return d<10?C.some(c=>c.r===d&&can(c))?3:0:k===3&&si<D.length&&!C.some(can)?3:0;}
+function lift(k){if(st!=='play'||off||now()-tk<220)return 0;const d=PK.degOf(k);if(d===cur()&&heldAt(d))return C.some(can)?2:0;return d<10?C.some(c=>c.r===d&&can(c))?3:0:k===3&&si<D.length&&!C.some(can)?3:0;}
 function release(o){hk.delete(o.id);}
 function press(o){lt=now();off=0;PK.listen(true);
   if(st==='win'){if(now()-overT>1500)deal();return;}
@@ -62,7 +63,7 @@ function press(o){lt=now();off=0;PK.listen(true);
   if(o.id==='space'){if(cu>=0&&C[cu].on)take(C[cu]);else draw1();return;}
   if(o.id==='left'||o.id==='right'){const L=C.filter(can).sort((a,b)=>a.x-b.x||a.j-b.j);if(!L.length){PK.sound('wood',45,{vel:.1});return;}const i=L.findIndex(c=>c.i===cu);cu=L[i<0?0:(i+(o.id==='left'?L.length-1:1))%L.length].i;PK.sound('wood',SC[C[cu].r],{vel:.1});return;}
   const d=PK.degOf(o.k);if(body(o)){const c=cur(),h=heldAt(c);hk.set(o.id,[d,now()]);tk=now();
-    if(d>9&&h&&now()-h>600&&Hs.length){undo();return;}
+    if(o.k===0){undo();return;}
     if(d<10&&h&&Math.abs(d-c)===1&&C.some(q=>q.r===d&&can(q))){PK.sound('soft',SC[c],{vel:.12,dur:.8});PK.sound('soft',SC[c>1?c-2:c+2],{vel:.1,dur:.8});}}
   if(d>9){if(si>=D.length&&!C.some(can))undo();else draw1();return;}const L=C.filter(c=>c.r===d&&free(c)),M=L.filter(can),b=M.find(c=>c.i===cu)||(M.length>1&&M.find(c=>solve(S.g.rs,D,cov,mask()&~(1<<c.i),si,c.r,6000)))||M[0]||L[0];      // 同じ数が2枚取れる時は、選んである札か、先へ続く方
   if(b)take(b);else PK.sound('wood',45,{vel:.1});}
@@ -73,7 +74,7 @@ function step(dt){t+=dt;for(const f of fx){f.l-=dt;if(f.bird!=null){f.d-=dt;cont
 function halt(){hk.clear();off=1;PK.cut();PK.listen(false);rp=null;}
 const G=PK.game({title:'SOLO',palette:['2f6f6a','fff4dc','163c3a','f4a83a','ffffff'],ink:'fff4dc',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><div style="display:flex;gap:14px"><button class="txt" id="un">Undo</button><button class="txt" id="re">Restart</button><button class="txt" id="nw" style="white-space:nowrap">New deal</button></div></div>`,
-  press,release,step,lift,pony:'Cards you can take <b>rise</b>. Only the top right key up? Turn over the pile.',back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#3a8078');s.addColorStop(1,'#1f5450');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt();},led:k=>{const d=PK.degOf(k);if(st==='win')return d<10?PK.rgb(COL[d]).map(v=>v*(.05+lit[d]*.5)):null;if(d>9)return si<D.length?[60,54,44]:null;const L=C.filter(c=>c.r===d&&free(c));return L.length?PK.rgb(COL[d]).map(v=>v*((L.some(can)?.42:.05)+lit[d]*.3)):null;}});
+  press,release,step,lift,pony:'Cards you can take <b>rise</b>. Only the top right key up? Turn over the pile.',back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#3a8078');s.addColorStop(1,'#1f5450');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt();},led:k=>{const d=PK.degOf(k);if(st==='win')return d<10?PK.rgb(COL[d]).map(v=>v*(.05+lit[d]*.5)):null;if(PK.live()&&k===0)return Hs.length?[70,14,10]:null;if(d>9)return si<D.length?[60,54,44]:null;const L=C.filter(c=>c.r===d&&free(c));return L.length?PK.rgb(COL[d]).map(v=>v*((L.some(can)?.42:PK.live()?.16:.05)+lit[d]*.3)):null;}});
 $('un').onclick=()=>{lt=now();undo();};$('re').onclick=()=>{lt=now();if(st==='win')return;S.g.h=[];db.set(S);load();};$('nw').onclick=()=>{lt=now();deal();};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();});
 function ui(){$('sc').textContent=C.filter(c=>c.on).length;$('b').textContent='left  won '+S.won;$('un').style.opacity=Hs.length&&st==='play'?1:.35;}
 function bird(g,x,y,s,c,fl,op){g.save();g.translate(x,y);g.scale(s,s);g.fillStyle=c;g.beginPath();g.ellipse(0,0,10,8,-.15,0,7);g.fill();g.beginPath();g.moveTo(-8,0);g.lineTo(-17,-3);g.lineTo(-15,4);g.fill();g.beginPath();g.arc(8,-6,5.500,0,7);g.fill();g.fillStyle='#ffffff60';g.beginPath();g.ellipse(-2,-1-(fl||0)*3,6,3.500+(fl||0)*3,-.3-(fl||0)*.6,0,7);g.fill();g.fillStyle='#ffc040';g.beginPath();if(op){g.moveTo(12,-9);g.lineTo(18,-10);g.lineTo(12.500,-6);g.lineTo(17,-2);g.lineTo(12,-4);}else{g.moveTo(12.500,-8);g.lineTo(18,-5.500);g.lineTo(12.500,-4);}g.fill();g.fillStyle='#1a2a2a';g.beginPath();g.arc(9,-7,1.300,0,7);g.fill();g.restore();}

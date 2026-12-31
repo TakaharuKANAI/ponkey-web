@@ -20,23 +20,23 @@
 <script src="game.js"></script>
 <script>
 // SWING — つるからつるへ。押している間つるにつかまってゆれ、離すと飛ぶ。つかむたびに曲が1音すすむ。落ちるか、後ろから来るハチの群れに追いつかれたら終わり。
-//   本体: 鍵 = つる。はじめに押した列から右へ1列ずつ進み (右はしの次は左はし)、高いつるほど奥の段。次のつるの鍵が浮いて待つので、もう片方の手で押さえておくと、届いた時につかまる (1つ隣の鍵でもよい)。
+//   本体: 鍵 = つる。はじめに押した列から、すき間の広さだけ右へ進み (近いつる = 1列、遠いつる = 2列。右はしの次は左はし)、高いつるほど奥の段。次のつるの鍵が浮いて待つので、もう片方の手で押さえておくと、届いた時につかまる (同じ列なら1段ちがってもよい)。
 //     つかまっている鍵は、前へゆれる間だけ指を押し返し、後ろへゆれると沈む。離しどきに震える。左の列の赤い光 = ハチの近さ。
 const $=PK.$,db=PK.store('ponkey_swing_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,GR=640,MEL=[0,4,7,9,7,4,2,0,2,5,9,12,9,7,5,2,4,7,11,12,11,7,4,2,0,4,7,12,16,12,7,4];
 let me,rope,an,fruit,st='ready',t=0,cam=0,bee=-260,buzz=0,warn=0,n=0,sc=0,ate=0,overT=0,fx=[],trail=[],held=0,sky=0,last=-1,hi=0;
-let hk=new Map(),hold=null,bod=0,shv=0,off=0;const body=o=>typeof o.id==='string'&&o.id[0]==='d',keyA=a=>(a.i+off&3)+4*PK.clamp((a.y-66)/141*4|0,0,3),
-nextA=()=>an.find(a=>a.i===(rope?rope.a.i:Math.max(last,0))+1),nearK=(a,k)=>{const q=keyA(a);return Math.abs((q&3)-(k&3))<=1&&Math.abs((q>>2)-(k>>2))<=1;};
+let hk=new Map(),hold=null,bod=0,shv=0,off=0;const body=o=>typeof o.id==='string'&&o.id[0]==='d',keyA=a=>(a.c+off&3)+4*PK.clamp((a.y-66)/141*4|0,0,3),
+nextA=()=>an.find(a=>a.i===(rope?rope.a.i:Math.max(last,0))+1),nearK=(a,k)=>{const q=keyA(a);return (q&3)===(k&3)&&Math.abs((q>>2)-(k>>2))<=1;};
 // 離しどき: 前へ上がりはじめてから、上がりきる前まで
 const good=()=>rope&&me.vx>60&&me.x>rope.a.x+rope.l*.42;
 function lift(k){if(st!=='run')return 0;if(rope&&hold!=null&&hk.get(hold)===k)return me.vx>0?2:0;const a=nextA();return a&&keyA(a)===k&&!(rope&&keyA(rope.a)===k)?3:0;}
 function led(k){if(st!=='run')return[4,12,6];const nr=1-(me.x-bee-22)/210,a=nextA();if(rope&&keyA(rope.a)===k)return[50,90,40];if(a&&keyA(a)===k)return[120,96,20];return nr>0&&(k&3)===0?[30+nr*150,16,0]:[4,12,6];}
-const more=()=>{while(an[an.length-1].x<cam+900){const p0=an[an.length-1],i=p0.i+1,k=Math.min(1,i/60),p=an[an.length-1],x=p.x+118+k*34+Math.random()*(26+k*34),y=PK.clamp(p.y+(Math.random()-.5)*(60+k*70),66,206);an.push({x,y,i,g:0});if(i>2&&Math.random()<.6)fruit.push({x:(p.x+x)/2,y:300+(Math.random()-.5)*110,c:i%3});}};
-function fresh(){hk.clear();hold=null;bod=0;PK.listen(false);cam=0;bee=-260;warn=0;n=sc=ate=0;last=-1;an=[{x:176,y:120,i:0,g:0}];fruit=[];fx=[];trail=[];more();const a=-.75;me={x:176+Math.sin(a)*168,y:120+Math.cos(a)*168,vx:0,vy:0,r:0};rope={a:an[0],l:168};held=0;st='ready';PK.hint(PK.live()?'<b>Hold</b> any key to begin. The next vine <b>rises</b>.':'<b>Hold</b> to hang on, <b>let go</b> to fly to the next vine.');ui();}
+const more=()=>{while(an[an.length-1].x<cam+900){const p0=an[an.length-1],i=p0.i+1,k=Math.min(1,i/60),p=an[an.length-1],x=p.x+118+k*34+Math.random()*(26+k*34),y=PK.clamp(p.y+(Math.random()-.5)*(60+k*70),66,206);an.push({x,y,i,g:0,c:p.c+(x-p.x>170?2:1)&3});if(i>2&&Math.random()<.6)fruit.push({x:(p.x+x)/2,y:300+(Math.random()-.5)*110,c:i%3});}};
+function fresh(){hk.clear();hold=null;bod=0;PK.listen(false);cam=0;bee=-260;warn=0;n=sc=ate=0;last=-1;an=[{x:176,y:120,i:0,g:0,c:0}];fruit=[];fx=[];trail=[];more();const a=-.75;me={x:176+Math.sin(a)*168,y:120+Math.cos(a)*168,vx:0,vy:0,r:0};rope={a:an[0],l:168};held=0;st='ready';PK.hint(PK.live()?'<b>Hold</b> any key to begin. The next vine <b>rises</b>.':'<b>Hold</b> to hang on, <b>let go</b> to fly to the next vine.');ui();}
 function press(o){if(st==='over'){if(performance.now()-overT>900)fresh();return;}
   if(body(o)){hk.set(o.id,o.k);bod=1;if(st==='ready'){off=o.k&3;st='run';PK.listen(true);hold=o.id;held=1;me.g0=t;PK.hint('Let go when it <b>shakes</b>. Catch the key that rises.');return;}if(!rope)reach();return;}
   if(bod){hk.clear();hold=null;held=0;bod=0;}held++;if(st==='ready'){st='run';PK.listen(true);if(held===1)return;}if(!rope)grab();}
-// 本体の手: 押さえている鍵のどれかが次のつる (か、その隣) なら、届いた時につかまる。いま離したつるへ戻ることもできる
+// 本体の手: 押さえている鍵のどれかが次のつる (か、同じ列の1段ちがい) なら、届いた時につかまる。いま離したつるへ戻ることもできる
 function reach(){for(const a of[nextA(),an.find(a=>a.i===Math.max(last,0))])if(a)for(const[id,k]of hk)if(a===nextA()?nearK(a,k):keyA(a)===k){const o=an;an=[a];grab();an=o;if(rope){hold=id;held=1;}return;}}
 function release(o){if(body(o)){if(!hk.delete(o.id)||hold!==o.id)return;hold=null;held=1;}held=Math.max(0,held-1);if(st==='run'&&!held&&rope){rope=null;const v=Math.hypot(me.vx,me.vy),b=PK.clamp((t-(me.g0||0))/.35,0,1);me.vy-=54*b;me.vx+=26*b;      // すぐ離すと勢いがつかない (連打では進めない)
     PK.sound('hush',0,{vel:Math.min(.8,.2+v/900),dur:.25});}}

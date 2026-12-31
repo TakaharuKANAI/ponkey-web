@@ -66,7 +66,8 @@ const OPEN=['Once, on the longest night of the year…','Nobody had opened that 
 let gen=0,cards=[],got=new Set(),lastO=-1;const until=new Float64Array(16),lit=new Float32Array(16);
 const LONG={Rain:2600,Wind:2600,Thunder:2000,Creak:800,Cat:600,Splash:600};      // 長い音は、重ねすぎないよう間をおく (ms)
 const NEXT=[950,1680,1500,1300,2600,2600,2600,1900,2300,1960,1300,1560,2000,1100,1500,2580];      // 押さえている間、次にくり返すまで (ms)
-let guest=-1,guestAt=0,finAt=0,off=0,dealt=0;const hd=new Map(),lp=new Float64Array(16),COR=[0,3,12,15],now=()=>performance.now();
+let guest=-1,guestAt=0,finAt=0,off=0,dealt=0;const lastP=new Float64Array(16).fill(-1e9);      // 続けて押した時は、鍵を打つのは最初の1打だけ (熱。音はそのまま)
+const hd=new Map(),lp=new Float64Array(16),COR=[0,3,12,15],now=()=>performance.now();
 const corners=()=>!cards.length||(got.size===3&&now()-finAt>5000);
 function lift(k){if(off||now()-dealt<250)return 0;if([...hd.values()].includes(k))return corners()&&COR.includes(k)?0:2;if(k===guest)return 5;if(corners())return COR.includes(k)?1:0;return cards.includes(k)&&!got.has(k)?3:0;}
 function tick(){if(off)return;const t=now();for(const k of new Set(hd.values()))if(t>=lp[k]&&!corners()){lp[k]=t+NEXT[k];until[k]=0;play(k,'',1);if(k===5||k===6)PK.shiver(700,k===5?52:60);}
@@ -75,10 +76,10 @@ function free(k,src){hd.delete(src);}
 const hush=()=>{gen++;until.fill(0);PK.cut();};
 function play(k,src='',again=0){
   if(src[0]==='d'){off=0;hd.set(src,k);lp[k]=now()+NEXT[k];if(corners()&&COR.every(c=>[...hd.values()].includes(c))){hd.clear();deal();return;}if(k===guest){guest=-1;PK.hint('In it goes. <b>And then?</b>');}else if(cards.length&&!got.size&&cards.includes(k))guestAt=now()+4000+Math.random()*4000;if(k===5||k===6)PK.shiver(700,k===5?52:60);}
-  const [,L]=W[k],t=performance.now();if(t<until[k])return;until[k]=t+(LONG[W[k][0]]||Math.min(900,L.at(-1)[0]+160));
-  const G=gen;L.forEach(([ms,tone,p,vel,dur])=>{const go=()=>{if(G!==gen)return;PK.note(k,tone,p,{vel,dur,color:GOLD,strike:!again||!ms});};ms?setTimeout(go,ms):go();});
+  const [,L]=W[k],t=performance.now();if(t<until[k])return;const fast=t-lastP[k]<1600;lastP[k]=t;until[k]=t+(LONG[W[k][0]]||Math.min(900,L.at(-1)[0]+160));
+  const G=gen;L.forEach(([ms,tone,p,vel,dur])=>{const go=()=>{if(G!==gen)return;PK.note(k,tone,p,{vel,dur,color:GOLD,strike:!ms||!(again||fast)});};ms?setTimeout(go,ms):go();});
   const b=PK.cells[k].firstChild;b.classList.remove('on');b.getBoundingClientRect();b.classList.add('on');
-  if(cards.includes(k)&&!got.has(k)){got.add(k);if(got.size===3)finAt=now();ui();if(got.size===3)setTimeout(()=>{if(G!==gen)return;[67,72,76,79].forEach((p,i)=>PK.sound('glass',p,{at:performance.now()+i*110,vel:.35}));PK.hint('All three are in. Now, how does it end?');},L.at(-1)[0]+900);}
+  if(cards.includes(k)&&!got.has(k)){got.add(k);if(got.size===3){finAt=now();guest=-1;guestAt=0;}ui();if(got.size===3)setTimeout(()=>{if(G!==gen)return;[67,72,76,79].forEach((p,i)=>PK.sound('glass',p,{at:performance.now()+i*110,vel:.35}));PK.hint('All three are in. Now, how does it end?');},L.at(-1)[0]+900);}
 }
 function deal(){
   PK.audio();hush();got.clear();guest=-1;guestAt=0;off=0;dealt=now();const a=[...Array(16).keys()];cards=[0,1,2].map(()=>a.splice(Math.random()*a.length|0,1)[0]);

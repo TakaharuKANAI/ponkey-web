@@ -21,16 +21,16 @@
 <script>
 // SKI — 触るたびに曲がる向きが入れかわる。旗のあいだを通ると旋律が1音すすみ、続けて通るほど伴奏が増える。
 //   滑った跡は雪に残る。旗を3回のがすか、木にぶつかると終わり。だんだん速くなる。
-//   本体: 16鍵 = 上から見たゲレンデ。次の旗の場所が浮き、近づくと1段ずつ手前へ降りてくる (旗が2列の間なら2本浮く)。
-//     押さえている鍵の列へすべって行き、両手で2列を押さえるとその間、離すとまっすぐ。手前の段ほど鋭く曲がる。旗の線に乗ると押さえた鍵が押し返し、木が前にあると震える。
+//   本体: 16鍵 = 上から見たゲレンデ。画面と同じ向き (すべる人は奥の段、先の旗ほど手前の段)。次の旗の場所が浮き、近づくと1段ずつ奥へ上がってくる (旗が2列の間なら2本浮く)。
+//     押さえている鍵の列へすべって行き、両手で2列を押さえるとその間、離すとまっすぐ。奥の段ほど鋭く曲がる。旗の線に乗ると押さえた鍵が押し返し、いまの向きのままだと木や森に当たる時は震える (近いほど細かい)。
 const $=PK.$,db=PK.store('ponkey_ski_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=620,SY=190,CH=[[57,60,64,67,72],[53,57,60,65,69],[48,55,60,64,67],[55,59,62,67,71]],MEL=[2,3,4,3,2,1,2,0,3,4,3,2,1,2,1,0];
 let sk,gates,trees,tr,st='ready',score=0,run=0,lost=0,overT=0,pow=[],cam=0,gi=0,pop=[],shake=0,gen=0,t=0,flakes=[];const R=Math.random;
 let hk=new Map(),bod=0,shv=0;const body=o=>typeof o.id==='string'&&o.id[0]==='d',CX=k=>((k&3)+.5)*W/4;
 // 次の旗の場所の鍵。段は、着くまでの時間 (0.32秒で1段)
-function flag(){const g=gates.find(g=>!g.d);if(!g||st!=='run')return[];const T=(g.y-sk.y)/Math.max(60,sk.v*.92),r=3-Math.floor(T/.32);if(r<0)return[];const u=PK.clamp(g.x/W*4-.5,0,3),i=Math.floor(u),f=u-i;return(f<.25?[i]:f>.75?[i+1]:[i,i+1]).map(c=>r*4+c);}
+function flag(){const g=gates.find(g=>!g.d);if(!g||st!=='run')return[];const T=(g.y-sk.y)/Math.max(60,sk.v*.92),r=Math.floor(T/.32);if(r>3)return[];const u=PK.clamp(g.x/W*4-.5,0,3),i=Math.floor(u),f=u-i;return(f<.25?[i]:f>.75?[i+1]:[i,i+1]).map(c=>r*4+c);}
 function lift(k){if(st!=='run')return 0;const on=[...hk.values()].includes(k);if(on&&bod){const g=gates.find(g=>!g.d);if(g&&Math.abs(sk.x-g.x)<g.w/2-6)return 2;}return flag().includes(k)?3:0;}
-function led(k){if(st!=='run')return null;if(flag().includes(k))return[150,60,30];const c=k&3,r=k>>2;if(r===3&&c===Math.min(3,Math.max(0,sk.x/W*4|0)))return[60,64,70];for(const q of trees){const d=q.y-sk.y;if(q.x>40&&q.x<350&&d>0&&(q.x/W*4|0)===c&&3-Math.floor(d/(sk.v*.32))===r)return[0,50,14];}return null;}
+function led(k){if(st!=='run')return null;if(flag().includes(k))return[150,60,30];const c=k&3,r=k>>2;if(r===0&&c===Math.min(3,Math.max(0,sk.x/W*4|0)))return[60,64,70];for(const q of trees){const d=q.y-sk.y;if(q.x>40&&q.x<350&&d>0&&(q.x/W*4|0)===c&&Math.floor(d/(sk.v*.32))===r)return[0,50,14];}return null;}
 function fresh(){hk.clear();bod=0;PK.listen(false);gen++;sk={x:195,y:0,a:.5,d:1,v:150};gates=[];trees=[];tr=[];pow=[];pop=[];score=0;run=0;lost=0;gi=0;st='ready';let px=195;gates.push({x:235,y:230,w:96,i:0});for(let i=1;i<9;i++)more();for(let y=-300;y<500;y+=70)forest(y);PK.hint(PK.live()?'<b>Hold</b> the keys that rise. You ski to them, between the flags.':'Tap to change direction. Ski between the flags.');ui();}
 function more(){const p=gates.at(-1),i=p.i+1,gap=205+R()*50+Math.min(60,i),w=Math.max(58,96-i*.8),s=i%2?-1:1,off=60+R()*62;let x=p.x+s*off;if(x<78||x>312)x=p.x-s*off;gates.push({x:PK.clamp(x,74,316),y:p.y+gap,w,i});forest(p.y+gap*.5);forest(p.y+gap);}
 function forest(y){for(const s of[-1,1]){const n=1+(R()*2|0);for(let i=0;i<n;i++)trees.push({x:s<0?-6+R()*30:366+R()*30,y:y+R()*70,s:.8+R()*.6,h:0});}
@@ -38,21 +38,21 @@ function forest(y){for(const s of[-1,1]){const n=1+(R()*2|0);for(let i=0;i<n;i++
 function release(o){hk.delete(o.id);}
 function press(o){if(st==='over'){if(performance.now()-overT>900)fresh();return;}bod=body(o);if(bod)hk.set(o.id,o.k);if(st==='ready'){st='run';PK.listen(true);if(bod)PK.hint('');return;}if(bod){PK.sound('hush',0,{vel:.4,dur:.18});return;}sk.d*=-1;PK.sound('hat',0,{vel:.3});PK.sound('hush',0,{vel:.7,dur:.28});}
 function step(dt){
-  t+=dt;if(st!=='run')return;const sp=PK.clamp(150+score*3.0,150,330);sk.v+=(sp-sk.v)*dt*1.2;let aim=sk.d*.98;if(bod){let x=0,q=0;for(const k of hk.values()){x+=CX(k);q+=[110,88,66,46][k>>2];}aim=hk.size?PK.clamp((x-sk.x*hk.size)/q,-1,1)*.98:0;if(Math.abs(aim)>.2)sk.d=Math.sign(aim);if((shv-=dt)<=0&&trees.some(q=>q.y>sk.y&&q.y-sk.y<sk.v*.6&&Math.abs(q.x-sk.x)<26)){shv=.25;PK.shiver(200,60);}}
+  t+=dt;if(st!=='run')return;const sp=PK.clamp(150+score*3.0,150,330);sk.v+=(sp-sk.v)*dt*1.2;let aim=sk.d*.98;if(bod){let x=0,q=0;for(const k of hk.values()){x+=CX(k);q+=[46,66,88,110][k>>2];}aim=hk.size?PK.clamp((x-sk.x*hk.size)/q,-1,1)*.98:0;if(Math.abs(aim)>.2)sk.d=Math.sign(aim);if((shv-=dt)<=0){let n=9;for(const q of trees){const d=q.y-sk.y,T=d/sk.v;if(d>0&&T<.75&&Math.abs(sk.x+Math.tan(sk.a)*d-q.x)<11*q.s+16)n=Math.min(n,T);}if(n<9){shv=.12+n*.35;PK.shiver(110,58);}}}
   sk.a+=(aim-sk.a)*Math.min(1,dt*(3.4+sp*.006));const oy=sk.y;sk.x+=Math.sin(sk.a)*sk.v*dt*1.05;sk.y+=Math.cos(sk.a)*sk.v*dt;
   tr.push([sk.x,sk.y,sk.a]);if(tr.length>520)tr.shift();if(R()<dt*60*Math.abs(sk.a)*.7)pow.push({x:sk.x-Math.sin(sk.a)*8,y:sk.y-6,vx:-Math.sign(sk.d)*(-30-R()*70),vy:-20-R()*50,l:1,r:1.5+R()*3});
   if(sk.x<14||sk.x>376)return crash();for(const q of trees)if(Math.abs(q.y-sk.y)<9&&Math.abs(q.x-sk.x)<11*q.s+4)return crash();
   for(const g of gates)if(!g.d&&oy<g.y&&sk.y>=g.y){g.d=1;const o=Math.abs(sk.x-g.x);if(o<g.w/2+3)pass(g,o);else fail(g);if(st!=='run')return;}
   while(gates.at(-1).y<sk.y+H+200)more();if(gates[0].y<sk.y-320)gates.shift();trees=trees.filter(q=>q.y>sk.y-300);
 }
-function pass(g,o){g.ok=t;run++;const mid=o<9,add=mid?2:1;score+=add;const c=CH[(gi>>3)%4],m=c[MEL[gi%16]],now=performance.now();gi++;PK.note(12+PK.clamp(g.x/W*4|0,0,3),'mallet',m+(run>12?12:0),{vel:.85,color:[255,140,110]});PK.sound('glass',m+12,{vel:.2+.12*mid,at:now+70});if(gi%2)PK.sound('bass',c[0]-12,{vel:.5});if(run>=4)PK.sound('kick',0,{vel:.42});if(run>=8){PK.sound('pluck',c[(gi+2)%5],{vel:.3,at:now+140});PK.sound('snare',0,{vel:.14,at:now+200});}
+function pass(g,o){g.ok=t;run++;const mid=o<9,add=mid?2:1;score+=add;const c=CH[(gi>>3)%4],m=c[MEL[gi%16]],now=performance.now();gi++;PK.note(PK.clamp(g.x/W*4|0,0,3),'mallet',m+(run>12?12:0),{vel:.85,color:[255,140,110]});PK.sound('glass',m+12,{vel:.2+.12*mid,at:now+70});if(gi%2)PK.sound('bass',c[0]-12,{vel:.5});if(run>=4)PK.sound('kick',0,{vel:.42});if(run>=8){PK.sound('pluck',c[(gi+2)%5],{vel:.3,at:now+140});PK.sound('snare',0,{vel:.14,at:now+200});}
   if(mid)pop.push({x:g.x,y:g.y-16,t,s:'+2'});for(let i=0;i<10;i++)pow.push({x:sk.x,y:sk.y,vx:(R()-.5)*160,vy:-R()*110,l:1,r:1.5+R()*2.5});if(score>=4&&score<7)PK.hint('Right through the middle counts <b>double</b>.');else if(score>12)PK.hint('');ui();}
 function fail(g){g.no=t;run=0;lost++;PK.sound('buzz',48,{vel:.28});pop.push({x:g.x,y:g.y-16,t,s:'missed'});if(lost>=3)end('Three gates missed.');ui();}
 function crash(){shake=9;for(let i=0;i<40;i++)pow.push({x:sk.x,y:sk.y,vx:(R()-.5)*320,vy:(R()-.7)*260,l:1.3,r:2+R()*4});PK.sound('kick',0,{vel:.6});PK.sound('hush',0,{vel:1,dur:.6});end('Into the snow.');}
 function end(m){st='over';overT=performance.now();PK.listen(false);[64,60,57].forEach((p,i)=>PK.sound('mallet',p,{at:overT+150+i*140,vel:.4}));const rec=score>S.best;if(rec){S.best=score;db.set(S);}PK.hint(m+' <b>'+score+'</b>'+(rec?', your best yet.':'.')+' Tap to ski again.');ui();}
 const G=PK.game({title:'SKI',palette:['e8f1f8','ffffff','c8dcec','f4d9d4','1f3350'],ink:'1f3350',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><span id="lf" style="font-size:14px;letter-spacing:3px"></span></div>`,
-  press,release,step,lift,led,pony:'<b>Raised keys</b> are the next gate. Hold them to ski there. Two hands: in between.',back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#dbe8f3');s.addColorStop(.5,'#f3f8fc');s.addColorStop(1,'#e2edf6');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();}});
+  press,release,step,lift,led,pony:'<b>Raised keys</b> are the next gate. Hold to ski there. <b>Shaking</b>: a tree ahead.',back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#dbe8f3');s.addColorStop(.5,'#f3f8fc');s.addColorStop(1,'#e2edf6');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){st='ready';hk.clear();PK.cut();PK.listen(false);if(score>S.best){S.best=score;db.set(S);}PK.hint('Paused. Tap to go on.');}});
 function ui(){$('sc').textContent=score;$('b').textContent='best '+S.best;$('lf').textContent='⚑'.repeat(Math.max(0,3-lost));}
 function tree(g,q){const s=q.s;g.save();g.translate(q.x,q.y);g.fillStyle='#5b7aa033';g.beginPath();g.ellipse(-22*s,6*s,30*s,8*s,-.18,0,7);g.fill();g.fillStyle='#6b4a3a';g.fillRect(-3*s,-6*s,6*s,10*s);for(let j=0;j<3;j++){const w=(20-j*4.5)*s,y=(-4-j*14)*s;g.fillStyle=j%2?'#2f7a68':'#27695a';g.beginPath();g.moveTo(0,y-24*s);g.quadraticCurveTo(w*.35,y-6*s,w,y);g.quadraticCurveTo(0,y+6*s,-w,y);g.quadraticCurveTo(-w*.35,y-6*s,0,y-24*s);g.fill();g.fillStyle='#ffffffd8';g.beginPath();g.moveTo(0,y-24*s);g.quadraticCurveTo(w*.3,y-9*s,w*.62,y-5*s);g.quadraticCurveTo(w*.2,y-9*s,0,y-6*s);g.quadraticCurveTo(-w*.3,y-10*s,-w*.5,y-7*s);g.quadraticCurveTo(-w*.25,y-12*s,0,y-24*s);g.fill();}g.restore();}

@@ -20,8 +20,8 @@
 <script>
 // SUNRISE — ゆっくり弾くと、日が昇る。上の8つは空 (鳥が1羽ずつ飛び立つ)、下の8つは海 (光の輪がひろがる)。
 //   前の音から 0.45 秒以上あけた音だけが日を持ち上げる。急ぐと雲が出て、昇らない。24音で昇りきる。
-//   本体: 上の8鍵 = 空、下の8鍵 = 海。次の音を鳴らしてよい時になると、海の1鍵が波で浮く。押さえている間は波が指を押し返し、少し待つと空の鍵に鳥がとまって浮く。海を押さえたまま鳥を押すと、一緒に飛び立って日が昇る。
-//     1つの波に鳥は3羽。急ぐと全部沈む。日の高さは、まん中2列の光が手前の段から奥へ昇って示す。昇りきった後に浮く鍵を押すと、また夜になる。
+//   本体: 上の8鍵 = 空、下の8鍵 = 海。次の音を鳴らしてよい時になると、海の1鍵が波で浮く。押さえていると波が引いて沈み、次の用意ができると、また波が指を押し上げるのと一緒に、空の鍵に鳥がとまって浮く。海を押さえたまま鳥を押すと、一緒に飛び立って日が昇る。
+//     1つの波に鳥は3羽。日が昇るのは浮いた鍵を押した時だけ。急ぐと全部沈む。日の高さは、まん中2列の光が手前の段から奥へ昇って示す。昇りきった後に浮く鍵を押すと、また夜になる。
 //   昇りきったあいさつは、正月三が日だけ「Happy New Year」。日付は端末の時計。
 const $=PK.$,db=PK.store('ponkey_sunrise_v01'),S=db.get({n:0});if(!Number.isInteger(S.n)||S.n<0)S.n=0;
 const NEED=24,GAP=450,N=PK.scale(57,[0,2,5,7,9]),COL=[[255,170,90],[255,120,90],[255,205,120],[250,140,160]];
@@ -30,16 +30,16 @@ let up=0,last=-1e9,done=false,gen=0,cloud=0,h=0,rise=0,rush=0;
 const birds=Array.from({length:4},()=>({t:-99,x:0,y:0,d:1})),rip=new Float32Array(16).fill(9);let bi=0;
 let wave=0,flock=0,doneAt=0;const hs=new Map(),seaK=()=>8+(wave*5+1)%8,birdK=()=>(up*3+wave*2+1)%8;      // hs = 本体で押さえている鍵 → 押した時刻
 const seaHeld=()=>[...hs.values()].some(h=>h.k===seaK()&&h.w===wave);
-function lift(k){const t=performance.now();if(done)return k===13&&t-doneAt>6000?1:0;if(t-last<GAP+60||cloud>.75)return seaHeld()&&k===seaK()&&!rush?2:0;if(seaHeld())return k===seaK()?2:k===birdK()?3:0;return k===seaK()?1:0;}
+function lift(k){const t=performance.now();if(done)return k===13&&t-doneAt>6000?1:0;if(t-last<GAP+60||cloud>.75)return 0;if(seaHeld())return k===seaK()?2:k===birdK()?3:0;return k===seaK()?1:0;}
 function led(k){const w=k>7?.5:1,r=3-Math.min(3,Math.floor(h*4)),s=(k>>2)===r&&((k&3)===1||(k&3)===2)&&h>.02;return s?[230,120+90*h,30+90*h]:[70*h*w,(6+34*h*h)*w,(14-6*h)*w];}
 const say=()=>PK.hint(PK.live()&&up<5?'A wave lifts a key. <b>Hold it</b>, wait for a bird to rise, press the bird.':up===0?'Play one note at a time. Slowly. The sun follows.':up<9?'Slowly. The sun is on its way.':up<17?'Here it comes.':'Almost there.');
 function press(k,src=''){
-  const t=performance.now(),slow=t-last>=GAP,bd=src[0]==='d';if(bd&&done&&k===13&&t-doneAt>6000){again();return;}
-  if(bd){const c=seaHeld();hs.set(src,{k,w:wave});if(!done&&slow&&k!==seaK()&&c&&!(k>7)){PK.sound('soft',N(PK.degOf(seaK()))-12,{vel:.22,dur:1.2});if(++flock>2){flock=0;wave++;}}}
+  const t=performance.now(),slow=t-last>=GAP,bd=src[0]==='d',fit=!bd||k===seaK()||(seaHeld()&&k===birdK());if(bd&&done&&k===13&&t-doneAt>6000){again();return;}
+  if(bd){const c=seaHeld();hs.set(src,{k,w:wave});if(!done&&slow&&k!==seaK()&&c&&fit&&!(k>7)){PK.sound('soft',N(PK.degOf(seaK()))-12,{vel:.22,dur:1.2});if(++flock>2){flock=0;wave++;}}}
   const d=PK.degOf(k),sea=k>7;last=t;
   PK.note(k,sea?'glass':'pluck',N(d),{vel:slow?.6:.35,color:COL[k&3]});
   if(sea)rip[k]=0;else{birds[bi]={t:0,x:(k&3)+.5,y:(k>>2)+.5,d:(k&3)<2?1:-1};bi=(bi+1)%4;}
-  if(done)return;
+  if(done)return;if(slow&&!fit){PK.hint('Wait for a key to <b>rise</b>.');return;}
   if(!slow){cloud=Math.min(1,cloud+.3);if(++rush===3)PK.hint('No hurry. Clouds come when you <b>rush</b>.');return;}
   rush=0;cloud*=.7; 
   if(up%6===0)PK.sound('soft',ROOT[up/6],{at:t+20,vel:.34,dur:2.6});
