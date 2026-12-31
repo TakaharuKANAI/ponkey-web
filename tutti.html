@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>TUTTI</title>
+<meta name="theme-color" content="#5a2a3a">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TUTTI">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// TUTTI — オーケストラの前を飛ぶハエ。楽器が鳴らした音が、そのまま弾になって飛んでくる。よけながら角砂糖を集める。
+//   曲は4小節で1周りし、くり返す。だから「太鼓は1拍目と3拍目」のように、聴いて覚えればよけられる。8小節ごとに楽器が1つ入る (PL)。
+//   8小節目の後半は全員が休む (息つぎ)。6つ全部がそろった後は、少しずつ弾が速くなる。3回当たると終わり。角砂糖8個ごとに命が1つ戻る。
+//   画面: 指を動かしたぶんだけハエが動く (指はどこに置いてもよい)。鍵 = 4×4 の向き (まん中から見た方向) へ飛ぶ。← → で横、Space を押す間は上、離すと下へ。
+const $=PK.$,db=PK.store('ponkey_tutti_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
+const W=390,H=560,R=Math.random,now=()=>performance.now(),BPM=104,ST=60/BPM/4,CH=[[48,55,60,64],[45,57,60,64],[53,57,60,65],[43,55,59,62]],
+// 楽器: 名前, x, y, 色, 鍵
+PL=[['drum',195,112,'#ff7a5a',13],['bell',300,84,'#ffd85a',3],['trumpet',74,104,'#ffa83a',4],['violin',330,146,'#c88aff',7],['flute',118,66,'#6ae0c0',1],['tuba',240,60,'#6aa8ff',14]],
+ME=[72,74,76,79,76,74,72,69,72,76,74,72,71,69,71,74];
+let st='ready',B=[],p={x:195,y:430},tg=null,hold={},t=0,T=0,sp=0,bar=0,sc=0,hp=3,inv=0,sq=[0,0,0,0,0,0],sug=null,fx=[],lt=now(),overT=0,b0=0,n=0,sn=0,vx=0,shk=0,got=0;
+const nPl=()=>Math.min(6,1+Math.floor(bar/8)),spd=()=>Math.min(1,.72+bar*.009)+Math.max(0,bar-44)*.012;
+function fresh(){PK.cut();PK.listen(false);B=[];p={x:195,y:430};tg=null;hold={};T=sp=bar=sc=n=sn=got=0;hp=3;inv=0;fx=[];b0=S.best;st='ready';sug={x:120,y:360,t:0};PK.hint('Every note they play <b>flies at you</b>. Drag to dodge, and grab the sugar.');ui();}
+function press(o){lt=now();if(st==='over'){if(now()-overT>1500)fresh();return;}if(st==='ready'||st==='hold'){if(st==='hold')PK.hint('');st='run';PK.listen(true);}if(o.x!=null){if(!tg)tg={id:o.id,x:o.x,y:o.y};}else hold[o.id]=/^(space|left|right)$/.test(o.id)?1:{k:o.k};}
+function move(o){if(!tg||tg.id!==o.id||o.x==null||st!=='run')return;lt=now();p.x=PK.clamp(p.x+(o.x-tg.x)*1.25,14,W-14);p.y=PK.clamp(p.y+(o.y-tg.y)*1.25,190,H-14);tg.x=o.x;tg.y=o.y;}
+function release(o){delete hold[o.id];if(tg&&tg.id===o.id)tg=null;}
+function shot(i,a,v,r=6,o={}){const q=PL[i];v*=spd();B.push({x:q[1],y:q[2]+16,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r,i,t:0,...o});}
+const aim=i=>Math.atan2(p.y-PL[i][2]-16,p.x-PL[i][1]);
+function step16(s){const b=bar&3,c=CH[b],m=nPl(),rest=(bar&7)===7&&s>=8;if(s===0&&(bar&7)===0&&m>Math.min(6,Math.floor((bar-1)/8)+1)||bar===0&&s===0)fx.push({x:PL[m-1][1],y:PL[m-1][2]+52,vy:12,l:2.2,s:PL[m-1][0]});if(rest)return;
+  // 太鼓: 1拍目と3拍目に、下半分の輪。偶数小節はずらす
+  if(s===0||s===8){sq[0]=1;PK.note(s?10:13,'kick',0,{vel:.3,color:[255,120,80]});PK.sound('bass',c[0]-12,{vel:.2,dur:.25});const k=m<2?6:m>3?7:8,of=(b&1)*.5+(s?.25:0);for(let i=0;i<k;i++)shot(0,.25+(i+of)/k*2.65,92,6);}
+  // 鈴: 2拍目と4拍目に、いまいる所へ1つ
+  if(m>1&&(s===4||s===12)){sq[1]=1;PK.note(s>8?6:3,'glass',c[3]+12+(s>8?3:0),{vel:.16,color:[255,220,100]});shot(1,aim(1),165,5);}
+  // ラッパ: 付点の3連打、3方向
+  if(m>2&&(s===0||s===3||s===6)&&b!==3){sq[2]=1;const j=s/3;PK.note([4,8,5][j],'pluck',c[1+j]+12,{vel:.2,color:[255,170,70]});const a=j?n:(n=aim(2));for(const d of[-.34,0,.34])shot(2,a+d+j*.05,118+j*8,5.5);}
+  // バイオリン: 1拍に2つ、向きがゆっくりゆれる
+  if(m>3&&s%2===0){sq[3]=Math.max(sq[3],.5);const u=bar*16+s;PK.note(7,'soft',c[1+(s>>1)%3]+12,{vel:.09,dur:.16,strike:false});shot(3,2.2+Math.sin(u*.098)*.85,104,4.5);}
+  // 笛: 旋律。ふらふら落ちる
+  if(m>4&&(s%4===2)){sq[4]=1;PK.note(1,'mallet',ME[(b*4+(s>>2))&15],{vel:.17,strike:s===2,color:[110,230,200]});shot(4,1.1+R()*.5,84,5,{w:(s&4)?1:-1});}
+  // チューバ: 2小節に1つ、大きい玉
+  if(m>5&&s===4&&(b&1)){sq[5]=1;PK.note(14,'bass',c[0],{vel:.3,dur:.5,color:[110,170,255]});shot(5,aim(5),66,21);}
+  if(m>5&&s===10)PK.sound('hat',0,{vel:.08});}
+function step(dt){t+=dt;shk*=Math.exp(-dt*7);for(let i=0;i<6;i++)sq[i]*=Math.exp(-dt*7);for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;}fx=fx.filter(f=>f.l>0);if(st!=='run')return;if(now()-lt>40000&&!tg&&!Object.keys(hold).length){halt('Resting. Touch to go on.');return;}
+  T+=dt;if(T>5.500&&T<5.500+dt*2)PK.hint('');while(T>=sp*ST){bar=sp>>4;step16(sp&15);sp++;if(!(sp&15))ui();}
+  // 鍵と矢印
+  let wx=0,wy=0,g=0;for(const i in hold){const h=hold[i];if(h.k!=null){wx+=(h.k&3)-1.5;wy+=(h.k>>2)-1.5;g=1;}}const ar=hold.left||hold.right||hold.space;if(g){const d=Math.hypot(wx,wy)||1;wx/=d;wy/=d;}else if(ar||kb){kb=1;wx=(hold.right?1:0)-(hold.left?1:0);wy=hold.space?-1:.55;}if(tg||g)kb=0;const ox=p.x;p.x=PK.clamp(p.x+wx*235*dt,14,W-14);p.y=PK.clamp(p.y+wy*235*dt,190,H-14);vx+=((p.x-ox)/dt/235-vx)*Math.min(1,dt*10);inv=Math.max(0,inv-dt);
+  for(const b of B){b.t+=dt;b.x+=(b.vx+(b.w?Math.sin(b.t*3.2)*70*b.w:0))*dt;b.y+=b.vy*dt;}B=B.filter(b=>b.y<H+30&&b.y>-40&&b.x>-40&&b.x<W+40);
+  if(inv<=0)for(const b of B)if(Math.hypot(b.x-p.x,b.y-p.y)<b.r+4.5){hit(b);break;}
+  if(sug){sug.t+=dt;if(Math.hypot(sug.x-p.x,sug.y-p.y)<25)grab();}else if((sn-=dt)<=0){let x,y,z=0;do{x=36+R()*318;y=235+R()*290;}while(Math.hypot(x-p.x,y-p.y)<105&&z++<20);sug={x,y,t:0};}}
+let kb=0;
+function grab(){sc++;got++;const q=[0,2,4,7,9,12,14,16][(sc-1)&7];PK.note([12,9,6,3,2,5,8,15][(sc-1)&7],'glass',72+q,{vel:.24,color:[255,255,255]});for(let i=0;i<8;i++)fx.push({x:sug.x,y:sug.y,vx:(R()-.5)*120,vy:(R()-.5)*120,l:.5,c:'#fff'});if(sc%8===0&&hp<3){hp++;fx.push({x:p.x,y:p.y-26,vy:-22,l:1.4,s:'+1'});}sug=null;sn=.75;if(sc>S.best){S.best=sc;db.set(S);}ui();}
+function hit(b){hp--;inv=2;shk=1;PK.sound('box',45,{vel:.26});PK.sound('buzz',52,{vel:.1,dur:.2});for(const q of B)if(Math.hypot(q.x-p.x,q.y-p.y)<95){q.gone=1;fx.push({x:q.x,y:q.y,l:.4,c:PL[q.i][3]});}B=B.filter(q=>!q.gone);ui();if(hp<=0){st='over';overT=now();hold={};tg=null;PK.listen(false);[72,67,64,60].forEach((k,i)=>PK.note([3,6,9,12][i],'mallet',k,{vel:.2,at:now()+350+i*150,color:[255,170,120],strike:i%2===0}));PK.hint('<b>'+sc+(sc===1?' lump':' lumps')+'</b> of sugar'+(sc>b0&&b0?', your best yet':'')+'. '+(nPl()<6?'Next to join was the <b>'+PL[nPl()][0]+'</b>.':'You met the whole band!')+' Touch to play again.');ui();}}
+function halt(s){PK.cut();PK.listen(false);hold={};tg=null;if(st==='run'){st='hold';PK.hint(s);}}
+const G=PK.game({title:'TUTTI',palette:['5a2a3a','ffd8a0','2a1220','ff7a5a','fff0e0'],ink:'fff0e0',hint:'',w:W,h:H,hintRoom:0,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
+  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#7a3440');s.addColorStop(.3,'#4a2036');s.addColorStop(1,'#26121f');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led:k=>{if(st!=='run')return null;if(!sug)return[5,5,8];const a=Math.atan2(sug.y-p.y,sug.x-p.x),q=Math.atan2((k>>2)-1.5,(k&3)-1.5);return Math.cos(a-q)>.9?[90,85,75]:[5,5,8];}});
+$('re').onclick=()=>{lt=now();fresh();};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt('Paused. Touch to go on.');});
+function ui(){$('sc').textContent=sc;$('b').textContent='sugar  best '+Math.max(S.best,sc);}
+const E=(g,c,x,y,a,b,r=0)=>{g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,b,r,0,7);g.fill();},Q=(g,c,x,y,w,h,r=0)=>{g.fillStyle=c;g.beginPath();r?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h);g.fill();},Z=(g,c,...q)=>{g.fillStyle=c;g.beginPath();g.moveTo(q[0],q[1]);for(let i=2;i<q.length;i+=2)g.lineTo(q[i],q[i+1]);g.fill();},FC=(g,x,y,s,o)=>{for(const q of[-1,1])E(g,'#2a1220',x+q*6*s,y,2.300*s,3*s);if(o>.2)E(g,'#2a1220',x,y+8*s,3.500*s,4.500*s*o+1);else{g.strokeStyle='#2a1220';g.lineWidth=2;g.beginPath();g.arc(x,y+4*s,4*s,.4,2.74);g.stroke();}};
+const DI=[(g,o)=>{Q(g,'#d8503c',-27,-10,54,34,8);E(g,'#fff0d8',0,-10,27,10);Q(g,'#ffd85a',-27,0,54,3);Q(g,'#ffd85a',-27,18,54,3);for(const s of[-1,1]){g.strokeStyle='#ffe0b0';g.lineWidth=4;g.lineCap='round';g.beginPath();g.moveTo(s*34,-24+o*12);g.lineTo(s*12,-14+o*3);g.stroke();}FC(g,0,6,1,o);},
+(g,o)=>{g.rotate(Math.sin(t*30)*o*.3);Z(g,'#ffd85a',-6,-20,6,-20,20,14,-20,14);E(g,'#ffe890',0,14,21,5);E(g,'#c89a2a',0,20,5,5);E(g,'#ffd85a',0,-21,7,6);FC(g,0,-1,.9,o);},
+(g,o)=>{g.rotate(.5);Q(g,'#f0a030',-34,-5,40,10,4);Z(g,'#ffc050',4,-6,30,-20,30,20,4,6);E(g,'#c87820',30,0,5+o*2,20);Q(g,'#d88a20',-22,-14,24,9,4);for(const x of[-18,-10,-2])Q(g,'#fff0c0',x,-19,4,7,2);FC(g,12,-3,.8,o);},
+(g,o)=>{g.rotate(-.35);E(g,'#b8602c',0,14,18,17);E(g,'#b8602c',0,-8,14,13);Q(g,'#6a3018',-4,-44,8,36,3);E(g,'#6a3018',0,-45,6,5);g.strokeStyle='#ffe8c0';g.lineWidth=1.200;for(const x of[-2,2]){g.beginPath();g.moveTo(x,-40);g.lineTo(x,24);g.stroke();}g.strokeStyle='#fff0d8';g.lineWidth=3;g.beginPath();g.moveTo(-34+Math.sin(t*12)*8*o,6);g.lineTo(30+Math.sin(t*12)*8*o,-4);g.stroke();FC(g,0,10,1,o);},
+(g,o)=>{g.rotate(-.25);Q(g,'#6ad8c0',-38,-7,76,14,7);for(let i=0;i<5;i++)E(g,'#2a6a60',-6+i*9,0,2.600,2.600);Q(g,'#b8f4e4',-38,-7,12,14,6);FC(g,-20,-3,.75,o);},
+(g,o)=>{E(g,'#4a88e0',0,10,24,20);E(g,'#2a5aa0',0,10,11,9);E(g,'#7ab8ff',-4,-22,24,9);Z(g,'#5a98f0',-24,-21,20,-21,6,2,-12,2);E(g,'#1a3a70',-4,-23,17+o*3,5);FC(g,-2,-7,.85,o);}];
+function fly(g,x,y,s,dead){g.save();g.translate(x,y);g.scale(s,s);g.rotate(PK.clamp(vx,-1,1)*.35+(dead?2.6:0));const f=dead?.3:Math.sin(t*70);for(const q of[-1,1]){g.save();g.scale(q,1);g.rotate(-.5+f*.35);g.fillStyle='#e8f4ffb0';g.beginPath();g.ellipse(13,-7,12,6,-.3,0,7);g.fill();g.restore();}E(g,'#3a4a6a',0,3,7,9);E(g,'#5a6a90',0,-1,6,4);E(g,'#3a4a6a',0,-8,7,6);for(const q of[-1,1]){E(g,'#ff5a4a',q*4.500,-9,4,4.500);E(g,'#fff',q*4.500-1,-10.500,1.300,1.300);}E(g,'#fff',0,0,2.200,2.200);g.restore();}
+function draw(g,v,time){g.save();g.translate(Math.sin(time*80)*shk*5,0);
+  // 舞台: 幕と床と明かり
+  for(let i=-8;i<14;i++){g.fillStyle=i&1?'#8a2c3c':'#982f40';g.fillRect(i*46-20,-400,46,560);}g.fillStyle='#26121f60';g.fillRect(-900,150,2200,14);g.fillStyle='#6a3a30';g.fillRect(-900,160,2200,14);for(const x of[60,195,330]){g.fillStyle='#ffe8b00c';g.beginPath();g.moveTo(x-14,160);g.lineTo(x+14,160);g.lineTo(x+110,1000);g.lineTo(x-110,1000);g.fill();}
+  const m=nPl();for(const i of[4,5,1,2,0,3]){const q=PL[i],on=i<m;g.save();g.translate(q[1],q[2]-sq[i]*5+(on?Math.sin(time*5.4+i)*1.500:0));g.scale(1+sq[i]*.12,1-sq[i]*.05);g.globalAlpha=on?1:.22;DI[i](g,sq[i]);g.restore();}
+  if(sug){const a=Math.min(1,sug.t*4),y=sug.y+Math.sin(time*4)*3;g.fillStyle='#ffffff20';g.beginPath();g.arc(sug.x,y,24+Math.sin(time*5)*3,0,7);g.fill();g.save();g.translate(sug.x,y);g.scale(a,a);Z(g,'#fff',-11,-5,0,-11,11,-5,0,1);Z(g,'#e4dcec',-11,-5,0,1,0,13,-11,6);Z(g,'#c8bcd8',11,-5,0,1,0,13,11,6);g.restore();}
+  if(!(inv>0&&(time*12|0)%2)||st==='over')fly(g,p.x,p.y,1.250,st==='over');
+  for(const b of B){const c=PL[b.i][3];g.fillStyle='#26121f';g.beginPath();g.arc(b.x,b.y,b.r+3,0,7);g.fill();g.fillStyle=c;g.beginPath();g.arc(b.x,b.y,b.r+1,0,7);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(b.x,b.y,b.r*.5,0,7);g.fill();if(b.r>15){FC(g,b.x,b.y-3,1.100,0);}else{g.strokeStyle=c;g.lineWidth=2.200;g.beginPath();g.moveTo(b.x+b.r,b.y);g.lineTo(b.x+b.r,b.y-b.r*2.6);g.lineTo(b.x+b.r+5,b.y-b.r*2);g.stroke();}}
+  for(let i=0;i<3;i++){g.globalAlpha=i<hp?1:.18;fly(g,26+i*26,20,.7,0);}g.globalAlpha=1;{const u=((bar&7)+(sp&15)/16)/8;if(m<6&&st!=='ready'){g.fillStyle='#ffffff20';g.fillRect(266,16,100,6);g.fillStyle='#ffd8a0';g.fillRect(266,16,100*u,6);}}
+  if(st==='ready'){const u=Math.sin(time*2.4);g.strokeStyle='#ffffff90';g.lineWidth=3;g.beginPath();g.moveTo(150,500);g.lineTo(240,500);g.stroke();E(g,'#fff',195+u*44,500,12,12);}
+  for(const f of fx){g.globalAlpha=PK.clamp(f.l*2,0,1);if(f.s){g.fillStyle='#fff';g.font='900 20px Arial';g.textAlign='center';g.fillText(f.s,f.x,f.y);}else E(g,f.c,f.x,f.y,3.500,3.500);}g.globalAlpha=1;g.restore();PK.grain(g,W,H,.04);
+}
+fresh();
+</script>
+</body>
+</html>
