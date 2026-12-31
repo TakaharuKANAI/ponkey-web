@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>MORSE</title>
+<meta name="theme-color" content="#15323a">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MORSE">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// MORSE — 3打までで打てる文字は E T I A N M S U R W D K G O の14個だけ。これに「・」と「−」を足すと、ちょうど16鍵。
+//   Send = 文字を触ると符号が鳴る。・と−で自分でも打てる (少し待つと文字になる) / Listen = 聞こえた文字を当てる。4つ当てるごとに文字が2つ増える (まちがえても減らない)。
+const $=PK.$,db=PK.store('ponkey_morse_v01'),S=db.get({m:'send',best:0});if(S.m!=='listen')S.m='send';if(!Number.isInteger(S.best)||S.best<0)S.best=0;
+const CODE={E:'.',T:'-',I:'..',A:'.-',N:'-.',M:'--',S:'...',U:'..-',R:'.-.',W:'.--',D:'-..',K:'-.-',G:'--.',O:'---'},AB=Object.keys(CODE),DOT=14,DASH=15;
+const U=95,WARM=[255,196,96],RED=[255,96,70],GRN=[120,240,170];
+PK.TONES.beep=function(c,t,p,d,v,o){const s=c.createOscillator(),g=c.createGain();s.frequency.value=440*2**((p-69)/12);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.30*v,t+.006);g.gain.setValueAtTime(.30*v,t+Math.max(.01,d-.008));g.gain.linearRampToValueAtTime(0,t+d);s.connect(g);o(g,.10);s.start(t);s.stop(t+d+.03);};
+const sym=s=>[...s].map(c=>c==='.'?'•':'–').join(' ');
+let gen=0,mine='',tm=0,tape='',q=-1,run=0,right=0,playing=false,wait=false,busy=0;
+function key(k,code,color,from=60){                              // 1文字ぶん鳴らす。長さ(ms)を返す
+  const g=gen,t0=performance.now()+from;let t=0;
+  for(const c of code){const d=c==='.'?U:U*3,at=t0+t;PK.sound('beep',77,{at,dur:d/1000,vel:.8});
+    if(k>=0)setTimeout(()=>{if(g!==gen)return;PK.hit(k,color,{vel:.7});lit[k]=performance.now()+d;},Math.max(0,at-performance.now()));
+    else setTimeout(()=>{if(g===gen)lamp=performance.now()+d;},Math.max(0,at-performance.now()));
+    t+=d+U;}
+  return from+t;
+}
+const lit=new Float64Array(16);let lamp=0;
+function print(s){tape=(tape+s).slice(-40);show();}
+function show(){$('tp').textContent=S.m==='send'?tape+(mine?sym(mine):''):'';}
+function element(c){                                             // 自分で打つ
+  if(!mine){gen++;PK.cut();}
+  const k=c==='.'?DOT:DASH;PK.note(k,'beep',77,{dur:(c==='.'?U:U*3)/1000,vel:.8,color:RED});lit[k]=performance.now()+(c==='.'?U:U*3);
+  mine+=c;show();clearTimeout(tm);const g=gen;tm=setTimeout(()=>{if(g!==gen)return;const L=AB.find(a=>CODE[a]===mine);
+    if(L){const j=AB.indexOf(L);PK.note(j,'glass',84,{vel:.25,color:WARM});print(L);PK.hint('<b>'+L+'</b> is '+sym(CODE[L]));}
+    else PK.hint(sym(mine)+' is longer than anything on this board.');mine='';show();},620);
+}
+const pool=()=>Math.min(14,4+Math.floor(right/4)*2);
+function ask(){if(!playing)return;let n;do n=Math.random()*pool()|0;while(n===q);q=n;wait=false;const g=gen;tm=setTimeout(()=>{if(g===gen)wait=true;},key(-1,CODE[AB[q]],null,250)-U);ui();}
+function again(){if(!playing||!wait)return;wait=false;const g=gen;tm=setTimeout(()=>{if(g===gen)wait=true;},key(-1,CODE[AB[q]],null,120)-U);}
+function answer(k){
+  if(!wait)return;const g=gen;wait=false;
+  if(k===q){const was=pool();run++;right++;if(run>S.best){S.best=run;db.set(S);}[84,88,91].forEach((p,i)=>PK.sound('glass',p,{at:performance.now()+i*60,vel:.22}));PK.hit(k,GRN,{vel:.7});lit[k]=performance.now()+300;
+    PK.hint(pool()>was?'Yes, <b>'+AB[k]+'</b>. New letters: <b>'+AB.slice(was,pool()).join(' ')+'</b>':'Yes, <b>'+AB[k]+'</b>.');tm=setTimeout(()=>{if(g===gen)ask();},pool()>was?1500:750);}
+  else{run=0;PK.hint('You touched '+AB[k]+', '+sym(CODE[AB[k]])+'<br>It was <b>'+AB[q]+'</b>, '+sym(CODE[AB[q]]));
+    const d=key(k,CODE[AB[k]],RED,60);tm=setTimeout(()=>{if(g!==gen)return;const e=key(q,CODE[AB[q]],GRN,60);tm=setTimeout(()=>{if(g===gen)ask();},e+1100);},d+500);}
+  ui();
+}
+function press(k){
+  if(S.m==='send'){if(k===DOT)return element('.');if(k===DASH)return element('-');
+    gen++;clearTimeout(tm);PK.cut();mine='';key(k,CODE[AB[k]],WARM,20);print(AB[k]);PK.hint('<b>'+AB[k]+'</b> is '+sym(CODE[AB[k]]));return;}
+  if(!playing){PK.hint('Press Start, then find the letter you hear.');return;}
+  if(k>=DOT)again();else if(k>=pool())PK.hint('Only the bright letters are in play.');else answer(k);
+}
+function start(){PK.audio();PK.awake(true);gen++;playing=true;run=right=0;q=-1;PK.hint('Which letter is it? The red keys play it again.');ask();}
+function halt(){PK.awake(false);gen++;clearTimeout(tm);playing=wait=false;mine='';lamp=0;lit.fill(0);PK.cut();ui();}
+PK.mount({title:'MORSE',palette:['1d4650','153640','2a5a62','0e262e','081519'],ink:'f3e7c8',hint:'Fourteen letters, one dot, one dash. Touch a letter to hear it.',
+  foot:`<style>.cell b{font:900 21px/1 Georgia,'Times New Roman',serif;color:#2a2018;display:block;text-align:center;transform:translateY(-3px);transition:opacity .3s}.cell small{display:block;font:700 10px/1 var(--mono);color:#7a5a34;text-align:center;height:10px;letter-spacing:-1px;white-space:nowrap}.cell.red b{color:#fff4e0;font-size:26px}.off b{opacity:.28}.hide small{visibility:hidden}
+  #tw{position:relative;height:34px;margin:0 -26px 14px;background:#efe2c0;color:#33261a;display:flex;align-items:center;justify-content:flex-end;padding:0 26px;font:700 15px/1 var(--mono);letter-spacing:2px;overflow:hidden;white-space:nowrap;box-shadow:0 3px 8px #0006,inset 0 8px 8px -8px #0003,inset 0 -8px 8px -8px #0003}#tw span{flex:none}#lp{position:absolute;left:26px;width:16px;height:16px;border-radius:50%;background:#5a241a;box-shadow:0 0 0 3px #b98a45;transition:.05s}#lp.on{background:#ffd27a;box-shadow:0 0 0 3px #b98a45,0 0 22px 9px #ffa53c}</style>
+  <div id="tw"><i id="lp"></i><span id="tp"></span></div><div class="row"><div class="seg" id="m" role="group" aria-label="Mode"><button data-v="send">Send</button><button data-v="listen">Listen</button></div><span id="st" style="font-size:12px"></span><button class="txt" id="clr">Clear</button><button class="pill" id="go" style="background:#f3e7c8;color:#153640"></button></div>`,
+  down:press,stop(){halt();},led(k){if(lit[k]>performance.now())return null;return k>=DOT?[38,8,4]:S.m==='listen'&&k>=pool()?[0,0,0]:[18,13,5];}});
+PK.cells.forEach((c,k)=>{c.innerHTML=k<14?`<span><b>${AB[k]}</b><small>${sym(CODE[AB[k]])}</small></span>`:`<span><b>${k===DOT?'•':'–'}</b></span>`;if(k>13)c.classList.add('red');c.setAttribute('aria-label',k<14?AB[k]:k===DOT?'Dot':'Dash');});
+PK.seg('m',S.m,v=>{if(v===S.m)return;halt();S.m=v;db.set(S);PK.hint(v==='send'?'Touch a letter, or tap it out on the red keys.':'Press Start, then find the letter you hear.');ui();});
+$('clr').onclick=()=>{gen++;clearTimeout(tm);PK.cut();mine=tape='';show();};
+$('go').onclick=()=>{if(S.m==='send'){gen++;clearTimeout(tm);PK.cut();mine='';if(!tape){PK.hint('Send something first.');return;}replay();}else playing?halt():start();};
+function replay(){                                               // 紙テープの文字を、はじめから打つ
+  const g=gen,L=[...tape];let i=0;const nx=()=>{if(g!==gen||i>=L.length)return;const k=AB.indexOf(L[i++]);tm=setTimeout(nx,key(k,CODE[AB[k]],WARM,60)+U*2);};nx();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();});
+function ui(){const l=S.m==='listen';$('clr').hidden=l;$('go').textContent=l?playing?'Stop':'Start':'Replay';$('st').textContent=l?(playing?run+' in a row':S.best?'Best '+S.best:''):'';PK.cells.forEach((c,k)=>{c.classList.toggle('off',l&&k<14&&k>=pool());c.classList.toggle('hide',l);});show();if(l)$('tp').textContent=playing?'? ? ?':'';}
+if(S.m==='listen')PK.hint('Press Start, then find the letter you hear.');
+PK.fall=.11;
+PK.art(`
+// X = (押しこみ 0-1, 灯り 0-1, 使わない文字 0/1, -)
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=mix(C[1],C[0],.5+.5*vn(p*.8));col=mix(col,C[2],.35*exp(-dot(p-vec2(1.,-.6),p-vec2(1.,-.6))*.25));col*=.94+.10*vn(vec2(p.x*90.,p.y*3.))+.02;                        // 塗りの鉄板
+ float fr=rbox(p-2.,2.16,.20);col+=vec3(.85,.62,.30)*.55*exp(-sq(fr*48.));col*=1.-.22*smoothstep(0.,1.6,fr);
+ for(int i=0;i<16;i++){vec4 x=X[i];vec2 q=p-cell(i);if(dot(q,q)>.60)continue;float d=length(q),red=step(13.5,float(i));
+  col*=1.-.50*smoothstep(.52,.34,length(q-vec2(.03,.09-.04*x.x)));
+  vec3 br=mix(vec3(.93,.74,.42),vec3(.42,.28,.13),smoothstep(-.35,.35,q.x*.5+q.y));br+=.35*exp(-sq((atan(q.y,q.x)+2.2)*2.5));
+  col=mix(col,br,smoothstep(.010,-.010,d-.405));col*=1.-.45*exp(-sq((d-.345)*50.));                                    // 真ちゅうの輪
+  vec2 z=q+vec2(0.,.035*(1.-x.x));float t=length(z)-.325;vec3 iv=mix(vec3(.97,.92,.80),vec3(.80,.72,.55),smoothstep(-.3,.35,z.y+z.x*.4));iv=mix(iv,mix(vec3(.80,.22,.15),vec3(.50,.09,.07),smoothstep(-.3,.3,z.y)),red);
+  iv=mix(iv,iv*.50,x.z);iv=mix(iv,mix(vec3(1.,.93,.66),E[i].rgb,.45),.85*x.y);iv+=.20*smoothstep(.02,-.05,length((z-vec2(-.06,-.17))*vec2(.7,1.5))-.10);iv*=1.-.18*smoothstep(-.06,.0,t);
+  col=mix(col,iv,smoothstep(.010,-.010,t));col+=E[i].rgb*x.y*.35*exp(-max(d-.40,0.)*9.);}
+ return col;
+}`,dt=>{const n=performance.now();for(let k=0;k<16;k++){const v=lit[k]>n?1:0;PK.x[k*4]=PK.ease(PK.x[k*4],v||PK.isHeld(k)?1:0,dt,.02,.06);PK.x[k*4+1]=PK.ease(PK.x[k*4+1],Math.max(v,PK.env[k]>.3?PK.env[k]:0),dt,.015,.05);PK.x[k*4+2]=S.m==='listen'&&k<14&&k>=pool()?1:0;}$('lp').className=lamp>n?'on':'';});
+ui();
+</script>
+</body>
+</html>
