@@ -29,7 +29,7 @@ let hk=new Map(),hold=null,bod=0,shv=0,off=0;const body=o=>typeof o.id==='string
 nextA=()=>an.find(a=>a.i===(rope?rope.a.i:Math.max(last,0))+1),nearK=(a,k)=>{const q=keyA(a);return (q&3)===(k&3)&&Math.abs((q>>2)-(k>>2))<=1;};
 // 離しどき: 前へ上がりはじめてから、上がりきる前まで
 const good=()=>rope&&me.vx>60&&me.x>rope.a.x+rope.l*.42;
-function lift(k){if(st!=='run')return 0;if(rope&&hold!=null&&hk.get(hold)===k)return me.vx>0?2:0;const a=nextA();return a&&keyA(a)===k&&!(rope&&keyA(rope.a)===k)?3:0;}
+function lift(k){if(st!=='run')return 0;if(rope&&hold!=null&&hk.get(hold)===k)return me.vx>0?2:0;if(rope&&t-me.g0<.1)return 0;const a=nextA();return a&&keyA(a)===k&&!(rope&&keyA(rope.a)===k)?3:0;}
 function led(k){if(st!=='run')return[4,12,6];const nr=1-(me.x-bee-22)/210,a=nextA();if(rope&&keyA(rope.a)===k)return[50,90,40];if(a&&keyA(a)===k)return[120,96,20];return nr>0&&(k&3)===0?[30+nr*150,16,0]:[4,12,6];}
 const more=()=>{while(an[an.length-1].x<cam+900){const p0=an[an.length-1],i=p0.i+1,k=Math.min(1,i/60),p=an[an.length-1],x=p.x+118+k*34+Math.random()*(26+k*34),y=PK.clamp(p.y+(Math.random()-.5)*(60+k*70),66,206);an.push({x,y,i,g:0,c:p.c+(x-p.x>170?2:1)&3});if(i>2&&Math.random()<.6)fruit.push({x:(p.x+x)/2,y:300+(Math.random()-.5)*110,c:i%3});}};
 function fresh(){hk.clear();hold=null;bod=0;PK.listen(false);cam=0;bee=-260;warn=0;n=sc=ate=0;last=-1;an=[{x:176,y:120,i:0,g:0,c:0}];fruit=[];fx=[];trail=[];more();const a=-.75;me={x:176+Math.sin(a)*168,y:120+Math.cos(a)*168,vx:0,vy:0,r:0};rope={a:an[0],l:168};held=0;st='ready';PK.hint(PK.live()?'<b>Hold</b> any key to begin. The next vine <b>rises</b>.':'<b>Hold</b> to hang on, <b>let go</b> to fly to the next vine.');ui();}
