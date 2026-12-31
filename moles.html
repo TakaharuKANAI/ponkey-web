@@ -47,7 +47,7 @@ function finish(){
   setTimeout(()=>{if(g===gen)want.fill(0);},3600);
   PK.hint('The whole song in <b>'+sec(t)+'</b>.'+(rec&&b?' That is your best.':miss?' '+miss+(miss===1?' mole':' moles')+' got away.':' Not one got away.'));ui();
 }
-function start(){PK.audio();PK.awake(true);clearTimeout(tm);gen++;on=true;i=miss=0;hole=-1;want.fill(0);hit.fill(0);t0=performance.now()+600;const g=gen;PK.hint(S.m==='quick'?'Quick! They will not wait.':'Touch the mole. It sings the next note.');ui();tm=setTimeout(()=>{if(g===gen)rise();},600);}
+function start(){PK.audio();PK.awake(true);PK.cut();clearTimeout(tm);gen++;on=true;i=miss=0;hole=-1;want.fill(0);hit.fill(0);t0=performance.now()+600;const g=gen;PK.hint(S.m==='quick'?'Quick! They will not wait.':'Touch the mole. It sings the next note.');ui();tm=setTimeout(()=>{if(g===gen)rise();},600);}
 function halt(){PK.awake(false);clearTimeout(tm);gen++;on=false;hole=-1;want.fill(0);PK.cut();ui();}
 PK.mount({title:'MOLES',palette:['8cc25a','79b04b','a8d670','5f9440','2c3a18'],ink:'22310f',hint:'A mole pops up, you touch it, and the song moves on.',
   foot:`<style>#bar{height:6px;border-radius:3px;background:#22310f33;overflow:hidden;margin-bottom:12px}#bar i{display:block;height:100%;width:0;background:#22310f;border-radius:3px;transition:width .2s}</style><div id="bar"><i></i></div>
@@ -65,7 +65,7 @@ vec3 paint(vec2 uv,vec2 p){
  vec2 gp=vec2(p.x*26.+vn(p*6.)*3.,p.y*7.);col*=.93+.12*vn(gp);                                    // 草
  vec2 fc=floor(p*1.6),ff=fract(p*1.6)-.5;float fh=hash(fc+3.);vec2 fo=vec2(hash(fc+9.)-.5,hash(fc+17.)-.5)*.6;float fd=length(ff-fo);float cy=(fc.y+.5+fo.y)/1.6;if(fh>.82&&((cy<-.25&&cy>-1.1)||cy>4.25)){float an=atan(ff.y-fo.y,ff.x-fo.x);col=mix(col,vec3(1.,.98,.92),smoothstep(.01,-.01,fd-.10*(.72+.28*cos(an*5.))));col=mix(col,vec3(.98,.78,.22),smoothstep(.01,-.01,fd-.038));}
  for(int i=0;i<16;i++){vec4 x=X[i];vec2 q=p-cell(i)-vec2(0.,.20);if(abs(q.x)>.62||q.y>.42||q.y<-.86)continue;
-  float e=E[i].w,wob=.05*(vn(vec2(atan(q.y,q.x)*2.,float(i)*3.))-.5);
+  float e=E[i].w,wob=.05*(vn(q/(length(q)+.001)*2.+float(i)*3.+5.)-.5);
   float md=length(q*vec2(1.,1.75))-.44-wob;col*=1.-.22*smoothstep(.10,-.05,md-.03);
   vec3 so=mix(vec3(.50,.33,.19),vec3(.66,.46,.28),smoothstep(.2,-.3,q.y+.2*vn(p*9.)));so*=.9+.2*vn(p*24.);col=mix(col,so,smoothstep(.012,-.012,md));   // 土
   float hd=length((q-vec2(0.,-.01))*vec2(1.,1.9))-.325;col=mix(col,mix(vec3(.10,.06,.05),vec3(.26,.15,.09),smoothstep(-.10,.16,q.y)),smoothstep(.010,-.010,hd));  // 穴

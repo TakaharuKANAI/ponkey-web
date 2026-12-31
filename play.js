@@ -70,8 +70,8 @@ function audio(){
 PK.audio=audio;
 // 指で触る端末では、押した瞬間ではなく離した瞬間に音が使えるようになる
 for(const ev of ['pointerup','touchend','click'])document.addEventListener(ev,audio,true);
-let early=[];                                 // 音がまだ使えないうちに押された音。使えるようになったら、直前のぶんだけ鳴らす
-const flush=()=>{if(!ac||ac.state!=='running')return;const t=performance.now(),e=early;early=[];for(const n of e)if(t-n.t<450)emit(n.tone,n.pitch,n.dur,n.vel,n.at);};
+let early=[];                                 // 音がまだ使えないうちに押された音。使えるようになったら、直前のぶんだけ、間隔を保ったまま鳴らす
+const flush=()=>{if(!ac||ac.state!=='running')return;const t=performance.now(),e=early.filter(n=>t-n.t<450);early=[];const d=Math.max(0,t-Math.min(...e.map(n=>n.at||n.t)));for(const n of e)emit(n.tone,n.pitch,n.dur,n.vel,(n.at||n.t)+d);};
 document.addEventListener('visibilitychange',()=>{if(ac&&!document.hidden)audio();});
 const hz=n=>440*Math.pow(2,(n-69)/12);
 let nb=null;const noise=ctx=>{if(nb&&nb.sampleRate===ctx.sampleRate)return nb;nb=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return nb;};

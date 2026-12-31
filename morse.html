@@ -37,12 +37,14 @@ function key(k,code,color,from=60){                              // 1文字ぶ�
 const lit=new Float64Array(16);let lamp=0;
 function print(s){tape=(tape+s).slice(-40);show();}
 function show(){$('tp').textContent=S.m==='send'?tape+(mine?sym(mine):''):'';}
+let end=0;
 function element(c){                                             // 自分で打つ
-  if(!mine){gen++;PK.cut();}
-  const k=c==='.'?DOT:DASH;PK.note(k,'beep',77,{dur:(c==='.'?U:U*3)/1000,vel:.8,color:RED});lit[k]=performance.now()+(c==='.'?U:U*3);
-  mine+=c;show();clearTimeout(tm);const g=gen;tm=setTimeout(()=>{if(g!==gen)return;const L=AB.find(a=>CODE[a]===mine);
+  if(!mine){PK.awake(false);gen++;PK.cut();}
+  const k=c==='.'?DOT:DASH,d=c==='.'?U:U*3,now=performance.now(),at=mine?Math.max(now,end+45):now,g=gen;end=at+d;                // 速く打っても、前の音とつなげない
+  PK.note(k,'beep',77,{at,dur:d/1000,vel:.8,color:RED});setTimeout(()=>{if(g===gen)lit[k]=at+d;},at-now);
+  mine+=c;show();clearTimeout(tm);tm=setTimeout(()=>{if(g!==gen)return;const L=AB.find(a=>CODE[a]===mine);
     if(L){const j=AB.indexOf(L);PK.note(j,'glass',84,{vel:.25,color:WARM});print(L);PK.hint('<b>'+L+'</b> is '+sym(CODE[L]));}
-    else PK.hint(sym(mine)+' is longer than anything on this board.');mine='';show();},620);
+    else PK.hint(sym(mine)+' is longer than anything on this board.');mine='';show();},620+at-now);
 }
 const pool=()=>Math.min(14,4+Math.floor(right/4)*2);
 function ask(){if(!playing)return;let n;do n=Math.random()*pool()|0;while(n===q);q=n;wait=false;const g=gen;tm=setTimeout(()=>{if(g===gen)wait=true;},key(-1,CODE[AB[q]],null,250)-U);ui();}
@@ -57,7 +59,7 @@ function answer(k){
 }
 function press(k){
   if(S.m==='send'){if(k===DOT)return element('.');if(k===DASH)return element('-');
-    gen++;clearTimeout(tm);PK.cut();mine='';key(k,CODE[AB[k]],WARM,20);print(AB[k]);PK.hint('<b>'+AB[k]+'</b> is '+sym(CODE[AB[k]]));return;}
+    PK.awake(false);gen++;clearTimeout(tm);PK.cut();mine='';key(k,CODE[AB[k]],WARM,20);print(AB[k]);PK.hint('<b>'+AB[k]+'</b> is '+sym(CODE[AB[k]]));return;}
   if(!playing){PK.hint('Press Start, then find the letter you hear.');return;}
   if(k>=DOT)again();else if(k>=pool())PK.hint('Only the bright letters are in play.');else answer(k);
 }
@@ -70,10 +72,10 @@ PK.mount({title:'MORSE',palette:['1d4650','153640','2a5a62','0e262e','081519'],i
   down:press,stop(){halt();},led(k){if(lit[k]>performance.now())return null;return k>=DOT?[38,8,4]:S.m==='listen'&&k>=pool()?[0,0,0]:[18,13,5];}});
 PK.cells.forEach((c,k)=>{c.innerHTML=k<14?`<span><b>${AB[k]}</b><small>${sym(CODE[AB[k]])}</small></span>`:`<span><b>${k===DOT?'•':'–'}</b></span>`;if(k>13)c.classList.add('red');c.setAttribute('aria-label',k<14?AB[k]:k===DOT?'Dot':'Dash');});
 PK.seg('m',S.m,v=>{if(v===S.m)return;halt();S.m=v;db.set(S);PK.hint(v==='send'?'Touch a letter, or tap it out on the red keys.':'Press Start, then find the letter you hear.');ui();});
-$('clr').onclick=()=>{gen++;clearTimeout(tm);PK.cut();mine=tape='';show();};
-$('go').onclick=()=>{if(S.m==='send'){gen++;clearTimeout(tm);PK.cut();mine='';if(!tape){PK.hint('Send something first.');return;}replay();}else playing?halt():start();};
+$('clr').onclick=()=>{PK.awake(false);gen++;clearTimeout(tm);PK.cut();mine=tape='';show();};
+$('go').onclick=()=>{if(S.m==='send'){gen++;clearTimeout(tm);PK.cut();const L=AB.find(a=>CODE[a]===mine);mine='';print(L||'');if(!tape){PK.hint('Send something first.');return;}replay();}else playing?halt():start();};
 function replay(){                                               // 紙テープの文字を、はじめから打つ
-  const g=gen,L=[...tape];let i=0;const nx=()=>{if(g!==gen||i>=L.length)return;const k=AB.indexOf(L[i++]);tm=setTimeout(nx,key(k,CODE[AB[k]],WARM,60)+U*2);};nx();
+  const g=gen,L=[...tape];let i=0;PK.awake(true);const nx=()=>{if(g!==gen)return;if(i>=L.length){PK.awake(false);return;}const k=AB.indexOf(L[i++]);tm=setTimeout(nx,key(k,CODE[AB[k]],WARM,60)+U*2);};nx();
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();});
 function ui(){const l=S.m==='listen';$('clr').hidden=l;$('go').textContent=l?playing?'Stop':'Start':'Replay';$('st').textContent=l?(playing?run+' in a row':S.best?'Best '+S.best:''):'';PK.cells.forEach((c,k)=>{c.classList.toggle('off',l&&k<14&&k>=pool());c.classList.toggle('hide',l);});show();if(l)$('tp').textContent=playing?'? ? ?':'';}

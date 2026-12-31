@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>PENDULUM</title>
+<meta name="theme-color" content="#d98a6c">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PENDULUM">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// PENDULUM — 長さの違う16本の振り子を、いっせいに放す。T 秒のあいだに 20, 21, … 35 回ゆれるので、
+//   そろう → ばらける → 半分の時に2組、3分の1で3組 … と模様が変わり、T 秒でまた全部そろう (pendulum wave の実験)。
+//   右のはしで音が鳴る。触ると止まり、もう一度触ると、そこにいるはずの所から戻る。
+const $=PK.$,db=PK.store('ponkey_pendulum_v01'),S=db.get({t:'mallet'});if(!['mallet','glass','pluck'].includes(S.t))S.t='mallet';
+const T=40000,STEP=50,N0=20,N=PK.scale(50,[0,2,4,7,9]);
+let on=false,gen=0,t0=0,said='';const live=new Uint8Array(16).fill(1),show=new Float32Array(16).fill(1),amp={v:1};
+const col=d=>{const u=d/15;return[255,Math.round(150+80*u),Math.round(90+110*u)];};
+const clk=PK.clock(()=>STEP,(n,at)=>{
+  if(n===0){t0=at;}
+  const a=n*STEP,hs=[];
+  for(let d=0;d<16;d++){if(!live[PK.keyOf(d)])continue;const P=T/(N0+d),i=Math.ceil((a-1e-6)/P);if(i*P<a+STEP-1e-6)hs.push([d,i*P-a]);}
+  const v=.62/Math.sqrt(Math.max(1,hs.length*.6));
+  hs.forEach(([d,o],j)=>{const k=PK.keyOf(d);PK.note(k,S.t,N(d),{at:at+o+(hs.length>6?j*14:0),vel:v,color:col(d),strike:j<4});});   // いっせいの時は、本体は4鍵まで
+  if(a%T===0&&a){[0,4,7].forEach((s,j)=>PK.sound('glass',74+s,{at:at+j*80,vel:.22}));}
+});
+const MARK=[[0,1600,'All sixteen, together.'],[3500,1500,'Now they slip apart, the short ones first.'],[T/4,700,'A quarter of the way. <b>Four</b> groups.'],[T/3,700,'<b>Three</b> groups.'],[T/2,1000,'Halfway. <b>Two</b> groups, taking turns.'],[T*2/3,700,'<b>Three</b> groups again.'],[T*3/4,700,'<b>Four</b> groups again.'],[T-2600,2000,'Here they come…']];
+function start(){PK.audio();PK.awake(true);gen++;on=true;t0=performance.now()+400;said='';clk.start(400);ui();}
+function halt(){PK.awake(false);gen++;on=false;clk.stop();PK.cut();PK.hint('Let them go and listen to them drift apart.');ui();}
+function touch(k){live[k]^=1;const d=PK.degOf(k);if(live[k]){if(!on)PK.note(k,S.t,N(d),{vel:.5,color:col(d)});else PK.sound('wood',70,{vel:.12});}else PK.sound('wood',58,{vel:.16});ui();}
+PK.mount({title:'PENDULUM',palette:['e09a78','cf7f62','edb793','b9654e','4a1f1c'],ink:'3a1714',hint:'Let them go and listen to them drift apart.',
+  foot:`<style>#left{font:700 40px/1 Arial,sans-serif;letter-spacing:-2px;font-variant-numeric:tabular-nums}</style>
+  <div class="row"><div><div id="left"></div><div id="lb" style="font-size:11px;margin-top:4px"></div></div><button class="pill" id="go" style="background:#3a1714;color:#ffe9d6"></button></div>
+  <div class="row" style="margin-top:6px"><div class="seg" id="t" role="group" aria-label="Sound"><button data-v="mallet">Wood</button><button data-v="glass">Glass</button><button data-v="pluck">String</button></div><button class="txt" id="all">Free all</button></div>`,
+  down:touch,stop(){halt();},led:k=>live[k]?[20,9,5]:[0,0,0]});
+PK.seg('t',S.t,v=>{S.t=v;db.set(S);});
+$('go').onclick=()=>on?halt():start();$('all').onclick=()=>{live.fill(1);ui();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&on)halt();});
+function ui(){$('go').textContent=on?'Stop':'Let go';const n=live.reduce((a,b)=>a+b,0);$('all').hidden=n===16;$('lb').textContent=n<2?'seconds in one round':n===16?'seconds until they all meet':'seconds until those '+n+' meet';if(!on)$('left').textContent=T/1000;}
+PK.fall=.28;
+PK.art(`
+// X = (角度, ひもの長さ, 動いている 1/0, 高さ 0-1)
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=mix(C[1],C[0],.5+.5*vn(p*.6));col=mix(col,C[2],.6*exp(-dot(p-vec2(.4,-.8),p-vec2(.4,-.8))*.12));col=mix(col,C[3],.35*smoothstep(2.5,7.,p.y));col*=.965+.05*vn(p*30.)+.02*vn(p*70.);           // しっくいの壁
+ for(int i=0;i<16;i++){vec4 x=X[i];vec2 q=p-cell(i)-vec2(-.06,-.40);if(q.x<-.75||q.x>.85||q.y<-.2||q.y>1.05)continue;
+  float s=sin(x.x),c=cos(x.x),L=x.y;vec2 b=vec2(s,c)*L;float R=.170-.045*x.w,e=E[i].w;
+  vec2 bl=vec2(sin(.50),cos(.50))*L+vec2(R+.036,0.);                          // 右はしの小さな鐘
+  // 影
+  vec2 sh=q-vec2(.07,.10);float ss=length(sh-b)-R;col*=1.-.30*smoothstep(.07,-.05,ss);float h=clamp(dot(sh,vec2(s,c)),0.,L);col*=1.-.16*smoothstep(.022,.0,length(sh-vec2(s,c)*h));
+  float bd=rbox((q-bl)*vec2(1.35,.52),.050,.035);col*=1.-.25*smoothstep(.05,-.02,rbox((q-bl-vec2(.04,.06))*vec2(1.35,.52),.050,.035));
+  vec3 bc=mix(vec3(.36,.15,.13),vec3(.55,.24,.18),smoothstep(.06,-.06,q.x-bl.x));bc=mix(bc,vec3(1.,.93,.72),min(1.,e*1.1));col=mix(col,bc,smoothstep(.010,-.010,bd));col+=vec3(1.,.80,.50)*e*.50*exp(-max(length(q-bl)-.05,0.)*8.);
+  // くぎ・ひも・おもり
+  h=clamp(dot(q,vec2(s,c)),0.,L);col=mix(col,vec3(.29,.12,.11),smoothstep(.019,.008,length(q-vec2(s,c)*h)));
+  float nl=length(q)-.045;col=mix(col,mix(vec3(.95,.76,.46),vec3(.42,.24,.12),smoothstep(-.03,.03,q.y+q.x*.5)),smoothstep(.008,-.008,nl));
+  vec2 z=(q-b)/R;float d=length(z);if(d<1.15){vec3 g1=mix(vec3(.60,.17,.16),vec3(1.,.80,.44),x.w);float nz=sqrt(max(0.,1.-d*d));vec3 n=vec3(z,nz);float df=clamp(dot(n,normalize(vec3(-.5,-.65,.62))),0.,1.);
+   vec3 m=g1*(.42+.75*df)+.55*pow(df,22.)+vec3(.95,.55,.40)*.20*pow(1.-nz,2.)*step(0.,z.y);m=mix(m,vec3(dot(m,vec3(.33)))*vec3(1.,.74,.62)*.80,1.-x.z);m+=E[i].rgb*e*.25;col=mix(col,m,smoothstep(1.+.012/R,1.-.012/R,d));}
+ }
+ return col;
+}`,dt=>{const now=performance.now(),t=on?Math.max(0,now-t0):0;amp.v=PK.ease(amp.v,1,dt,.3);
+  for(let k=0;k<16;k++){const d=PK.degOf(k);show[k]=PK.ease(show[k],live[k],dt,.12,.18);const a=on?.50*Math.cos(6.28318*(N0+d)*t/T):.50;PK.x[k*4]=PK.ease(PK.x[k*4],live[k]?a:0,dt,on&&show[k]>.97?.0001:.10);PK.x[k*4+1]=.70-.27*d/15;PK.x[k*4+2]=show[k];PK.x[k*4+3]=d/15;}
+  if(on){const u=t%T,l=Math.ceil((T-u)/1000)+'';if($('left').textContent!==l)$('left').textContent=l;for(const [a,w,s] of MARK)if(u>=a&&u<a+w&&said!==s&&live.reduce((p,q)=>p+q,0)>9){said=s;PK.hint(s);}}});
+ui();
+</script>
+</body>
+</html>
