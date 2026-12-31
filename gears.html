@@ -24,6 +24,7 @@
 //   link(): かみ合い (距離 = 半径の和) をたどって向きと速さを決め、歯の位置を合わせる。輪になって向きが食い違うと止まる (jam)。
 //   本体: 上の3段12鍵 = 盤の上の場所 (軸・動力・踊り子に近い鍵)、下の段 = 歯車の大きさ4種 (左が小)。下の鍵を押さえると、その歯車がはまる軸の鍵が浮くので、もう片方の手で押し下げるとはまる。
 //         つながった歯車の鍵は回転に合わせて打たれ、押さえると押し返す (つながっていなければ静か)。詰まると列ごと浮いて震える。短く押すと歯車が外れる。
+//         片手で差してある歯車 (動力・踊り子も) を、もう片手で大きさを押さえると、その歯車と歯がちょうど触れる軸だけが浮く。どこへ届くかを、手で聞ける。
 const $=PK.$,db=PK.store('ponkey_gears_v01'),S=db.get({at:0,done:0});for(const k of['at','done'])if(!Number.isInteger(S[k])||S[k]<0||S[k]>9999)S[k]=0;S.at=Math.min(S.at,S.done);
 const W=390,H=560,SZ=[26,36,46,58],GC=['#f2b84b','#e8785a','#6fc0b4','#9d8fe0'],BASE=[76,69,64,57],PIN=[0,3,7,3],TAU=Math.PI*2,R=Math.random,now=()=>performance.now(),BY=418;
 let n=0,pegs=[],gs=[],mot,goal,st='play',t=0,wt=0,drag=null,sel=null,bad=null,fx=[],jam=false,all=[];
@@ -43,9 +44,9 @@ let km={},hz=-1,used=0,dnk={},jt=0;const key=o=>o.k!=null&&/^[dc]\d/.test(o.id);
 function plan(){km={};const free=new Set(Array(12).keys()),a=[];for(const p of[mot,goal,...pegs])for(const k of free)a.push([Math.hypot(p.x-(49+(k&3)*97.5),p.y-(70+(k>>2)*139)),p,k]);a.sort((x,y)=>x[0]-y[0]);const s=new Set();for(const[,p,k]of a)if(!s.has(p)&&free.has(k)){s.add(p);free.delete(k);km[k]=p;}for(const k in km)km[k].key=+k;}      // 近い順に、1つの鍵へ1つずつ
 const spare=z=>gs.find(g=>!g.peg&&g.r===SZ[z]),gkey=g=>g===mot||g===goal?g.key:g.peg?g.peg.key:null;
 function kdown(o){if(o.k>=12){const z=o.k-12,g=spare(z);used=0;hz=z;sel=g||null;PK.sound(g?'pluck':'wood',g?BASE[z]:50,{vel:.25});ui();return;}
-  const p=km[o.k];if(!p||p===mot||p===goal)return;if(!p.g){if(sel&&!sel.peg){const z=SZ.indexOf(sel.r);if(put(sel,p)){PK.hit(o.k,PK.rgb(GC[z]));if(!p.g.on)PK.shiver(200,52);}used=1;sel=hz>=0?spare(hz)||null:null;}ui();}else dnk[o.id]={p,t:now()};}
+  const p=km[o.k];if(!p)return;if(p===mot||p===goal){dnk[o.id]={p,t:now()};return;}if(!p.g){if(sel&&!sel.peg){const z=SZ.indexOf(sel.r);if(put(sel,p)){PK.hit(o.k,PK.rgb(GC[z]));if(!p.g.on)PK.shiver(200,52);}used=1;sel=hz>=0?spare(hz)||null:null;}ui();}else dnk[o.id]={p,t:now()};}
 function kup(o){if(o.k>=12){if(hz===o.k-12){hz=-1;if(used)sel=null;ui();}return;}const q=dnk[o.id];delete dnk[o.id];if(!q||o.cancel||st!=='play'||!q.p.g||now()-q.t>350)return;home(q.p.g);PK.sound('wood',50,{vel:.2});link();ui();}
-function lift(k){const p=km[k];if(st==='won'||!p)return 0;if(jam){const g=p===mot||p===goal?p:p.g;return g&&g.on?3:0;}if(p.g)return PK.isHeld(k)&&p.g.on&&p.g.d?2:0;return p!==mot&&p!==goal&&sel&&!sel.peg&&!fits(sel,p)?1:0;}
+function lift(k){const p=km[k];if(st==='won'||!p)return 0;if(jam){const g=p===mot||p===goal?p:p.g;return g&&g.on?3:0;}if(p.g)return PK.isHeld(k)&&p.g.on&&p.g.d?2:0;if(p===mot||p===goal||!sel||sel.peg||fits(sel,p))return 0;const a=Object.values(dnk).map(q=>q.p===mot||q.p===goal?q.p:q.p.g).filter(Boolean);return a.every(g=>Math.abs(Math.hypot(g.x-p.x,g.y-p.y)-g.r-sel.r)<=2.5)?1:0;}      // 差した歯車も一緒に押さえると、それにちょうど触れる軸だけが浮く
 function led(k){if(k>=12){const z=k-12,n=gs.filter(g=>!g.peg&&g.r===SZ[z]).length;return n?PK.rgb(GC[z]).map(v=>v*(sel&&sel.r===SZ[z]?.5:.08+n*.06)):null;}const p=km[k];if(!p)return null;if(p===mot)return[90,88,80];if(p===goal)return goal.on&&!jam?[255,200,90]:[90,60,10];if(p.g)return PK.rgb(GC[SZ.indexOf(p.g.r)]).map(v=>v*(p.g.on?.35:.1));return sel&&!fits(sel,p)?[70,70,60]:[16,16,12];}
 let lt=now();
 function press(o){lt=now();
@@ -62,7 +63,7 @@ function step(dt){
   t+=dt;if(mot.d&&now()-lt>90000){mot.d=0;for(const g of[goal,...gs])g.d=0;PK.listen(false);if(st==='play')PK.hint('Resting. Touch a gear to start the motor.');}      // 置き忘れで鳴り続けない
   if(jam&&(jt-=dt)<=0){jt=.5;PK.shiver(260,52);}if(bad){bad.l-=dt*2;if(bad.l<=0)bad=null;}for(const f of fx){f.l-=dt;f.x+=f.vx*dt;f.y+=f.vy*dt;if(f.g)f.vy+=f.g*dt;}fx=fx.filter(f=>f.l>0);
   for(const g of[mot,goal,...gs]){g.w+=((g.d||0)-g.w)*Math.min(1,g.d?1:dt*8);if(!g.d&&Math.abs(g.w)<.01)g.w=0;const a=g.a;g.a+=g.w*dt;g.hot=(g.hot||0)*Math.exp(-dt*6);if(g.d){const A=Math.floor(a/(TAU/4)),B=Math.floor(g.a/(TAU/4));if(A!==B){g.hot=1;const i=((B%4)+4)%4,s=SZ.indexOf(g.r);
-      if(g===mot){if(i%2===0)PK.sound('kick',0,{vel:.16});PK.sound('wood',48+i%2*5,{vel:.1});}else if(g===goal){const m=[72,76,79,84][i];PK.note(goal.key,'glass',m,{vel:.4,strike:i%2===0,color:[255,220,150]});}else PK.note(gkey(g),s===3?'soft':s===2?'mallet':'pluck',BASE[s]+[0,3,7,3][i],{vel:.32,strike:i%2===0,color:PK.rgb(GC[s])});}}}
+      if(g===mot){if(i%2===0)PK.sound('kick',0,{vel:.16});PK.sound('wood',48+i%2*5,{vel:.1});}else if(g===goal){const m=[72,76,79,84][i];PK.note(goal.key,'glass',m,{vel:.4,strike:i%2===0&&(st!=='won'||t-wt<30),color:[255,220,150]});}else PK.note(gkey(g),s===3?'soft':s===2?'mallet':'pluck',BASE[s]+[0,3,7,3][i],{vel:.32,strike:i%2===0&&(st!=='won'||t-wt<8),color:PK.rgb(GC[s])});}}}
   if(st==='won'&&t-wt>60)PK.listen(false);}
 const G=PK.game({title:'GEARS',palette:['1f4a48','2f6a64','143432','f2b84b','f7ecd6'],ink:'f7ecd6',hint:'',w:W,h:H,hintRoom:40,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">1</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><div style="display:flex;gap:16px"><button class="txt" id="cl">Clear</button><button class="txt" id="nx">Skip</button></div></div>`,

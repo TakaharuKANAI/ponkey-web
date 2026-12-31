@@ -22,7 +22,7 @@
 // HATCH — 卵に音を聴かせてかえす。24音で生まれ、弾き方 (高さ・速さ・とびはね・そろい方・音の種類) で姿と声が決まる。
 //   生まれた子は、あなたが弾いた節を自分の声で歌い返す。前に生まれた子は巣にならび、触ると歌う。勝ち負けなし。
 //   本体: 卵の間は、まん中の4鍵が心臓のように浮き沈みする (弾くほど速く、ひびが入ると震える)。生まれた子は、自分が弾いた鍵そのもので歌い返し、
-//         最後の音の鍵が浮いて待つ。続きを弾くと次は長く任され、全部歌えたら最後に3つの鍵が押し返すので、両手で一緒に押さえておしまい。どれかを長く押さえると次の卵。
+//         最後の音の鍵が浮いて待つ。続きを弾くと次は長く任され、全部歌えたら最後に3つの鍵が押し返すので、両手で一緒に押さえておしまい。歌い終えた後に、どれかを長く押さえると次の卵。
 const $=PK.$,db=PK.store('ponkey_hatch_v01'),S=db.get({n:0,l:[]});if(!Number.isInteger(S.n)||S.n<0)S.n=0;
 const F3=v=>v===0||v===1||v===2,ok=c=>c&&Array.isArray(c.f)&&c.f.length===5&&c.f.every(F3)&&Number.isInteger(c.c)&&c.c>=0&&c.c<6&&typeof c.nm==='string'&&/^[A-Za-z]{1,12}$/.test(c.nm)&&Array.isArray(c.ph)&&c.ph.length&&c.ph.length<=12&&c.ph.every(q=>Array.isArray(q)&&Number.isInteger(q[0])&&q[0]>=0&&q[0]<16&&Number.isFinite(q[1])&&q[1]>=0&&q[1]<9000);
 S.l=(Array.isArray(S.l)?S.l:[]).filter(ok).slice(-5);
@@ -30,7 +30,7 @@ const W=390,H=560,NEED=24,SC=[0,2,4,7,9],P=i=>48+12*Math.floor(i/5)+SC[i%5],COL=
 let quiet=0,st='egg',ev=[],t=0,wob=0,crack=0,baby=null,bt=0,fx=[],nest=[],pops=[],shell=[],told=0;
 const tot=l=>l.reduce((a,b)=>a+b,0),now=()=>performance.now();
 const next=()=>{PK.cut();for(const c of[...nest,baby])if(c)c.s=[];PK.listen(false);fresh();};
-function fresh(){quiet=0;if(st==='born'&&baby){nest.push(baby);if(nest.length>5)nest.shift();}baby=null;du=null;hd={};st='egg';ev=[];crack=0;shell=[];told=0;PK.hint(S.n?'Another egg. Play it something <b>different</b>.':'Play to the egg. <b>High or low</b>, fast or slow, it is listening.');ui();}
+function fresh(){quiet=0;if(st==='born'&&baby){nest.push(baby);if(nest.length>5)nest.shift();}baby=null;du=null;fin=0;hd={};st='egg';ev=[];crack=0;shell=[];told=0;PK.hint(S.n?'Another egg. Play it something <b>different</b>.':'Play to the egg. <b>High or low</b>, fast or slow, it is listening.');ui();}
 function judge(){
   const p=ev.map(e=>e.i),g=ev.slice(1).map((e,i)=>Math.min(1500,e.t-ev[i].t)),m=tot(p)/p.length,gm=tot(g)/g.length,lp=tot(p.slice(1).map((v,i)=>Math.abs(v-p[i])))/g.length,sd=Math.sqrt(tot(g.map(v=>(v-gm)**2))/g.length)/Math.max(1,gm),kinds=new Set(p).size;
   const f=[m<5.5?0:m<10?1:2,gm>470?0:gm>240?1:2,lp<1.6?0:lp<4.2?1:2,sd>.55?0:sd>.24?1:2,kinds<=4?0:kinds<=9?1:2],c=(tot(p)+Math.round(gm/37))%6;
@@ -42,10 +42,10 @@ function play(i,x,y,k){
 function hatch(){baby={...judge(),s:[],x:EX,y:EY};st='hatch';bt=0;PK.listen(true);S.n++;S.l=[...S.l,{f:baby.f,c:baby.c,nm:baby.nm,ph:baby.ph}].slice(-5);db.set(S);const n=now();for(let i=0;i<4;i++)PK.sound('wood',64+i*4,{at:n+250+i*150,vel:.4});}
 function sing(c,loud=1){const n=now()+40,v=c.f[2];c.s=c.ph.map(q=>n+q[1]);c.ph.forEach((q,i)=>PK.note(PK.keyOf(q[0]),VOICE[c.f[1]]==='soft'?'soft':VOICE[c.f[1]],P(q[0])+(c.f[0]===0?0:12),{at:n+q[1],vel:.42*loud,dur:.3,color:PK.rgb(COL[c.c])}));}
 // ── 本体: 歌の続きを一緒に
-let du=null,hd={},hb=0,ct=0;const key=o=>o.k!=null&&/^[dc]\d/.test(o.id),wk=()=>PK.keyOf(baby.ph[du.i][0]),ready=()=>du&&now()>du.t;
+let du=null,fin=0,hd={},hb=0,ct=0;const key=o=>o.k!=null&&/^[dc]\d/.test(o.id),wk=()=>PK.keyOf(baby.ph[du.i][0]),ready=()=>du&&now()>du.t;
 function duet(n){const c=baby,L=c.ph.length;n=Math.min(n,L);const m=L-n;if(m){const all=c.ph;c.ph=all.slice(0,m);sing(c);c.ph=all;}else c.s=[];du={n,i:m,t:now()+(m?c.ph[m-1][1]+40+Math.max(200,c.ph[m][1]-c.ph[m-1][1]):500)};}
 function kborn(o){const c=baby;if(!du){if(!busy()){duet(1);c.j=1;}return;}if(!ready())return;
-  if(du.ch){if(du.ch.every(k=>PK.isHeld(k))){[0,1,2].forEach(i=>PK.note(du.ch[i],'glass',P(PK.degOf(du.ch[i]))+12,{vel:.35,color:PK.rgb(COL[c.c])}));PK.sound('soft',48,{vel:.4,dur:.8});c.j=1.6;du=null;for(const k in hd)hd[k]=1e9;PK.hint('<b>'+c.nm+'</b> will remember you. <b>Hold any key</b> for a new egg.');}else PK.sound('wood',60,{vel:.12});return;}
+  if(du.ch){if(du.ch.every(k=>PK.isHeld(k))){[0,1,2].forEach(i=>PK.note(du.ch[i],'glass',P(PK.degOf(du.ch[i]))+12,{vel:.35,color:PK.rgb(COL[c.c])}));PK.sound('soft',48,{vel:.4,dur:.8});c.j=1.6;du=null;fin=1;for(const k in hd)hd[k]=1e9;PK.hint('<b>'+c.nm+'</b> will remember you. <b>Hold any key</b> for a new egg.');}else PK.sound('wood',60,{vel:.12});return;}
   if(o.k!==wk()){PK.sound('wood',56,{vel:.14});return;}const q=c.ph[du.i];PK.note(o.k,VOICE[c.f[1]],P(q[0])+(c.f[0]===0?0:12),{vel:.42,dur:.3,color:PK.rgb(COL[c.c])});c.j=.5;du.i++;du.t=now()+140;
   if(du.i>=c.ph.length){const L=c.ph.length,n=du.n;PK.sound('glass',84,{vel:.2,at:now()+160});c.j=1;if(n>=L){const d=c.ph[L-1][0];du={ch:[d,(d+3)%16,(d+8)%16].map(PK.keyOf),t:now()+500};PK.hint('Now <b>all three</b> together.');}else{du={n,i:L-1,t:1e15,nx:n<3?3:n<6?6:L};ct=.8;}}}
 function lift(k){if(st==='egg'||st==='hatch'){if(k!==5&&k!==6&&k!==9&&k!==10)return 0;return hb<.45?(PK.isHeld(k)?2:1):0;}if(st!=='born'||!ready())return 0;return du.ch?(du.ch.includes(k)?2:0):k===wk()?1:0;}
@@ -53,11 +53,11 @@ function led(k){if(st==='egg')return PK.rgb(COL[PK.degOf(k)%6]).map(v=>v*(.05+cr
 const busy=()=>{const n=now();return[...nest,baby].some(c=>c&&c.s&&c.s.length&&c.s[c.s.length-1]>n);};
 function press(o){
   const n=now();if(o.x!=null&&o.y>438){let b=null,m=44;for(const c of nest){const d=Math.hypot(c.x-o.x,c.y-o.y);if(d<m){m=d;b=c;}}if(b){if(!busy()){sing(b);b.j=1;}return;}}
-  if(st==='born'){if(bt<1.2)return;if(key(o)&&PK.live()){hd[o.id]=t;kborn(o);return;}if(o.id==='space'||(o.k!=null&&o.k>=12))return next();if(o.x==null||Math.hypot(o.x-EX,o.y-EY)<120){if(!busy()){sing(baby);baby.j=1;}}return;}
+  if(st==='born'){if(bt<1.2)return;if(key(o)&&PK.live()){hd[o.id]=t;if(!fin||du)kborn(o);return;}if(o.id==='space'||(o.k!=null&&o.k>=12))return next();if(o.x==null||Math.hypot(o.x-EX,o.y-EY)<120){if(!busy()){sing(baby);baby.j=1;}}return;}
   if(o.id==='space')return play(7,EX,EY,null);if(o.k!=null)return play(PK.degOf(o.k),EX+((o.k&3)-1.5)*60,EY+((o.k>>2)-1.5)*50,o.k);play(PK.clamp(Math.floor((1-(o.y-20)/420)*16),0,15),o.x,o.y,null);}
-function release(o){delete hd[o.id];}
+function release(o){const h=hd[o.id];delete hd[o.id];if(h!=null&&fin&&!du&&st==='born'&&t-h>=0&&t-h<1.1)kborn(o);}
 function step(dt){
-  t+=dt;{const o=hb;hb+=dt/(st==='hatch'?.45:1.15-crack*.6);if(o<.2&&hb>=.2&&st!=='born'&&crack>.6)PK.shiver(140,52+crack*14);if(hb>=1)hb=0;}if(st==='born'){if(du&&du.nx&&(ct-=dt)<=0)duet(du.nx);if(!(du&&du.ch))for(const k in hd)if(t-hd[k]>1.1){hd={};next();return;}}wob*=Math.exp(-dt*5);for(const f of fx)f.l-=dt*.9;fx=fx.filter(f=>f.l>0);for(const s of shell){s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=520*dt;s.r+=s.w*dt;s.l-=dt*.7;}shell=shell.filter(s=>s.l>0);
+  t+=dt;{const o=hb;hb+=dt/(st==='hatch'?.45:1.15-crack*.6);if(o<.2&&hb>=.2&&st!=='born'&&crack>.6)PK.shiver(140,52+crack*14);if(hb>=1)hb=0;}if(st==='born'){if(du&&du.nx&&(ct-=dt)<=0)duet(du.nx);if(fin&&!du)for(const k in hd)if(t-hd[k]>1.1){hd={};next();return;}}wob*=Math.exp(-dt*5);for(const f of fx)f.l-=dt*.9;fx=fx.filter(f=>f.l>0);for(const s of shell){s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=520*dt;s.r+=s.w*dt;s.l-=dt*.7;}shell=shell.filter(s=>s.l>0);
   nest.forEach((c,i)=>{const X=195+(i-(nest.length-1)/2)*70;c.x+=(X-c.x)*Math.min(1,dt*4);c.y+=(488-c.y)*Math.min(1,dt*4);c.k=(c.k??1)+(.44-(c.k??1))*Math.min(1,dt*4);c.j=(c.j||0)*Math.exp(-dt*3);});if(baby)baby.j=(baby.j||0)*Math.exp(-dt*3);
   if(st==='hatch'){bt+=dt;wob=Math.min(1,bt*1.4);if(bt>1){st='born';bt=0;if(!quiet){PK.sound('snare',0,{vel:.3});PK.sound('glass',84,{vel:.35});PK.sound('glass',88,{vel:.35,at:now()+90});}for(let i=0;i<16;i++){const a=i/16*6.28;shell.push({x:EX+Math.cos(a)*50,y:EY+Math.sin(a)*66,vx:Math.cos(a)*(110+Math.random()*90),vy:Math.sin(a)*130-150,r:a,w:(Math.random()-.5)*12,l:1,z:9+Math.random()*13});}const f=baby.f;PK.hint('This is <b>'+baby.nm+'</b>. '+WORD[0][f[0]][0].toUpperCase()+WORD[0][f[0]].slice(1)+', '+WORD[1][f[1]]+', '+WORD[2][f[2]]+' and '+WORD[3][f[3]]+', the way you played.');ui();}return;}
   if(st==='born'){const o=bt;bt+=dt;if(o<1&&bt>=1&&!quiet){if(PK.live()&&!du)duet(1);else sing(baby);}if(PK.live()&&o<4.5&&bt>=4.5&&du)PK.hint('<b>'+baby.nm+'</b> sings what you played. Finish it on the <b>raised key</b>.');if(bt>30)PK.listen(false);}

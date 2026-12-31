@@ -37,7 +37,7 @@ function spread(k,n){const e=nb(k).filter(j=>!g[j]);let c=0;while(n-->0&&e.lengt
 let night=0;
 const tune=d=>(night>.5?NIGHT:DAY)(d);
 
-const hd={},dv=s=>/^[dc]\d/.test(s),ms=()=>performance.now();let fly=0,shk=0;
+const hd={},dv=s=>/^[dc]\d/.test(s),ms=()=>performance.now();let fly=0,shk=0,lt=ms();
 function lift(k){const p=g[k],s=stage(p);if(s<4||p.a>90)return 0;return PK.isHeld(k)?2:s===5?4:p.a>=2+p.L?1:0;}
 function hold(k,s){const p=g[k];hd[s]={k,p,t:ms()};PK.note(k,'glass',tune(PK.degOf(k)),{vel:.35,color:COL[p.s],strike:false});
   const o=Object.values(hd).find(q=>q.k!==k&&!q.x&&stage(q.p)===4&&g[q.k]===q.p);if(o&&stage(p)===4){const e=[...nb(k),...nb(o.k)].filter(j=>!g[j]);if(!e.length)return;o.x=hd[s].x=1;const j=e.sort((a,b)=>dist(a,k)+dist(a,o.k)-dist(b,k)-dist(b,o.k))[0];sow(j,(p.s+o.p.s+3)&7);g[j].a=1;[0,2,4].forEach((x,i)=>PK.note(i===1?j:null,'glass',tune(Math.min(15,PK.degOf(j)+x))+12,{at:ms()+120+i*90,vel:.4,color:COL[g[j].s]}));save();}}
@@ -50,7 +50,7 @@ PK.mount({title:'GARDEN',palette:['dfe9c6','ffe39a','b9dcea','f6c9cc','20301f'],
   hint:'Tap a key to plant a seed. Flowers sing, then scatter seeds of their own.',
   foot:`<div class="row"><span id="stat" aria-live="off"></span><div style="display:flex;gap:22px"><button class="txt" id="clear">Clear</button><button class="pill" id="scatter">Scatter seeds</button></div></div>`,
   pony:'<b>Raised keys</b> are ready to scatter. Hold, then let go. The longer, the farther they fly.',lift,up(k,s,c){blow(s,c);},
-  down(k,s){const p=g[k],st=stage(p),d=PK.degOf(k);if(st>=4&&dv(s)&&PK.live()){if(p.a<90)hold(k,s);return;}
+  down(k,s){const p=g[k],st=stage(p),d=PK.degOf(k);lt=ms();if(st>=4&&dv(s)&&PK.live()){if(p.a<90)hold(k,s);return;}
     if(!st){sow(k);PK.note(k,'wood',76,{vel:.4,color:COL[g[k].s],strike:false,glow:.5});}
     else if(st<4){p.a=Math.floor(p.a)+1;PK.note(k,'mallet',tune(d)+12,{vel:.4,color:[150,220,255],glow:.7});}
     else{[0,2,4].forEach((x,i)=>PK.note(i?null:k,'glass',tune(Math.min(15,d+x)),{at:performance.now()+i*90,vel:.6,color:COL[p.s]}));spread(k,2);p.a=99;}
@@ -74,7 +74,7 @@ const clk=PK.clock(()=>E8,(n,at)=>{
   const bl=[];for(let k=0;k<16;k++)if(stage(g[k])===4&&(n-RHY[g[k].s][1]+800)%RHY[g[k].s][0]===0)bl.push(k);
   // 同時に歌うのは3つまで (回りもちで休む)
   bl.sort((a,b)=>((a*7+n)%16)-((b*7+n)%16)).slice(0,3).forEach((k,i)=>{const d=PK.degOf(k);
-    PK.note(k,night>.5?'soft':d<5?'mallet':g[k].s%2?'pluck':'glass',tune(d),{at:at+i*12,vel:(n%8===0?.62:.46)-(night*.1),dur:.35,color:COL[g[k].s]});});
+    PK.note(k,night>.5?'soft':d<5?'mallet':g[k].s%2?'pluck':'glass',tune(d),{at:at+i*12,strike:ms()-lt<60000,vel:(n%8===0?.62:.46)-(night*.1),dur:.35,color:COL[g[k].s]});});
   // 低い支え: 4小節に1度ずつ動く
   if(n%16===0&&bl.length+g.filter(p=>stage(p)===4).length)PK.sound('soft',tune([0,3,1,2][(n/16)%4])-12,{at,vel:.5,dur:2.4});
 });

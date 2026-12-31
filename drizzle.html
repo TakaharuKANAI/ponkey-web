@@ -23,6 +23,7 @@
 //   雨は雲から拍に合わせて落ちるので、葉の置き方がそのままくり返しの曲になる。葉は触って引くと動き、短く触ると消える。
 //   本体: 16鍵 = 庭の16の場所。しずくが次に落ちる葉の鍵が浮く。押さえると葉がしずくを受けとめ (鍵が押し返す)、離すとほかの葉へ投げ上げる。もう片方の手で次を受ける。
 //         葉の無い鍵を長く押さえると葉が生え、長いほど大きく (低く) なる。葉を押さえたまま空いた鍵を押すと、葉がそこへ移る。
+//         しずくの来ていない葉を短く2度押すと消える。
 const $=PK.$,db=PK.store('ponkey_drizzle_v01'),S=db.get({l:null,c:null});
 const W=390,H=600,N=PK.scale(50,[0,2,4,7,9]),COL=['#e0564a','#ef9a3a','#5fa24a','#2f8f86','#4c74c9','#9a5fc0'],GR=430,BEAT=300,MAXL=14,R=5;
 const ok=l=>Array.isArray(l)&&l.length===4&&l.every(Number.isFinite);
@@ -36,12 +37,12 @@ function begin(){if(run)return;run=true;clk.start(100);PK.listen(true);ui();}
 function halt(){run=false;hk={};for(const l of leaves){l.hd=0;l.cup=null;l.nx=9;}clk.stop();drops=[];PK.cut();PK.listen(false);ui();}
 const dist=(l,x,y)=>{const dx=l.x2-l.x1,dy=l.y2-l.y1,u=PK.clamp(((x-l.x1)*dx+(y-l.y1)*dy)/(dx*dx+dy*dy||1),0,1);return{d:Math.hypot(x-l.x1-dx*u,y-l.y1-dy*u),u};};
 // ── 本体の鍵 (id が d か c + 番号)
-let hk={},pt=0,mv=-9,TT=0;const key=o=>o.k!=null&&/^[dc]\d/.test(o.id),cell=(x,y)=>PK.clamp((y-120)/114|0,0,3)*4+PK.clamp(x/97.5|0,0,3),lc=l=>cell((l.x1+l.x2)/2,(l.y1+l.y2)/2),mid=l=>[(l.x1+l.x2)/2,(l.y1+l.y2)/2],kx=k=>49+(k&3)*97.5,ky=k=>177+(k>>2)*114;
+let hk={},pt=0,tp=[-1,-9],TT=0;const key=o=>o.k!=null&&/^[dc]\d/.test(o.id),cell=(x,y)=>PK.clamp((y-120)/114|0,0,3)*4+PK.clamp(x/97.5|0,0,3),lc=l=>cell((l.x1+l.x2)/2,(l.y1+l.y2)/2),mid=l=>[(l.x1+l.x2)/2,(l.y1+l.y2)/2],kx=k=>49+(k&3)*97.5,ky=k=>177+(k>>2)*114;
 function sprout(k,t){const L=PK.clamp(34+(t-.35)*130,34,190),s=(k&3)<2?.22:-.22,cx=PK.clamp(kx(k),L*.49+6,W-L*.49-6),y=ky(k);return{x1:cx-L*.488,y1:y-L*.5*s,x2:cx+L*.488,y2:y+L*.5*s,h:.4,b:0};}      // 庭の内側へ傾いて生える
-function kdown(o){begin();const L=leaves.filter(l=>lc(l)===o.k);if(L.length){hk[o.id]={k:o.k,L};for(const l of L){l.hd=1;l.b=5;}PK.sound('pluck',N(deg(L[0])+2),{vel:.13});return;}
+function kdown(o){begin();const L=leaves.filter(l=>lc(l)===o.k);if(L.length){hk[o.id]={k:o.k,L,at:TT,free:!L.some(l=>l.cup||l.nx<.5)};for(const l of L){l.hd=1;l.b=5;}PK.sound('pluck',N(deg(L[0])+2),{vel:.13});return;}
   const w=Object.values(hk).find(q=>q.L&&q.L.length&&!q.L.some(l=>l.cup));if(w){const l=w.L.pop(),m=mid(l),dx=PK.clamp(kx(o.k)-m[0],4-Math.min(l.x1,l.x2),W-4-Math.max(l.x1,l.x2)),dy=PK.clamp(ky(o.k)-m[1],120-Math.min(l.y1,l.y2),H-24-Math.max(l.y1,l.y2));l.x1+=dx;l.x2+=dx;l.y1+=dy;l.y2+=dy;l.hd=0;l.h=1;l.b=4;PK.note(o.k,'mallet',N(deg(l)+2),{vel:.35,color:PK.rgb(hue(l))});save();return;}
   hk[o.id]={k:o.k,t:0};PK.sound('wood',64,{vel:.1});}
-function kup(o){const q=hk[o.id];if(!q)return;delete hk[o.id];if(q.L){for(const l of q.L)l.hd=Object.values(hk).some(p=>p.L&&p.L.includes(l))?1:0;return;}if(q.t>=.35){if(leaves.length>=MAXL)leaves.shift();const l=sprout(q.k,q.t);l.h=1;l.b=3;leaves.push(l);PK.sound('mallet',N(deg(l)+2),{vel:.4});save();}}
+function kup(o){const q=hk[o.id];if(!q)return;delete hk[o.id];if(q.L){const l0=q.L[0];if(l0&&q.free&&!l0.cup&&(l0.lp||0)<q.at&&TT-q.at<.3){if(tp[0]===o.k&&TT-tp[1]<.6){leaves=leaves.filter(l=>l!==l0);l0.hd=0;tp=[-1,-9];PK.sound('wood',64,{vel:.3});for(let i=0;i<8;i++)splash.push({x:mid(l0)[0],y:mid(l0)[1],vx:(Math.random()-.5)*160,vy:-Math.random()*120,l:1,c:hue(l0)});save();}else tp=[o.k,TT];}for(const l of q.L)l.hd=Object.values(hk).some(p=>p.L&&p.L.includes(l))?1:0;return;}if(q.t>=.35){if(leaves.length>=MAXL)leaves.shift();const l=sprout(q.k,q.t);l.h=1;l.b=3;leaves.push(l);PK.sound('mallet',N(deg(l)+2),{vel:.4});save();}}
 function toss(d,l){const m=mid(l);let g=null;for(const q of leaves)if(q!==l&&!q.cup&&(!g||(q.lp||0)<(g.lp||0)))g=q;l.cup=d.cup=null;l.b=-7;d.last=l;d.lt=0;d.slow=0;if(!g){d.vy=-260;return;}const[x,y]=mid(g),ap=Math.max(96,Math.min(m[1],y)-80),vy=Math.sqrt(2*GR*Math.max(20,d.y-ap)),T=vy/GR+Math.sqrt(2*Math.max(20,y-10-ap)/GR);d.vy=-vy;d.vx=(x-d.x)/T;d.tg=g;g.lp=TT;PK.sound('hush',0,{vel:.12,dur:.12});}      // いちばん長く鳴っていない葉へ
 function look(){for(const l of leaves)l.nx=9;for(const d of drops){if(d.cup)continue;let x=d.x,y=d.y,vx=d.vx,vy=d.vy;for(let t=0;t<.9;t+=.025){vy+=GR*.025;x+=vx*.025;y+=vy*.025;const l=d.tg&&leaves.includes(d.tg)?(dist(d.tg,x,y).d<R+9?d.tg:null):leaves.find(l=>dist(l,x,y).d<R+7);if(l){if(l===d.last&&d.lt+t<.1)continue;l.nx=Math.min(l.nx,t);break;}if(y>H)break;}}}
 function lift(k){if(!run)return 0;for(const i in hk)if(hk[i].k===k&&hk[i].t>.35)return 2;let v=0;for(const l of leaves)if(lc(l)===k){if(l.cup)return 2;if(l.nx<.9)v=Math.max(v,l.nx<.45?3:1);}return v;}

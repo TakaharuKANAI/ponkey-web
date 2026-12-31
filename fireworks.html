@@ -27,17 +27,18 @@ const COL=[[255,92,92],[255,176,60],[255,226,110],[120,226,150],[90,200,255],[14
 // 本体: 押さえると導火線に火がつき、鍵が押し返す。長いほど大玉 (まわりの鍵へ広がる)。いちばん大きくなると震えるので、そこで離す。粘りすぎると湿って落ちる。何本か押さえて一緒に離すとスターマイン。
 //   コードのボタンで Show。「蛍の光」の次の鍵が先に浮くので、鳴る時に押すと大きく開く (押さなくても曲は進む)。
 let fu={},pn=[],lit=0,all=0,lastUp=-1e9,shk=0;const dv=s=>/^[dc]\d/.test(s),nw=()=>performance.now(),lv=t=>t<350?0:t<900?1:t<1500?2:3;
-function ring(k,n,at,d){const g=gen,x=k&3,y=k>>2;let j=0;for(let i=0;i<16;i++){const dx=Math.abs((i&3)-x),dy=Math.abs((i>>2)-y),r=Math.max(dx,dy);if(!r||(n<2?dx+dy>1:r>n-1))continue;const w=at+90*r+45*j++;setTimeout(()=>{if(g===gen)burst(i,0,.2,(d+r*2+j)%11,0);},Math.max(0,w-nw()));}}
-function light(k,s){if(show){const p=pn.find(p=>p.k===k&&!p.hit&&Math.abs(p.at-nw())<300);if(p){p.hit=1;lit++;ring(k,1,Math.max(p.at,nw()),p.d);PK.sound('glass',note(p.d)+12,{at:Math.max(p.at,nw()),vel:.3});}else burst(k,0,.3,PK.degOf(k)%11,0);return;}fu[s]={k,t:nw()};PK.sound('hush',0,{vel:.12,dur:.3});}
+function ring(k,n,at,d){const g=gen,x=k&3,y=k>>2;let j=0;const out=[];for(let i=0;i<16;i++)if(n>1&&Math.max(Math.abs((i&3)-x),Math.abs((i>>2)-y))===n-1)out.push(i);const st=new Set(out.filter((_,i)=>out.length<6||i%Math.ceil(out.length/5)===0));      // 鍵を打つのは外側の4〜5本だけ (熱)。残りは音と光
+  for(let i=0;i<16;i++){const dx=Math.abs((i&3)-x),dy=Math.abs((i>>2)-y),r=Math.max(dx,dy);if(!r||(n<2?dx+dy>1:r>n-1))continue;const w=at+90*r+45*j++;setTimeout(()=>{if(g===gen)burst(i,0,.2,(d+r*2+j)%11,0,undefined,n<2||st.has(i));},Math.max(0,w-nw()));}}
+function light(k,s){if(show){const n=nw(),p=pn.filter(p=>p.k===k&&!p.hit&&n>p.at-650&&n<p.at+300).sort((a,b)=>Math.abs(a.at-n)-Math.abs(b.at-n))[0];if(p){p.hit=1;lit++;ring(k,1,Math.max(p.at,nw()),p.d);PK.sound('glass',note(p.d)+12,{at:Math.max(p.at,nw()),vel:.3});}else burst(k,0,.3,PK.degOf(k)%11,0);return;}fu[s]={k,t:nw()};PK.sound('hush',0,{vel:.12,dur:.3});}
 function loose(k,s,cancel){const f=fu[s];if(!f)return;delete fu[s];age[k]=99;if(cancel)return;const n=lv(nw()-f.t),d=PK.degOf(k)%11,t=nw();burst(k,0,.55+n*.13,d,0);if(n)ring(k,n,t,d);if(n>1)PK.sound('kick',0,{vel:.5,at:t+60});if(t-lastUp<140&&n)[0,3,12,15].forEach((q,j)=>{const g=gen;setTimeout(()=>{if(g===gen)burst(q,0,.4,[5,7,9,10][j],0);},420+j*110);});lastUp=t;}
 setInterval(()=>{const t=nw();pn=pn.filter(p=>p.at>t-400);for(const s in fu){const f=fu[s],a=t-f.t;if(a>2700){delete fu[s];age[f.k]=99;PK.sound('wood',45,{vel:.3});PK.sound('hush',0,{vel:.2,dur:.3});continue;}age[f.k]=-.05-Math.random()*.03;if(a>1500&&t-shk>150){shk=t;PK.shiver(170,50+(a-1500)/60);}}},33);
 const lift=k=>{const t=nw();if(show)return pn.some(p=>p.k===k&&!p.hit&&t>p.at-620&&t<p.at+220)?1:0;return Object.values(fu).some(f=>f.k===k)?2:0;};
 const age=new Float32Array(16).fill(99),hue=new Float32Array(16),typ=new Float32Array(16),seed=new Float32Array(16);
-function burst(k,at,vel,d,rise,c=Math.random()*8|0){           // rise = 開く前に昇ってくる秒数
+function burst(k,at,vel,d,rise,c=Math.random()*8|0,strike=true){           // rise = 開く前に昇ってくる秒数
   const g=gen,ok=()=>!rise||g===gen,t=(at||performance.now())-performance.now(),open=()=>{if(ok())age[k]=0;};
   const set=()=>{if(!ok())return;hue[k]=c;seed[k]=Math.random()*9;typ[k]={peony:0,willow:1,ring:2}[S.kind]??(Math.random()*3|0);age[k]=rise?-rise:0;};
   setTimeout(set,Math.max(0,t-(rise||0)*1000));if(rise)setTimeout(open,Math.max(0,t));
-  const snd=()=>{PK.note(k,'glass',note(d),{at,vel:vel*.8,color:COL[c]});PK.sound('kick',0,{at,vel:vel*.42});};rise?later(at,snd):snd();
+  const snd=()=>{PK.note(k,'glass',note(d),{at,vel:vel*.8,strike,color:COL[c]});PK.sound('kick',0,{at,vel:vel*.42});};rise?later(at,snd):snd();
 }
 // Show の音は鳴る直前に出す (Stop したら、そこで止まる)。裏ではタイマーが粗いので先に予約する
 function later(at,fn){const g=gen;if(document.hidden){fn();return;}setTimeout(()=>{if(g===gen)fn();},at-60-performance.now());}
