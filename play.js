@@ -247,7 +247,7 @@ c+=(hash(floor(px/1.5))+hash(floor(px/1.5)+71.)-1.)*.055;gl_FragColor=vec4(c,1.)
   function frame(now){
     const raw=now-last,dt=Math.min(.2,raw/1000);last=now;time+=dt*(calm.matches?.15:1);
     // 描くのが追いつかない機種では、絵の細かさを落とす
-    if(raw<200)slow=slow*.97+(raw>26?1:0)*.03;if(slow>.6&&q>1){q=Math.max(1,q*.8);slow=0;size();}
+    if(raw<200)slow=slow*.97+(raw>26?1:0)*.03;if(slow>.6&&q>.7){q=Math.max(.7,q*.8);slow=0;size();}
     for(let k=0;k<16;k++){PK.env[k]*=Math.exp(-dt/PK.fall);for(let j=0;j<3;j++)E[k*4+j]=PK.col[k][j]/255;E[k*4+3]=PK.env[k];}
     each&&each(dt,time,now);
     if(gl&&!lost){const a=ph.getBoundingClientRect(),b=bd.getBoundingClientRect();

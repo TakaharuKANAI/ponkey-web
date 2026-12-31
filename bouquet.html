@@ -72,10 +72,10 @@ vec3 paint(vec2 uv,vec2 p){
  vec3 col=mix(C[0],C[1],.5+.5*vn(p*.5));col=mix(col,C[2],.7*exp(-dot(p-vec2(1.,.6),p-vec2(1.,.6))*.10));col=mix(col,C[3],.55*smoothstep(3.6,7.5,p.y));col*=.97+.05*vn(p*34.);
  // 茎: 1点で束ねる
  vec2 tie=vec2(2.,5.02);
- for(int i=0;i<16;i++){vec2 c=cell(i);float t=clamp((p.y-c.y)/(tie.y-c.y),0.,1.);float s=t*t*(3.-2.*t);float off=(c.x-2.)*.10;float x=mix(c.x,tie.x+off,s);if(p.y>tie.y)x=tie.x+off-(p.y-tie.y)*(c.x-2.)*.34;
+ for(int i=0;i<16;i++){vec2 c=cell(i);if(p.y<c.y-.05||p.y>6.2)continue;float t=clamp((p.y-c.y)/(tie.y-c.y),0.,1.);float s=t*t*(3.-2.*t);float off=(c.x-2.)*.10;float x=mix(c.x,tie.x+off,s);if(p.y>tie.y)x=tie.x+off-(p.y-tie.y)*(c.x-2.)*.34;
   float d=abs(p.x-x)/(1.+abs(c.x-2.)*.55*(1.-abs(2.*t-1.)));float g=step(c.y,p.y)*smoothstep(6.05+.1*hash(c),5.98+.1*hash(c),p.y);vec3 sc=mix(vec3(.30,.50,.30),vec3(.46,.66,.38),hash(c+2.));sc*=.8+.4*smoothstep(.02,-.02,p.x-x);col=mix(col,sc,g*smoothstep(.028,.014,d));
   // 葉
-  float ly=c.y+.42+.12*hash(c+5.);vec2 l=p-vec2(mix(c.x,tie.x+off,.0+smoothstep(0.,1.,clamp((ly-c.y)/(tie.y-c.y),0.,1.))),ly);float sd=hash(c+7.)<.5?-1.:1.;l=rot(sd*.65)*(l-vec2(sd*.13,-.05));float ld=length(l*vec2(1.,2.6))-.16;col=mix(col,sc*(1.05+.35*smoothstep(-.03,.03,l.y)),smoothstep(.012,-.012,ld));}
+  float ly=c.y+.42+.12*hash(c+5.);if(abs(p.y-ly)>.40)continue;vec2 l=p-vec2(mix(c.x,tie.x+off,.0+smoothstep(0.,1.,clamp((ly-c.y)/(tie.y-c.y),0.,1.))),ly);float sd=hash(c+7.)<.5?-1.:1.;l=rot(sd*.65)*(l-vec2(sd*.13,-.05));float ld=length(l*vec2(1.,2.6))-.16;col=mix(col,sc*(1.05+.35*smoothstep(-.03,.03,l.y)),smoothstep(.012,-.012,ld));}
  // リボン
  vec2 r=p-tie;float rb=rbox(r*vec2(.62,1.7),.13,.05);
  for(int j=0;j<2;j++){float s=j==0?-1.:1.;vec2 b=rot(s*.42)*(r-vec2(s*.30,-.03));float lp=length(b*vec2(1.,1.75))-.24;float inn=length(b*vec2(1.,1.9)-vec2(s*.03,0.))-.12;col=mix(col,vec3(.90,.33,.38)*(.86+.25*smoothstep(.1,-.12,b.y)),smoothstep(.010,-.010,lp));col=mix(col,vec3(.66,.18,.25),smoothstep(.010,-.010,inn));
@@ -88,12 +88,12 @@ vec3 paint(vec2 uv,vec2 p){
   if(x.x<.02)continue;float S=(.35+.10*max(x.x-1.,0.)*2.)*min(x.x,1.)*(1.+.16*x.y);
   col*=1.-.20*smoothstep(S*1.25,S*.5,length(q-vec2(.03,.07)))*min(x.x,1.);
   float ty=mod(x.w,4.),n=ty<.5?8.:ty<1.5?5.:ty<2.5?12.:6.;vec3 pc=pal(x.z);
-  for(int j=0;j<3;j++){float fj=float(j),a=atan(q.y,q.x)+fi*.9+fj*3.1416/n+.05*sin(T*.7+fi)+(1.-min(x.x,1.))*1.5,sc=S*(1.-.25*fj);
+  if(d>S*1.1+.05){col+=vec3(1.,.95,.85)*e*.30*exp(-d*4.5);continue;}float at=atan(q.y,q.x);
+  for(int j=0;j<3;j++){float fj=float(j),a=at+fi*.9+fj*3.1416/n+.05*sin(T*.7+fi)+(1.-min(x.x,1.))*1.5,sc=S*(1.-.25*fj);
    float w=abs(cos(a*n*.5));float rr=ty<.5?sc*(.60+.40*pow(w,.55)):ty<1.5?sc*(.74+.26*sqrt(w)):ty<2.5?sc*(.52+.48*pow(w,.8)):sc*(.68+.32*w*w);
    float f=d-rr;vec3 cc=pc*(.80+.16*fj)+.16*smoothstep(0.,1.,d/sc)*vec3(1.,.9,.86);cc*=1.-.16*pow(max(0.,1.-w),3.);cc=mix(cc,vec3(1.,.98,.92),ty>1.5&&ty<2.5?.45:0.);cc*=1.-.18*smoothstep(-.05,0.,f);
    col=mix(col,cc,smoothstep(.010,-.010,f));}
-  float ce=d-S*.24;vec3 cy=mix(vec3(.99,.84,.36),vec3(.80,.50,.16),smoothstep(-.02,.05,q.y+q.x*.5));cy*=.86+.28*vn(q*60.);col=mix(col,cy,smoothstep(.010,-.010,ce));
-  col+=vec3(1.,.95,.85)*e*.30*exp(-d*4.5);}
+  float ce=d-S*.24;vec3 cy=mix(vec3(.99,.84,.36),vec3(.80,.50,.16),smoothstep(-.02,.05,q.y+q.x*.5));cy*=.86+.28*vn(q*60.);col=mix(col,cy,smoothstep(.010,-.010,ce));col+=vec3(1.,.95,.85)*e*.30*exp(-d*4.5);}
  return col;
 }`,dt=>{for(let k=0;k<16;k++){const c=cnt[k],w=c?1+Math.min(c-1,5)*.08:0;size[k]=PK.ease(size[k],w,dt,.16,.20);pop[k]*=Math.exp(-dt*5);PK.x[k*4]=size[k];PK.x[k*4+1]=pop[k];PK.x[k*4+2]=PK.degOf(k)%5;PK.x[k*4+3]=(PK.degOf(k)*3+(PK.degOf(k)>>2))%16;}});
 if(gift)wrap();else ui();
