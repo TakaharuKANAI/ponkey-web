@@ -121,10 +121,10 @@ PK.awake=async function(v){
 };
 document.addEventListener('visibilitychange',()=>{if(wake&&!document.hidden)PK.awake(true);});
 // 触らずに聴く間だけ画面を消さない。置き忘れても電池が減り続けないよう、最後に触ってから10分で解く
-let lis=false,lisT=0,touched=false;
+let lis=false,lisT=0,touched=false,seenT=0;      // seenT = 最後に触った時刻。5分触っていない間は本体の鍵を打たない (置き忘れの熱。音は続く)
 const arm=()=>{if(!lis||!touched)return;clearTimeout(lisT);PK.awake(true);lisT=setTimeout(()=>PK.awake(false),600000);};
 PK.listen=v=>{v=!!v;if(v===lis)return;lis=v;clearTimeout(lisT);if(v)arm();else PK.awake(false);};
-for(const t of ['pointerdown','keydown'])addEventListener(t,()=>{touched=true;arm();},true);
+for(const t of ['pointerdown','keydown'])addEventListener(t,()=>{touched=true;seenT=performance.now();arm();},true);
 function emit(tone,pitch,dur,vel,at){
   const o=chan();
   const t=ac.currentTime+Math.max(0,(at||0)-performance.now())/1000+.003;
@@ -157,7 +157,7 @@ let pk=null,quiet=false,claimed=false,ledsClaimed=false,inflight=0,frameSent='',
 const lastHit=new Float64Array(16).fill(-1e9),recent=Array.from({length:16},()=>[]);
 function tx(f){if(!pk)return;try{const r=f();if(r&&r.then){inflight++;r.then(()=>inflight--,()=>inflight--);}}catch(_){}}
 function fire(k,vel){
-  const now=performance.now();if(now-lastHit[k]<120)return;
+  const now=performance.now();if(now-lastHit[k]<120||now-seenT>300000)return;
   const r=recent[k];while(r.length&&now-r[0]>4000)r.shift();if(r.length>=8)return;
   while(PK.strikes.length&&now-PK.strikes[0]>2000)PK.strikes.shift();
   if(PK.strikes.length>=26)return;
@@ -190,7 +190,7 @@ async function restore(){                    // 借りる前の状態へ戻し�
 }
 addEventListener('pagehide',()=>{if(pk)restore();});
 PK.wire=function(p){
-  p.on('keydown',e=>{if(claimed){touched=true;arm();down(e.key,'d'+e.key);}});
+  p.on('keydown',e=>{if(claimed){touched=true;seenT=performance.now();arm();down(e.key,'d'+e.key);}});
   p.on('keyup',e=>up(e.key,'d'+e.key));
   p.on('partdown',e=>{if(!claimed)return;if(e.key===7){A.stop&&A.stop();return;}A.part&&A.part(e.key);});
   p.on('partup',()=>{if(claimed)tx(()=>p.sendCC(0x53,0));});                       // 長押しで録音が始まるのを止める

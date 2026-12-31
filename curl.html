@@ -25,15 +25,16 @@
 const $=PK.$,db=PK.store('ponkey_curl_v01'),S=db.get({m:'1',lv:1});if(S.m!=='2')S.m='1';if(!Number.isInteger(S.lv)||S.lv<1||S.lv>999)S.lv=1;
 const W=390,H=600,TX=195,TY=132,SY=446,RR=20,RING=[96,64,33,10],DEC=112,VMAX=430,HOG=318,L0=26,L1=364,R=Math.random,now=()=>performance.now(),two=()=>S.m==='2';
 const COL=['#ef6655','#f3bc3e'],NAME=['Red','Yellow'],TONE=[60,64,67,72,62,65,69,74];
-let st='aim',s=[],turn=0,end=0,sc=[0,0],aim=null,cur=null,t=0,wait=0,sweep=false,fx=[],overT=0,rub=0,cpu=null,rings=[],shown=0,ease=0,power=-1,first=0;
+let idle=1,st='aim',s=[],turn=0,end=0,sc=[0,0],aim=null,cur=null,t=0,wait=0,sweep=false,fx=[],overT=0,rub=0,cpu=null,rings=[],shown=0,ease=0,power=-1,first=0;
 const who=()=>(turn+first)%2,isCpu=()=>!two()&&who()===1;
-function place(){cur={x:TX,y:SY,vx:0,vy:0,c:who(),n:turn,id:turn,sp:0};aim=null;sweep=false;power=-1;if(isCpu()){st='think';wait=.75;}else st='aim';const left=4-Math.floor(turn/2);if(isCpu())PK.hint(turn||end?'Yellow is thinking.':'Yellow starts. <b>Rival '+S.lv+'</b>.');else if(turn<2&&end===0)PK.hint('Pull the stone <b>back</b> and let go. Nearest the middle scores.');else if(turn<4&&end===0)PK.hint('While it slides, <b>hold</b> anywhere to sweep the ice. It goes further.');else PK.hint(two()?'<b>'+NAME[who()]+'.</b> '+(left===1?'Last stone.':left+' stones left.'):left===1?'Your <b>last stone</b>.':left+' stones left.');ui();}
+function place(){cur={x:TX,y:SY,vx:0,vy:0,c:who(),n:turn,id:turn,sp:0};aim=null;sweep=false;power=-1;if(isCpu()){st='think';wait=.75;}else st='aim';const left=4-Math.floor(turn/2);if(isCpu())PK.hint(turn||end?'Yellow is thinking.':'Yellow starts. <b>Rival '+S.lv+'</b>.'+(idle?' Touch to begin.':''));else if(turn<2&&end===0)PK.hint('Pull the stone <b>back</b> and let go. Nearest the middle scores.');else if(turn<4&&end===0)PK.hint('While it slides, <b>hold</b> anywhere to sweep the ice. It goes further.');else PK.hint(two()?'<b>'+NAME[who()]+'.</b> '+(left===1?'Last stone.':left+' stones left.'):left===1?'Your <b>last stone</b>.':left+' stones left.');ui();}
 function newEnd(){s=[];turn=0;place();}
-function fresh(){PK.cut();PK.listen(false);sc=[0,0];end=0;first=two()?0:1;fx=[];rings=[];newEnd();}
+function fresh(){idle=1;PK.cut();PK.listen(false);sc=[0,0];end=0;first=two()?0:1;fx=[];rings=[];newEnd();}
 const hold=o=>o.x==null?null:[o.x,o.y];
 function press(o){
-  if(st==='over'){if(now()-overT>1200)fresh();return;}if(st==='slide'){if(cur&&cur.go&&!(isCpu()))sweep=o.id;return;}if(st!=='aim'||aim)return;PK.listen(true);
-  if(o.x==null){const c=(o.k&3)-1.5,r=o.k>>2;aim={k:1,id:o.id,vx:c*-0,vy:0,key:[c*26,[330,275,258,240][r]]};const d=Math.hypot(c*26,SY-TY);aim.vx=c*26/d*aim.key[1];aim.vy=-(SY-TY)/d*aim.key[1];return;}
+  if(idle&&st==='think'){idle=0;wait=.5;PK.listen(true);PK.hint('Yellow is thinking.');return;}idle=0;
+  if(st==='over'){if(now()-overT>1200)fresh();return;}if(st==='slide'){if(cur&&cur.go&&!(isCpu())&&sweep===false)sweep=o.id;return;}if(st!=='aim'||aim)return;PK.listen(true);
+  if(o.x==null){const ar=typeof o.id==='string'&&/space|left|right/.test(o.id),c=ar?(o.id==='left'?-.8:o.id==='right'?.8:0):(o.k&3)-1.5,r=ar?2:o.k>>2;aim={k:1,id:o.id,vx:c*-0,vy:0,key:[c*26,[330,275,258,240][r]]};const d=Math.hypot(c*26,SY-TY);aim.vx=c*26/d*aim.key[1];aim.vy=-(SY-TY)/d*aim.key[1];return;}
   if(Math.hypot(o.x-cur.x,o.y-cur.y)<120||o.y>SY-90)aim={id:o.id,x:o.x,y:o.y,vx:0,vy:0};}
 function move(o){if(!aim||aim.k||aim.id!==o.id||o.x==null)return;let dx=aim.x-o.x,dy=aim.y-o.y;dy=Math.min(0,dy);const d=Math.hypot(dx,dy),m=Math.min(1,d/118);if(d<4){aim.vx=aim.vy=0;return;}const a=PK.clamp(Math.atan2(dx,-dy),-.62,.62),v=m*VMAX;aim.vx=Math.sin(a)*v;aim.vy=-Math.cos(a)*v;const p=Math.floor(m*8);if(p!==power){power=p;PK.sound('pluck',55+p*2,{vel:.13});}}
 function release(o){if(sweep===o.id)sweep=false;if(!aim||aim.id!==o.id)return;const a=aim;aim=null;if(o.cancel||st!=='aim'||Math.hypot(a.vx,a.vy)<70){power=-1;return;}shoot(a.vx,a.vy);}
@@ -50,7 +51,7 @@ function think(){let best=null;const seek=(n,f)=>{for(let i=0;i<n;i++){const[a,v
   const e=Math.max(.12,1.75-S.lv*.15+ease*.25),g=()=>(R()+R()+R()-1.5)/1.5;return[best.a+g()*.085*e,best.v+g()*30*e];}
 function step(dt){
   t+=dt;rub*=Math.exp(-dt*6);for(const f of fx){f.l-=dt*(f.k||1.6);f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;}fx=fx.filter(f=>f.l>0);
-  if(st==='think'){wait-=dt;if(wait<=0){const[a,v]=think();aim={cpu:1,vx:Math.sin(a)*v,vy:-Math.cos(a)*v,z:0};st='pull';wait=.7;}}
+  if(st==='think'&&!idle){wait-=dt;if(wait<=0){const[a,v]=think();aim={cpu:1,vx:Math.sin(a)*v,vy:-Math.cos(a)*v,z:0};st='pull';wait=.7;}}
   else if(st==='pull'){wait-=dt;aim.z=PK.clamp(1-wait/.55,0,1);if(wait<=0){const a=aim;aim=null;shoot(a.vx,a.vy);}}
   else if(st==='slide'){
     const v=Math.hypot(cur.vx,cur.vy),sw=sweep!==false&&s.includes(cur)&&v>6;if(sw){rub=1;cur.rb=(cur.rb||0)+dt;if(cur.rb>.13){cur.rb=0;PK.sound('hush',0,{vel:.13,dur:.05});for(let i=0;i<3;i++)fx.push({x:cur.x+(R()-.5)*50,y:cur.y-34-R()*14,vx:(R()-.5)*50,vy:-20,l:.7,r:2+R()*3,c:'#fff'});}}
