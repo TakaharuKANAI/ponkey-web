@@ -20,7 +20,7 @@
 <script src="game.js"></script>
 <script>
 // BONES — 砂の中の骨を音で探す。指をすべらせると探知の音が鳴り、近いほど高く、細かくなる。真上に来ると骨そのものの音 (木琴) で歌うので、そこで指を離すと掘る。
-//   空き缶や長ぐつも埋まっていて (2つ目から)、真上では にぶい音 がする。掘ってしまうと1回むだ。むだが少ないほど星がふえる (1つの骨格で1〜3)。
+//   空き缶や長ぐつも埋まっていて (2つ目から)、真上では にぶい音 がする。掘ってしまうと1回むだ。何もない所では掘らない。むだが少ないほど星がふえる (1つの骨格で1〜3)。
 //   8本そろうと骨格が立ち上がり、骨が木琴になる。左から右へ ド〜ド。触って弾ける。その子の節 (tn) も1回踊って見せる。
 //   すばやく触っただけでは掘らない (音だけ)。16鍵は 4×4 の場所: 1回目で聞き、同じ鍵をもう1回で掘る。矢印で動いて Space で掘る。骨格になったら 低い8鍵 = 骨、高い8鍵 = 1オクターブ上。
 const $=PK.$,db=PK.store('ponkey_bones_v01'),W=390,H=560,R=Math.random,now=()=>performance.now(),SC=[60,62,64,65,67,69,71,72],PT=[48,50,52,55,57,60,62,64,67,69,72];
@@ -32,10 +32,10 @@ const CR=[
 {nm:'Sea dragon',g:[[['o',34,72,28,10,.15],['e',38,67,5],['t',16,78,22,90,26,80],['t',30,82,36,93,40,82]],[['c',62,76,78,84,100,84,5,8]],[['l',112,98,92,130,9],['o',84,140,18,9,2.2]],[['c',106,84,140,72,178,84,8,9]],[['r',112,90,34,6,12]],[['l',190,96,206,126,8],['o',212,136,16,8,1]],[['c',190,86,218,88,244,84,7,7]],[['t',250,84,290,52,274,86],['t',250,86,288,120,274,86]]],tn:[0,1,2,3,4,-1,4,-1,5,4,3,2,1,-1,0,-1]},
 {nm:'Old turtle',g:[[['o',34,104,22,15,-.1],['e',28,99,4]],[['c',56,106,68,104,84,108,3,8]],[['l',98,124,80,146,10],['o',72,154,18,8,.3]],[['o',120,92,34,30,-.4],['s',118,90,17,15]],[['o',164,78,30,34,0],['s',164,76,16,18]],[['o',208,92,34,30,.4],['s',210,90,17,15]],[['l',222,124,240,146,10],['o',248,154,18,8,-.3]],[['c',240,112,260,116,280,130,6,5]]],tn:[0,-1,2,-1,1,-1,4,-1,3,-1,2,1,0,-1,0,-1]},
 {nm:'Big jaw',g:[[['o',44,46,36,17,.05],['e',52,38,6],['t',20,58,24,70,28,60],['t',34,61,38,73,42,61],['t',48,61,52,72,56,60]],[['o',50,82,28,7,-.12]],[['c',80,52,98,58,108,72,5,8]],[['l',118,96,100,108,5],['l',100,108,94,120,4]],[['c',110,74,136,76,162,88,6,9],['r',112,80,36,5,12]],[['o',176,94,20,15,.2]],[['l',176,108,160,136,11],['l',160,136,178,164,9],['l',178,165,158,167,6]],[['c',194,96,240,96,290,70,12,8]]],tn:[7,6,4,-1,7,6,4,-1,3,4,5,3,0,-1,0,-1]}];
-const S=db.get({i:0,st:[],f:0});if(!Number.isInteger(S.i)||S.i<0||S.i>5)S.i=0;S.st=Array.from({length:6},(_,i)=>PK.clamp((Array.isArray(S.st)&&S.st[i])|0,0,3));if(!Number.isInteger(S.f)||S.f<0||S.f>=255)S.f=0;
+const S=db.get({i:0,st:[],f:0});if(!Number.isInteger(S.i)||S.i<0||S.i>5)S.i=0;S.st=Array.from({length:6},(_,i)=>PK.clamp((Array.isArray(S.st)&&S.st[i])|0,0,3));if(!Number.isInteger(S.f)||S.f<0||S.f>=255)S.f=0;S.q=Array.from({length:6},(_,i)=>{const q=Array.isArray(S.q)&&S.q[i],ok=(v,m)=>Number.isInteger(v)&&v>=0&&v<m?v:0;return Array.isArray(q)?[ok(q[0],255),ok(q[1],99)]:[0,0];});if(S.f)S.q[S.i][0]=S.f;      // q = 骨格ごとの [出した骨, むだ]
 let st='dig',t=0,it=[],F=null,tick=0,holes=[],fx=[],miss=0,big=0,lit=Array(8).fill(0),dg=null,tune=null,cu=-1,sg=0,lt=now(),rip=[],wait=0;
 const C=()=>CR[S.i],cell=k=>[60+(k&3)*90,258+(k>>2)*78],left=()=>it.filter(q=>q.b>=0&&!q.d).length;
-function site(){PK.cut();PK.listen(true);F=null;dg=null;tune=null;holes=[];fx=[];rip=[];cu=-1;lit.fill(0);miss=0;if(S.st[S.i]&&!S.f){st='play';it=[];big=0;sing(.5);PK.hint('<b>'+C().nm+'.</b> Touch the bones to play.');ui();return;}
+function site(){PK.cut();PK.listen(true);F=null;dg=null;tune=null;holes=[];fx=[];rip=[];cu=-1;lit.fill(0);S.f=S.q[S.i][0];miss=S.f?S.q[S.i][1]:0;if(S.st[S.i]&&!S.f){st='play';it=[];big=0;sing(.5);PK.hint('<b>'+C().nm+'.</b> Touch the bones to play.');ui();return;}
   st='dig';big=0;const c=[...Array(16).keys()].sort(()=>R()-.5),nj=Math.min(5,S.i*2);it=[];for(let j=0;j<8+nj;j++){const[x,y]=cell(c[j]);it.push({k:c[j],x:x+(R()-.5)*46,y:y+(R()-.5)*34,b:j<8?j:-1,jt:j%3,d:j<8&&S.f>>j&1});}
   PK.hint(S.i===0?'<b>Slide</b> over the sand. When it sings, <b>let go</b> to dig.':S.i===1?'Old junk sounds <b>dull</b>. Leave it in the sand.':'<b>'+C().nm+'</b> sleeps here somewhere.');ui();}
 const near=(x,y)=>{let b=null,m=1e9;for(const q of it){if(q.d)continue;const d=Math.hypot(q.x-x,q.y-y);if(d<m){m=d;b=q;}}return[b,m];};
@@ -43,27 +43,28 @@ const hit=()=>31-S.i*1.6,far=()=>135-S.i*11;      // あとの骨格ほど、近
 function ping(x,y,k){const[b,d]=near(x,y);if(!b)return .5;const on=k!=null?b.k===k:d<hit(),u=PK.clamp(1-d/far(),0,1);
   if(on){if(b.b>=0){PK.sound('mallet',SC[b.b],{vel:.26});PK.sound('glass',SC[b.b]+12,{vel:.07});}else{PK.sound('box',41,{vel:.22});PK.sound('buzz',38,{vel:.05,dur:.1});}sg=b.b>=0?1:-1;rip.push({x,y,l:.7,c:b.b>=0?'#fff6dc':'#8a7a6a'});return .3;}
   sg=0;PK.sound('wood',PT[Math.round(u*8)],{vel:.05+u*.08});rip.push({x,y,l:.45,c:'#fff6dc70'});return .46-u*.31;}
-function dig(x,y,k){if(dg||st!=='dig')return;let b=null;if(k!=null)b=it.find(q=>!q.d&&q.k===k);else{const[q,d]=near(x,y);if(q&&d<hit()+4)b=q;}dg={x:b?b.x:x,y:b?b.y:y,b,t:0};PK.sound('hush',0,{vel:.2,dur:.12});}
+function dig(x,y,k){if(dg||st!=='dig')return;let b=null;if(k!=null){b=it.find(q=>!q.d&&q.k===k);if(!b){ping(x,y,k);return;}}else{const[q,d]=near(x,y);if(q&&d<hit()+4)b=q;if(!b)return;}dg={x:b?b.x:x,y:b?b.y:y,b,t:0};PK.sound('hush',0,{vel:.2,dur:.12});}
+const keep=()=>{S.q[S.i]=[S.f,miss];db.set(S);};
 function dug(){const{x,y,b}=dg;dg=null;holes.push({x,y});if(holes.length>26)holes.shift();for(let i=0;i<16;i++)fx.push({x,y,vx:(R()-.5)*190,vy:-60-R()*170,g:520,l:.7,c:i%2?'#e8c080':'#c08a4a'});PK.sound('box',46,{vel:.2});
-  if(b&&b.b>=0){b.d=1;S.f|=1<<b.b;const a=now();PK.note([12,13,14,15,8,9,10,11][b.b],'mallet',SC[b.b],{vel:.34,color:[255,240,200]});PK.sound('glass',SC[b.b]+12,{vel:.15,at:a+90});fx.push({x,y,fly:b.b,l:.8});if(left()===0){const s=miss<2?3:miss<5?2:1;S.st[S.i]=Math.max(S.st[S.i],s);S.f=0;st='rise';wait=1.1;PK.hint('');fx.push({x:195,y:330,vy:-14,l:2,s:'★'.repeat(s)});}db.set(S);if(S.i===0&&left()===7)PK.hint('A bone! <b>Seven</b> more.');else if(left()===5)PK.hint('');}
-  else{miss++;if(b){b.d=1;fx.push({x,y:y-8,jt:b.jt,l:1.3,vy:-22});PK.sound('buzz',40,{vel:.09,dur:.2});}else PK.sound('soft',45,{vel:.14,dur:.2});}ui();}
+  if(b&&b.b>=0){b.d=1;S.f|=1<<b.b;const a=now();PK.note([12,13,14,15,8,9,10,11][b.b],'mallet',SC[b.b],{vel:.34,color:[255,240,200]});PK.sound('glass',SC[b.b]+12,{vel:.15,at:a+90});fx.push({x,y,fly:b.b,l:.8});if(left()===0){const s=miss<2?3:miss<5?2:1;S.st[S.i]=Math.max(S.st[S.i],s);S.f=0;st='rise';wait=1.1;PK.hint('');fx.push({x:195,y:330,vy:-14,l:2,s:'★'.repeat(s)});}keep();if(S.i===0&&left()===7)PK.hint('A bone! <b>Seven</b> more.');else if(left()<=5&&left())PK.hint('');}
+  else{miss++;if(b){b.d=1;fx.push({x,y:y-8,jt:b.jt,l:1.3,vy:-22});PK.sound('buzz',40,{vel:.09,dur:.2});keep();}else PK.sound('soft',45,{vel:.14,dur:.2});}ui();}
 function sing(d){tune={i:0,w:d};}
 function hitBone(i,o=0){lit[i]=1;PK.note([12,13,14,15,8,9,10,11][i]-(o?8:0),'mallet',SC[i]+o*12,{vel:.32,color:[255,240,200]});}
 function boneAt(x,y){const[s,ox,oy]=tf();const X=(x-ox)/s,Y=(y-oy)/s;let b=-1,m=30;C().g.forEach((g,i)=>{for(const p of g)for(const[a,c]of pts(p)){const d=Math.hypot(a-X,c-Y);if(d<m){m=d;b=i;}}});return b;}
-function pts(p){const[k,a,b,c,d,e,f]=p;if(k==='l')return[[a,b],[(a+c)/2,(b+d)/2],[c,d]];if(k==='c')return[0,.25,.5,.75,1].map(u=>[(1-u)**2*a+2*u*(1-u)*c+u*u*e,(1-u)**2*b+2*u*(1-u)*d+u*u*f]);if(k==='r')return Array.from({length:d},(_,i)=>[a+i*e,b+c*.6]);if(k==='t')return[[(a+c+e)/3,(b+d+f)/3]];if(k==='o')return[[a,b],[a-c*.7*Math.cos(e),b-c*.7*Math.sin(e)],[a+c*.7*Math.cos(e),b+c*.7*Math.sin(e)]];return[];}
+function pts(p){const[k,a,b,c,d,e,f]=p;if(k==='l')return[[a,b],[(a+c)/2,(b+d)/2],[c,d]];if(k==='c')return[0,.25,.5,.75,1].map(u=>[(1-u)**2*a+2*u*(1-u)*c+u*u*e,(1-u)**2*b+2*u*(1-u)*d+u*u*f]);if(k==='r')return Array.from({length:d*3},(_,i)=>[a+(i/3|0)*e-3,b+c*[.2,.55,.9][i%3]]);if(k==='t'){const x=(a+c+e)/3,y=(b+d+f)/3;return[[x,y],[(x+a)/2,(y+b)/2],[(x+c)/2,(y+d)/2],[(x+e)/2,(y+f)/2]];}if(k==='o'){const C=Math.cos(e),Z=Math.sin(e);return[[0,0],[.65,0],[-.65,0],[0,.65],[0,-.65],[.5,.5],[-.5,.5],[.5,-.5],[-.5,-.5]].map(([u,v])=>[a+u*c*C-v*d*Z,b+u*c*Z+v*d*C]);}return[];}
 function press(o){lt=now();PK.listen(true);
-  if(st==='play'){tune=null;if(o.x!=null){const i=boneAt(o.x,o.y);if(i>=0){F={id:o.id,last:i};hitBone(i);}return;}if(o.id==='space'){if(cu<0)sing(.05);else hitBone(cu);return;}if(o.id==='left'||o.id==='right'){cu=(cu+(o.id==='left'?(cu<0?8:7):1))%8;hitBone(cu);return;}const d=PK.degOf(o.k);hitBone(d&7,d>>3);return;}
-  if(st!=='dig'||dg)return;
+  if(st==='play'){tune=null;if(o.x!=null){const i=boneAt(o.x,o.y);if(!F)F={id:o.id,last:i};if(i>=0)hitBone(i);return;}if(o.id==='space'){if(cu<0)sing(.05);else hitBone(cu);return;}if(o.id==='left'||o.id==='right'){cu=(cu+(o.id==='left'?(cu<0?8:7):1))%8;hitBone(cu);return;}const d=PK.degOf(o.k);hitBone(d&7,d>>3);return;}
+  if(st!=='dig')return;
   if(o.x!=null){if(F)return;F={id:o.id,x:o.x,y:o.y,t:0,mv:0};tick=0;return;}
-  let k=o.k;if(o.id==='space'){if(cu<0){cu=5;ping(...cell(cu),cu);return;}dig(...cell(cu),cu);return;}if(o.id==='left'||o.id==='right'){cu=cu<0?5:(cu+(o.id==='left'?15:1))%16;ping(...cell(cu),cu);return;}
+  if(dg)return;let k=o.k;if(o.id==='space'){if(cu<0){cu=5;ping(...cell(cu),cu);return;}dig(...cell(cu),cu);return;}if(o.id==='left'||o.id==='right'){cu=cu<0?5:(cu+(o.id==='left'?15:1))%16;ping(...cell(cu),cu);return;}
   if(cu===k)dig(...cell(k),k);else{cu=k;ping(...cell(k),k);}}
 function move(o){if(!F||F.id!==o.id||o.x==null)return;lt=now();if(st==='play'){const i=boneAt(o.x,o.y);if(i>=0&&i!==F.last){F.last=i;hitBone(i);}return;}F.mv+=Math.hypot(o.x-F.x,o.y-F.y);F.x=o.x;F.y=o.y;cu=-1;}
-function release(o){if(!F||F.id!==o.id)return;const f=F;F=null;if(st==='dig'&&!o.cancel&&(f.t>.3||f.mv>14)&&f.y>214&&f.y<548)dig(f.x,f.y);}
+function release(o){if(!F||F.id!==o.id)return;const f=F;F=null;if(st==='dig'&&!o.cancel&&(f.t>.3||f.mv>14)&&f.y>200){const h=f.lh;if(h&&!h.d&&!f.on&&t-f.lt<.38&&Math.hypot(h.x-f.x,h.y-f.y)<85)dig(h.x,h.y);else dig(f.x,f.y);}}      // 歌ってすぐ離したなら、少し行き過ぎていてもその骨を掘る。何もない所では掘らない
 function step(dt){
   t+=dt;for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;if(f.g)f.vy+=f.g*dt;}fx=fx.filter(f=>f.l>0);for(const r of rip)r.l-=dt;rip=rip.filter(r=>r.l>0);for(let i=0;i<8;i++)lit[i]*=Math.exp(-dt*5);sg*=Math.exp(-dt*3);
-  if(now()-lt>40000&&PK.listening!==0&&!tune&&st!=='rise'){lt=1e15;PK.listen(false);}
+  if(now()-lt>40000&&PK.listening!==0&&!tune&&st!=='rise'){lt=1e15;F=null;PK.listen(false);}
   big+=((st==='play'?1:0)-big)*Math.min(1,dt*4);if(dg){dg.t+=dt;if(dg.t>.3)dug();}
-  if(st==='dig'&&F){F.t+=dt;tick-=dt;const[q,d]=near(F.x,F.y),o=q&&d<hit()?q:null;if(o!==F.on){F.on=o;if(o)tick=0;}      // 真上に入った瞬間に鳴らす (速く動かしても通り過ぎない)
+  if(st==='dig'&&F){F.t+=dt;tick-=dt;const[q,d]=near(F.x,F.y),o=q&&d<hit()?q:null;if(o!==F.on){F.on=o;if(o)tick=0;}if(o&&o.b>=0){F.lh=o;F.lt=t;}      // 真上に入った瞬間に鳴らす (速く動かしても通り過ぎない)
     if(tick<=0&&F.y>200)tick=ping(F.x,F.y);}
   if(st==='rise'){wait-=dt;if(wait<=0){st='play';sing(.9);PK.hint('<b>'+C().nm+'</b> is up! Now play the bones.');ui();}}
   if(tune){tune.w-=dt;if(tune.w<=0){const n=C().tn[tune.i%16];if(n>=0)hitBone(n);tune.i++;tune.w+=.23;if(tune.i>=16)tune=null;}}}
@@ -71,8 +72,8 @@ function halt(){PK.cut();PK.listen(false);F=null;tune=null;if(dg)dg=null;if(st==
 const G=PK.game({title:'BONES',palette:['d8a060','fff6dc','4a2c1c','5ab0a8','fff6dc'],ink:'4a2c1c',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><div style="display:flex;gap:14px"><button class="txt" id="pv">Back</button><button class="txt" id="re" style="white-space:nowrap">Dig again</button><button class="txt" id="nx" style="white-space:nowrap">Next dig</button></div></div>`,
   press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#f8e0b0');s.addColorStop(1,'#dca868');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt();},led:k=>{if(st==='play'){const d=PK.degOf(k);return[255,235,190].map(v=>v*(.06+lit[d&7]*.4));}return k===cu?(sg>.1?[255,240,190]:sg<-.1?[110,70,50]:[150,110,60]).map(v=>v*.5):null;}});
-const go=d=>{lt=now();S.i=(S.i+d+6)%6;S.f=0;db.set(S);site();};
-$('pv').onclick=()=>go(-1);$('nx').onclick=()=>go(1);$('re').onclick=()=>{lt=now();const s=S.st[S.i];S.st[S.i]=0;S.f=0;site();S.st[S.i]=s;ui();};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();});
+const go=d=>{lt=now();if(st==='dig')S.q[S.i]=[S.f,miss];S.i=(S.i+d+6)%6;S.f=S.q[S.i][0];db.set(S);site();};
+$('pv').onclick=()=>go(-1);$('nx').onclick=()=>go(1);$('re').onclick=()=>{lt=now();const s=S.st[S.i];S.st[S.i]=0;S.f=0;S.q[S.i]=[0,0];site();S.st[S.i]=s;ui();};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();});
 function ui(){const p=st==='play',n=S.st.reduce((a,b)=>a+b);$('sc').textContent=p?n:8-left();$('b').textContent=p?'/18 stars':'/8 bones';$('nx').style.display=p||S.st[S.i]?'':'none';$('re').style.display=p?'':'none';$('pv').style.display=S.i>0?'':'none';}
 const tf=()=>{const e=big*big*(3-2*big),s=.86+e*.34;return[s,195-151*s,44+e*128];};
 function knob(g,x1,y1,x2,y2,w){g.lineWidth=w;g.lineCap='round';g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();const a=Math.atan2(y2-y1,x2-x1);for(const[x,y]of[[x1,y1],[x2,y2]])for(const q of[-1,1]){g.beginPath();g.arc(x-Math.sin(a)*q*w*.42,y+Math.cos(a)*q*w*.42,w*.62,0,7);g.fill();}}

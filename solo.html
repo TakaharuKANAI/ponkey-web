@@ -22,19 +22,22 @@
 // SOLO — カードのひとり遊び。いまの札の「となりの数」(1つ上か1つ下) だけ取れる。数 = 音の高さ (1〜10 = ド〜ミ) なので、取った順がそのまま音階をなめらかに上り下りする旋律になる。
 //   取れる札がなければ山札をめくる。山札が尽きる前に全部取れば勝ち。最後に、自分が作った旋律が通して鳴る。長く続けて取るほど伴奏がふえる。
 //   どの配りも必ず解ける (配る時に solve() で確かめている)。札は全部おもて向きで、Undo は何回でも。途中でやめても続きから。
-//   鍵は音そのもの: 低い方から10鍵 = 1〜10 の札を取る、残りの6鍵 = 山札。矢印で札を選び、Space で取る (選んでいなければ山札)。
+//   鍵は音そのもの: 低い方から10鍵 = 1〜10 の札を取る、残りの6鍵 = 山札 (行き止まりなら1つ戻す)。矢印で札を選び、Space で取る (選んでいなければ山札)。
 const $=PK.$,db=PK.store('ponkey_solo_v01'),W=390,H=560,R=Math.random,now=()=>performance.now(),SC=[60,62,64,65,67,69,71,72,74,76],CW=42,CH=62,X0=6,Y0=52,DY=43,
 COL=['#e8604c','#f0843a','#f4a83a','#e8c83c','#9cc048','#4eb07a','#3fa8b0','#4a86cc','#7a6cc8','#b85aa8'];
 // 並べ方: 段ごとの x (札の幅が 1)。下の段の札が少しでも重なっていると取れない
 const LAY=[[[1,4,7],[.5,1.5,3.5,4.5,6.5,7.5],[0,1,2,3,4,5,6,7,8]],[[4],[3.5,4.5],[3,4,5],[2.5,3.5,4.5,5.5],[2,3,4,5,6],[1.5,2.5,3.5,4.5,5.5,6.5]],[[3,4,5],[2.5,3.5,4.5,5.5],[2,3,4,5,6],[2.5,3.5,4.5,5.5],[1,3,4,5,7]],[[0,4,8],[0,1,3.5,4.5,7,8],[.5,3,4,5,7.5],[0,1,2.5,3.5,4.5,5.5,7,8]],[[2,6],[1.5,2.5,5.5,6.5],[1,2,3,5,6,7],[.5,1.5,2.5,3.5,4.5,5.5,6.5,7.5]]];
 const S=db.get({won:0,best:0,g:null});for(const k of['won','best'])if(!Number.isInteger(S[k])||S[k]<0)S[k]=0;
 let C=[],cov=[],D=[],si=0,Hs=[],st='play',t=0,fx=[],cu=-1,lit=Array(10).fill(0),mel=[],rp=null,sh=null,lt=now(),overT=0,flip=0,cardT=0,from=null,chain=0;
-function place(l){C=[];LAY[l].forEach((row,j)=>row.forEach(x=>C.push({x,j,r:0,on:1,i:C.length})));cov=C.map(c=>C.reduce((m,q)=>q.j===c.j+1&&Math.abs(q.x-c.x)<.99?m|1<<q.i:m,0));}
+const cards=l=>{const C=[];LAY[l].forEach((row,j)=>row.forEach(x=>C.push({x,j,r:0,on:1,i:C.length})));return C;},covers=C=>C.map(c=>C.reduce((m,q)=>q.j===c.j+1&&Math.abs(q.x-c.x)<.99?m|1<<q.i:m,0));
+function place(l){C=cards(l);cov=covers(C);}
 // 解けるかどうか (札の残り・山札の位置・いまの数 で枝分かれを調べる)
-function solve(rs,dk){const seen=new Set();let n=0;const go=(m,s,c)=>{if(!m)return true;if(++n>30000)return false;const k=m*4096+s*16+c;if(seen.has(k))return false;seen.add(k);for(let i=0;i<rs.length;i++)if(m>>i&1&&!(cov[i]&m)&&Math.abs(rs[i]-c)===1&&go(m&~(1<<i),s,rs[i]))return true;return s<dk.length&&go(m,s+1,dk[s]);};return go(2**rs.length-1,1,dk[0]);}
-function deal(){const l=S.won%LAY.length,nd=Math.max(11,18-Math.floor(S.won/2));place(l);let rs,dk,ok=0;for(let q=0;q<200&&!ok;q++){const b=[],nq=nd+(q>>3);while(b.length<C.length+nq)for(let r=0;r<10;r++)b.push(r);for(let i=b.length-1;i>0;i--){const j=R()*(i+1)|0;[b[i],b[j]]=[b[j],b[i]];}rs=b.slice(0,C.length);dk=b.slice(C.length,C.length+nq);ok=solve(rs,dk);}
-  if(!ok){rs=C.map((_,i)=>i%10);dk=Array.from({length:40},(_,i)=>(i*3)%10);}S.g={l,rs,dk,h:[]};db.set(S);load();}
-function load(){const g=S.g;place(g.l);C.forEach((c,i)=>{c.r=g.rs[i];});D=g.dk;Hs=[];si=1;chain=0;for(const m of g.h){if(m<0)si++;else C[m].on=0;Hs.push(m);}st='play';cu=-1;fx=[];rp=null;from=null;recount();PK.cut();PK.listen(false);PK.hint(S.won||Hs.length?'':'Take a card <b>one step</b> up or down from yours. Clear them all.');if(!C.some(c=>c.on))win(1);ui();}
+function solve(rs,dk,cov,m0=2**rs.length-1,s0=1,c0=dk[0],cap=16000){const seen=new Set();let n=0;const go=(m,s,c)=>{if(!m)return true;if(++n>cap)return false;const k=m*4096+s*16+c;if(seen.has(k))return false;seen.add(k);for(let i=0;i<rs.length;i++)if(m>>i&1&&!(cov[i]&m)&&Math.abs(rs[i]-c)===1&&go(m&~(1<<i),s,rs[i]))return true;return s<dk.length&&go(m,s+1,dk[s]);};return go(m0,s0,c0);}
+// 次の配りを探す。1回ずつ試せるようにして、勝った後の曲の間に少しずつ進める (画面が止まらないように)
+let pre=null;const plan=()=>({w:S.won,l:S.won%LAY.length,q:0,ok:0});
+function attempt(p){const cv=covers(cards(p.l)),N=cv.length,b=[],nq=Math.max(11,18-Math.floor(p.w/2))+(p.q>>3);while(b.length<N+nq)for(let r=0;r<10;r++)b.push(r);for(let i=b.length-1;i>0;i--){const j=R()*(i+1)|0;[b[i],b[j]]=[b[j],b[i]];}p.q++;const rs=b.slice(0,N),dk=b.slice(N,N+nq);if(p.w<3&&!rs.some((r,i)=>!cv[i]&&Math.abs(r-dk[0])===1))return;if(solve(rs,dk,cv)){p.ok=1;p.rs=rs;p.dk=dk;}}
+function deal(){const p=pre&&pre.w===S.won?pre:plan();pre=null;while(!p.ok&&p.q<250)attempt(p);const N=cards(p.l).length;if(!p.ok){p.rs=Array.from({length:N},(_,i)=>i%10);p.dk=Array.from({length:40},(_,i)=>(i*3)%10);}S.g={l:p.l,rs:p.rs,dk:p.dk,h:[]};db.set(S);load();}
+function load(){const g=S.g;place(g.l);C.forEach((c,i)=>{c.r=g.rs[i];});D=g.dk;Hs=[];si=1;chain=0;for(const m of g.h){if(m<0)si++;else C[m].on=0;Hs.push(m);}st='play';cu=-1;fx=[];rp=null;from=null;recount();PK.cut();PK.listen(false);PK.hint(S.won||Hs.length?'':'Take a card <b>one step</b> up or down from yours. Clear them all.');if(!C.some(c=>c.on))win(1);else stuck();ui();}
 const cur=()=>{const m=Hs[Hs.length-1];return m==null?D[0]:m<0?D[si-1]:C[m].r;},mask=()=>C.reduce((m,c)=>c.on?m|1<<c.i:m,0),free=c=>c.on&&!(cov[c.i]&mask()),can=c=>free(c)&&Math.abs(c.r-cur())===1;
 function recount(){chain=0;for(let i=Hs.length-1;i>=0&&Hs[i]>=0;i--)chain++;}
 const px=c=>X0+c.x*CW,py=c=>Y0+(5-LAY[S.g.l].length)*12+c.j*DY,HX=236,HY=404,DX=112;
@@ -43,17 +46,19 @@ function take(c){if(!can(c)){if(!c.on)return;sh={i:c.i,t:.4};PK.sound('wood',fre
   c.on=0;Hs.push(c.i);chain++;cu=-1;from={x:px(c),y:py(c),t:0,r:c.r};lit[c.r]=1;const p=SC[c.r],a=now();PK.note(PK.keyOf(c.r),'mallet',p,{vel:.33,color:PK.rgb(COL[c.r])});if(chain>1)PK.sound('soft',[48,53,55,48][(chain>>1)&3],{vel:.09+Math.min(chain,8)*.008,dur:.4});if(chain>3)PK.sound('glass',p+12,{vel:.09,at:a+70});if(chain>6)PK.sound('pluck',p-12,{vel:.12});
   for(let i=0;i<8;i++)fx.push({x:px(c)+21,y:py(c)+31,vx:(R()-.5)*150,vy:-40-R()*110,g:300,l:.7,c:COL[c.r]});if(chain>S.best)S.best=chain;if(chain%5===0)fx.push({x:195,y:352,vy:-16,l:1.4,s:chain+' in a row'});PK.hint('');save();ui();if(!C.some(q=>q.on))win();else stuck();}
 function draw1(){if(si>=D.length){sh={i:-1,t:.4};PK.sound('wood',45,{vel:.12});stuck();return;}si++;Hs.push(-1);chain=0;cu=-1;flip=1;from={x:DX,y:HY,t:0,r:D[si-1],b:1};lit[D[si-1]]=1;PK.sound('hush',0,{vel:.11,dur:.07});PK.note(PK.keyOf(D[si-1]),'soft',SC[D[si-1]],{vel:.17,color:PK.rgb(COL[D[si-1]])});save();ui();stuck();}
-function stuck(){if(si>=D.length&&!C.some(can))PK.hint('No more steps. <b>Undo</b>, or <b>Restart</b> this deal.');}
+function stuck(){if(C.some(can))return;if(si<D.length){if(S.won<2)PK.hint('No step to take? Turn over the <b>pile</b>.');}else PK.hint('No more steps. <b>Undo</b>, or <b>Restart</b> this deal.');}
 function undo(){if(!Hs.length||st!=='play')return;const m=Hs.pop();if(m<0)si--;else C[m].on=1;recount();cu=-1;from=null;PK.sound('soft',SC[cur()]-12,{vel:.12,dur:.15});PK.hint('');save();ui();}
 function win(q){st='win';overT=now();if(!q){S.won++;db.set(S);}mel=[...Hs.filter(m=>m>=0).map(m=>C[m].r)];rp={i:0,w:.7};for(let i=0;i<mel.length;i++)fx.push({bird:mel[i],x:60+R()*270,y:380,d:.7+i*.16,l:3+i*.16,s0:R()*6});PK.hint('<b>Cleared!</b> This is the tune you made. Touch for the next deal.');ui();}
 function press(o){lt=now();PK.listen(true);
   if(st==='win'){if(now()-overT>1500)deal();return;}
-  if(o.x!=null){if(o.y>HY-12&&o.y<HY+CH*1.3+12&&o.x<HX-10){draw1();return;}let b=null;for(const c of C)if(c.on&&o.x>=px(c)-1&&o.x<=px(c)+CW+1&&o.y>=py(c)-2&&o.y<=py(c)+CH+2&&(!b||c.j>b.j))b=c;if(b)take(b);return;}
+  if(o.x!=null){if(o.y>HY-12&&o.y<HY+CH*1.3+12&&o.x<DX+CW*1.3+10){draw1();return;}let b=null;for(const c of C)if(c.on&&o.x>=px(c)-1&&o.x<=px(c)+CW+1&&o.y>=py(c)-2&&o.y<=py(c)+CH+2&&(!b||c.j>b.j))b=c;if(b)take(b);return;}
   if(o.id==='space'){if(cu>=0&&C[cu].on)take(C[cu]);else draw1();return;}
   if(o.id==='left'||o.id==='right'){const L=C.filter(can).sort((a,b)=>a.x-b.x||a.j-b.j);if(!L.length){PK.sound('wood',45,{vel:.1});return;}const i=L.findIndex(c=>c.i===cu);cu=L[i<0?0:(i+(o.id==='left'?L.length-1:1))%L.length].i;PK.sound('wood',SC[C[cu].r],{vel:.1});return;}
-  const d=PK.degOf(o.k);if(d>9){draw1();return;}const L=C.filter(c=>c.r===d&&free(c)),b=L.find(can)||L[0];if(b)take(b);else PK.sound('wood',45,{vel:.1});}
+  const d=PK.degOf(o.k);if(d>9){if(si>=D.length&&!C.some(can))undo();else draw1();return;}const L=C.filter(c=>c.r===d&&free(c)),M=L.filter(can),b=M.find(c=>c.i===cu)||(M.length>1&&M.find(c=>solve(S.g.rs,D,cov,mask()&~(1<<c.i),si,c.r,6000)))||M[0]||L[0];      // 同じ数が2枚取れる時は、選んである札か、先へ続く方
+  if(b)take(b);else PK.sound('wood',45,{vel:.1});}
 function step(dt){t+=dt;for(const f of fx){f.l-=dt;if(f.bird!=null){f.d-=dt;continue;}f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;if(f.g)f.vy+=f.g*dt;}fx=fx.filter(f=>f.l>0);for(let i=0;i<10;i++)lit[i]*=Math.exp(-dt*5);if(from){from.t+=dt*5;if(from.t>=1)from=null;}if(sh){sh.t-=dt;if(sh.t<=0)sh=null;}
   if(now()-lt>60000&&!rp){lt=1e15;PK.listen(false);}
+  if(st==='win'&&now()-overT>300){if(!pre)pre=plan();if(!pre.ok&&pre.q<250&&(pre.f=(pre.f|0)+1)%6===0)attempt(pre);}
   if(rp){rp.w-=dt;if(rp.w<=0){const r=mel[rp.i];PK.note(PK.keyOf(r),'mallet',SC[r],{vel:.28,color:PK.rgb(COL[r])});if(rp.i%4===0)PK.sound('soft',[48,53,55,48][(rp.i>>2)&3],{vel:.15,dur:.7});lit[r]=1;rp.i++;rp.w+=.16;if(rp.i>=mel.length){PK.sound('glass',84,{vel:.14,at:now()+180});rp=null;}}}}
 function halt(){PK.cut();PK.listen(false);rp=null;}
 const G=PK.game({title:'SOLO',palette:['2f6f6a','fff4dc','163c3a','f4a83a','ffffff'],ink:'fff4dc',hint:'',w:W,h:H,hintRoom:0,
