@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>LANTERN</title>
+<meta name="theme-color" content="#10243a">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LANTERN">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// LANTERN — 一筆書き。灯りをたどって、張られた糸を全部1回ずつ通る。灯りごとに音があり、通った順がそのまま曲になる。
+//   問題は「先に1本の道を歩かせ、歩いた所に糸を張る」ので必ず解ける。1つ戻る = 直前の灯りへ戻る。番号ごとに同じ問題。
+const $=PK.$,db=PK.store('ponkey_lantern_v01'),S=db.get({lv:1});if(!Number.isInteger(S.lv)||S.lv<1)S.lv=1;
+const W=390,H=560,N=PK.scale(57,[0,2,4,7,9]),COL=['#ffb347','#ff8a66','#ffd76a','#ff9fb0','#f6c0ff','#9fe0ff'];
+let V=[],E=[],way=[],used=[],sol=[],st='play',t=0,doneT=0,drag=null,gen=0,shown=1,spark=[],sway=[],tip=null,playI=-1,bad=-9;
+const eid=(a,b)=>E.findIndex(e=>(e[0]===a&&e[1]===b)||(e[0]===b&&e[1]===a));
+const segD=(p,a,b)=>{const dx=b.x-a.x,dy=b.y-a.y,u=PK.clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy),0,1);return Math.hypot(p.x-a.x-dx*u,p.y-a.y-dy*u);};
+const cross=(a,b,c,d)=>{const f=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);return f(a,b,c)*f(a,b,d)<0&&f(c,d,a)*f(c,d,b)<0;};
+function make(n){                               // n 番の問題
+  const nv=Math.min(13,4+Math.floor(n*.6)),ne=Math.min(24,nv+1+Math.floor(n*.55));let best=null;
+  for(let s=0;s<60;s++){const r=PK.rnd(n*4177+s*131+7),v=[];let g=0;while(v.length<nv&&g++<900){const p={x:48+r()*(W-96),y:52+r()*(H-104)};if(v.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>(nv>9?82:98)))v.push(p);}if(v.length<nv)continue;
+    const e=[],path=[r()*nv|0];const ok=(a,b)=>a!==b&&!e.some(q=>(q[0]===a&&q[1]===b)||(q[0]===b&&q[1]===a))&&v.every((p,i)=>i===a||i===b||segD(p,v[a],v[b])>30)&&!e.some(q=>q[0]!==a&&q[0]!==b&&q[1]!==a&&q[1]!==b&&cross(v[a],v[b],v[q[0]],v[q[1]]))&&Math.hypot(v[a].x-v[b].x,v[a].y-v[b].y)<250;
+    while(e.length<ne){const a=path.at(-1),c=v.map((_,i)=>i).filter(i=>ok(a,i));if(!c.length)break;const fr=c.filter(i=>!path.includes(i)),q=fr.length&&r()<.6?fr:c;const b=q[r()*q.length|0];e.push([a,b]);path.push(b);}
+    const seen=new Set(path).size,sc=e.length+(seen===nv?6:0);if(!best||sc>best.sc)best={v,e,path,sc,seen};if(e.length>=ne&&seen===nv)break;}
+  const ix=[...new Set(best.path)].sort((a,b)=>best.v[b].y-best.v[a].y),mp=new Map(ix.map((o,i)=>[o,i]));return{v:ix.map(i=>best.v[i]),e:best.e.map(q=>[mp.get(q[0]),mp.get(q[1])]),p:best.path.map(i=>mp.get(i))};}
+function level(){gen++;shown=S.lv;const m=make(S.lv);V=m.v.map((p,i)=>({...p,n:i,g:0,c:COL[i%COL.length]}));E=m.e.map(e=>[...e]);sol=m.p;used=E.map(()=>0);sway=E.map(()=>0);way=[];st='play';drag=null;tip=null;playI=-1;PK.hint(S.lv===1?'Light every string, each one <b>once</b>, without lifting your path.':'Puzzle '+S.lv+'. '+E.length+' strings.');ui();}
+const pitch=i=>N(Math.round(i*11/Math.max(6,V.length-1)));
+function ring(i,vel=.7,at){PK.note(i%16,'glass',pitch(i)+12,{vel:vel*.7,at,color:PK.rgb(V[i].c)});PK.sound('mallet',pitch(i),{vel:vel*.6,at});V[i].g=1;}
+const can=i=>{if(!way.length)return true;const e=eid(way.at(-1),i);return e>=0&&!used[e];};
+function go(i){
+  if(st!=='play'||i==null||!V[i])return false;if(!way.length){way=[i];ring(i);ui();return true;}
+  const a=way.at(-1);if(a===i)return false;const e=eid(a,i);
+  if(e>=0&&!used[e]){used[e]=t||.001;sway[e]=1;way.push(i);ring(i);for(let k=0;k<6;k++)spark.push({x:V[i].x,y:V[i].y,vx:(Math.random()-.5)*110,vy:-Math.random()*90,l:1,c:V[i].c});if(used.every(u=>u))win();else if(!V.some((_,j)=>j!==i&&can(j)))stuck();ui();return true;}
+  if(way.length>1&&way.at(-2)===i){back1();return true;}
+  return false;}
+function back1(){if(st!=='play'||!way.length)return;if(way.length===1){way=[];ui();return;}const b=way.pop(),a=way.at(-1);used[eid(a,b)]=0;PK.sound('wood',60,{vel:.25});ui();}
+function stuck(){bad=t;PK.sound('soft',50,{vel:.4,dur:.3});PK.hint('No way on from here. <b>Step back</b>, or start from another lantern.');}
+function win(){st='won';doneT=performance.now()+900+way.length*170;const g=gen,now=performance.now()+700;PK.hint('Every string is lit. This was your tune.');const w=way.slice();S.lv++;db.set(S);
+  w.forEach((v,i)=>{const at=now+i*170;PK.note(v%16,'glass',pitch(v)+12,{at,vel:.45,color:PK.rgb(V[v].c)});PK.sound('pluck',pitch(v),{at,vel:.45});if(i%4===0)PK.sound('bass',pitch(v)-24,{at,vel:.4});setTimeout(()=>{if(g===gen){V[v].g=1;playI=i;}},at-performance.now());});
+  setTimeout(()=>{if(g===gen){for(const v of V)for(let k=0;k<4;k++)spark.push({x:v.x,y:v.y,vx:(Math.random()-.5)*60,vy:-40-Math.random()*60,l:1.6,c:v.c});[0,2,4].forEach(d=>PK.sound('soft',N(d+3),{vel:.35,dur:1.4}));PK.hint('Lovely. Touch for the next sky.');}},doneT-performance.now()-100);}
+const hitV=(x,y,r)=>{let b=null,bd=r;V.forEach((v,i)=>{const d=Math.hypot(v.x-x,v.y-y);if(d<bd){bd=d;b=i;}});return b;};
+function press(o){if(st==='won'){if(performance.now()>doneT)level();return;}if(o.k!=null){if(o.k<V.length)go(o.k);return;}const i=hitV(o.x,o.y,40);drag=o.id;tip=[o.x,o.y];if(i!=null&&i!==way.at(-1)){if(!go(i)&&way.length===1){way=[];go(i);}}}
+function move(o){if(o.id!==drag||st!=='play')return;tip=[o.x,o.y];const i=hitV(o.x,o.y,28);if(i!=null&&i!==way.at(-1))go(i);}
+function release(o){if(o.id===drag){drag=null;tip=null;}}
+function step(dt){t+=dt;for(const v of V)v.g*=Math.exp(-dt*2.6);sway=sway.map(s=>s*Math.exp(-dt*2.2));spark=spark.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=40*dt;p.l-=dt;return p.l>0;});}
+const G=PK.game({title:'LANTERN',palette:['10243a','1f3f5c','0a1626','ffb347','f4ead2'],ink:'f4ead2',hint:'',w:W,h:H,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><div style="display:flex;gap:18px"><button class="txt" id="re">Clear</button><button class="pill" id="bk" style="background:#ffb347;color:#10243a">Step back</button></div></div>`,
+  press,move,release,step,back,draw,stop(){PK.cut();level();},led:k=>st==='play'&&k<V.length&&can(k)?PK.rgb(V[k].c).map(v=>v*.12):null});
+$('re').onclick=()=>{if(st!=='play')return;way=[];used.fill(0);ui();};$('bk').onclick=()=>{PK.audio();back1();};document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();drag=null;}});
+function ui(){const l=used.filter(u=>!u).length;$('sc').textContent=l;$('b').textContent=(l===1?'string':'strings')+' left';}
+const sr=PK.rnd(5),SKY=Array.from({length:60},()=>[sr(),sr()]);
+function back(g,v,time){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#0b1a30');s.addColorStop(.6,'#1f4560');s.addColorStop(1,'#2c5a64');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);g.fillStyle='#fff';for(let i=0;i<60;i++){g.globalAlpha=.25+.3*Math.sin(time*1.1+i*1.7);g.beginPath();g.arc(SKY[i][0]*v.W,SKY[i][1]*v.H*.8,.8+(i%3)*.35,0,7);g.fill();}g.globalAlpha=1;
+  for(const[c,h,a]of[['#17364a',70,.013],['#0f2636',38,.021]]){g.fillStyle=c;g.beginPath();g.moveTo(0,v.H);for(let x=0;x<=v.W+12;x+=12)g.lineTo(x,v.H-h-Math.sin(x*a+h)*18-Math.sin(x*a*2.7)*7);g.lineTo(v.W+12,v.H);g.fill();}}
+function draw(g,vw,time){
+  const pos=i=>({x:V[i].x+Math.sin(time*.8+i*1.3)*2,y:V[i].y+Math.cos(time*.7+i)*2});g.lineCap='round';
+  E.forEach((e,i)=>{const a=pos(e[0]),b=pos(e[1]),L=Math.hypot(a.x-b.x,a.y-b.y),sg=6+L*.035+Math.sin(time*22)*9*sway[i],mx=(a.x+b.x)/2,my=(a.y+b.y)/2+sg*1.6;const p=()=>{g.beginPath();g.moveTo(a.x,a.y);g.quadraticCurveTo(mx,my,b.x,b.y);g.stroke();};
+    if(used[i]){g.strokeStyle='#ffb34733';g.lineWidth=11;p();g.strokeStyle='#ffc566';g.lineWidth=3.6;p();for(let j=1;j<L/26;j++){const u=j/(L/26),x=(1-u)**2*a.x+2*u*(1-u)*mx+u*u*b.x,y=(1-u)**2*a.y+2*u*(1-u)*my+u*u*b.y;g.fillStyle='#fff3cf';g.globalAlpha=.6+.4*Math.sin(time*5+j*2+i);g.beginPath();g.arc(x,y+3,2.6,0,7);g.fill();}g.globalAlpha=1;}
+    else{const av=st==='play'&&way.length&&(e[0]===way.at(-1)||e[1]===way.at(-1));g.strokeStyle=av?'#d6ecf5':'#8fb3c4';g.globalAlpha=av?.95:.5;g.lineWidth=av?3:2.2;p();g.globalAlpha=1;}});
+  if(tip&&way.length&&st==='play'){const a=pos(way.at(-1));g.strokeStyle='#ffc56688';g.lineWidth=3;g.setLineDash([2,8]);g.beginPath();g.moveTo(a.x,a.y);g.lineTo(...tip);g.stroke();g.setLineDash([]);}
+  V.forEach((v,i)=>{const p=pos(i),on=way.includes(i),cur=way.at(-1)===i&&st==='play',lit=Math.max(v.g,on?.55:.12),r=17+v.g*4,av=st==='play'&&way.length&&can(i);
+    const q=g.createRadialGradient(p.x,p.y,4,p.x,p.y,34+36*lit);q.addColorStop(0,v.c+(lit>.5?'aa':'44'));q.addColorStop(1,v.c+'00');g.fillStyle=q;g.beginPath();g.arc(p.x,p.y,34+36*lit,0,7);g.fill();
+    if(cur){g.strokeStyle='#fff6dc';g.lineWidth=2.5;g.beginPath();g.arc(p.x,p.y,r+8+Math.sin(time*5)*2,0,7);g.stroke();}else if(av){g.strokeStyle='#d6ecf5';g.globalAlpha=.55;g.lineWidth=1.6;g.beginPath();g.arc(p.x,p.y,r+6,0,7);g.stroke();g.globalAlpha=1;}
+    g.fillStyle='#3a2a24';g.beginPath();g.roundRect(p.x-7,p.y-r-4,14,5,2);g.roundRect(p.x-7,p.y+r-1,14,5,2);g.fill();g.fillStyle=PK.mix('#4a6478',v.c,on||v.g>.1?1:.38);g.beginPath();g.ellipse(p.x,p.y,r*1.06,r,0,0,7);g.fill();g.fillStyle='#fff6dc';g.globalAlpha=.10+.75*lit;g.beginPath();g.ellipse(p.x,p.y,r*.5,r*.62,0,0,7);g.fill();g.globalAlpha=1;
+    g.strokeStyle='#3a2a2444';g.lineWidth=1.3;for(const d of[.5,.95]){g.beginPath();g.ellipse(p.x,p.y,r*1.06*d,r,0,0,7);g.stroke();}g.strokeStyle='#ff8a66';g.lineWidth=2;g.beginPath();g.moveTo(p.x,p.y+r+4);g.quadraticCurveTo(p.x+Math.sin(time*2+i)*3,p.y+r+9,p.x+Math.sin(time*2+i)*4,p.y+r+14);g.stroke();});
+  for(const p of spark){g.globalAlpha=Math.min(1,p.l);g.fillStyle=p.c;g.beginPath();g.arc(p.x,p.y,2.2,0,7);g.fill();}g.globalAlpha=1;
+  PK.grain(g,W,H,.05);
+}
+level();
+</script>
+</body>
+</html>
