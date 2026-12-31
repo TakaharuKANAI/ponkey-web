@@ -63,7 +63,8 @@ function step(dt){
   t+=dt;for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;if(f.g)f.vy+=f.g*dt;}fx=fx.filter(f=>f.l>0);for(const r of rip)r.l-=dt;rip=rip.filter(r=>r.l>0);for(let i=0;i<8;i++)lit[i]*=Math.exp(-dt*5);sg*=Math.exp(-dt*3);
   if(now()-lt>40000&&PK.listening!==0&&!tune&&st!=='rise'){lt=1e15;PK.listen(false);}
   big+=((st==='play'?1:0)-big)*Math.min(1,dt*4);if(dg){dg.t+=dt;if(dg.t>.3)dug();}
-  if(st==='dig'&&F){F.t+=dt;tick-=dt;if(tick<=0&&F.y>200)tick=ping(F.x,F.y);}
+  if(st==='dig'&&F){F.t+=dt;tick-=dt;const[q,d]=near(F.x,F.y),o=q&&d<hit()?q:null;if(o!==F.on){F.on=o;if(o)tick=0;}      // 真上に入った瞬間に鳴らす (速く動かしても通り過ぎない)
+    if(tick<=0&&F.y>200)tick=ping(F.x,F.y);}
   if(st==='rise'){wait-=dt;if(wait<=0){st='play';sing(.9);PK.hint('<b>'+C().nm+'</b> is up! Now play the bones.');ui();}}
   if(tune){tune.w-=dt;if(tune.w<=0){const n=C().tn[tune.i%16];if(n>=0)hitBone(n);tune.i++;tune.w+=.23;if(tune.i>=16)tune=null;}}}
 function halt(){PK.cut();PK.listen(false);F=null;tune=null;if(dg)dg=null;if(st==='rise'){st='play';PK.hint('<b>'+C().nm+'</b> is up! Now play the bones.');ui();}}

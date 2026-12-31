@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SOLO</title>
+<meta name="theme-color" content="#2f6f6a">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SOLO">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// SOLO — カードのひとり遊び。いまの札の「となりの数」(1つ上か1つ下) だけ取れる。数 = 音の高さ (1〜10 = ド〜ミ) なので、取った順がそのまま音階をなめらかに上り下りする旋律になる。
+//   取れる札がなければ山札をめくる。山札が尽きる前に全部取れば勝ち。最後に、自分が作った旋律が通して鳴る。長く続けて取るほど伴奏がふえる。
+//   どの配りも必ず解ける (配る時に solve() で確かめている)。札は全部おもて向きで、Undo は何回でも。途中でやめても続きから。
+//   鍵は音そのもの: 低い方から10鍵 = 1〜10 の札を取る、残りの6鍵 = 山札。矢印で札を選び、Space で取る (選んでいなければ山札)。
+const $=PK.$,db=PK.store('ponkey_solo_v01'),W=390,H=560,R=Math.random,now=()=>performance.now(),SC=[60,62,64,65,67,69,71,72,74,76],CW=42,CH=62,X0=6,Y0=52,DY=43,
+COL=['#e8604c','#f0843a','#f4a83a','#e8c83c','#9cc048','#4eb07a','#3fa8b0','#4a86cc','#7a6cc8','#b85aa8'];
+// 並べ方: 段ごとの x (札の幅が 1)。下の段の札が少しでも重なっていると取れない
+const LAY=[[[1,4,7],[.5,1.5,3.5,4.5,6.5,7.5],[0,1,2,3,4,5,6,7,8]],[[4],[3.5,4.5],[3,4,5],[2.5,3.5,4.5,5.5],[2,3,4,5,6],[1.5,2.5,3.5,4.5,5.5,6.5]],[[3,4,5],[2.5,3.5,4.5,5.5],[2,3,4,5,6],[2.5,3.5,4.5,5.5],[1,3,4,5,7]],[[0,4,8],[0,1,3.5,4.5,7,8],[.5,3,4,5,7.5],[0,1,2.5,3.5,4.5,5.5,7,8]],[[2,6],[1.5,2.5,5.5,6.5],[1,2,3,5,6,7],[.5,1.5,2.5,3.5,4.5,5.5,6.5,7.5]]];
+const S=db.get({won:0,best:0,g:null});for(const k of['won','best'])if(!Number.isInteger(S[k])||S[k]<0)S[k]=0;
+let C=[],cov=[],D=[],si=0,Hs=[],st='play',t=0,fx=[],cu=-1,lit=Array(10).fill(0),mel=[],rp=null,sh=null,lt=now(),overT=0,flip=0,cardT=0,from=null,chain=0;
+function place(l){C=[];LAY[l].forEach((row,j)=>row.forEach(x=>C.push({x,j,r:0,on:1,i:C.length})));cov=C.map(c=>C.reduce((m,q)=>q.j===c.j+1&&Math.abs(q.x-c.x)<.99?m|1<<q.i:m,0));}
+// 解けるかどうか (札の残り・山札の位置・いまの数 で枝分かれを調べる)
+function solve(rs,dk){const seen=new Set();let n=0;const go=(m,s,c)=>{if(!m)return true;if(++n>30000)return false;const k=m*4096+s*16+c;if(seen.has(k))return false;seen.add(k);for(let i=0;i<rs.length;i++)if(m>>i&1&&!(cov[i]&m)&&Math.abs(rs[i]-c)===1&&go(m&~(1<<i),s,rs[i]))return true;return s<dk.length&&go(m,s+1,dk[s]);};return go(2**rs.length-1,1,dk[0]);}
+function deal(){const l=S.won%LAY.length,nd=Math.max(11,18-Math.floor(S.won/2));place(l);let rs,dk,ok=0;for(let q=0;q<200&&!ok;q++){const b=[],nq=nd+(q>>3);while(b.length<C.length+nq)for(let r=0;r<10;r++)b.push(r);for(let i=b.length-1;i>0;i--){const j=R()*(i+1)|0;[b[i],b[j]]=[b[j],b[i]];}rs=b.slice(0,C.length);dk=b.slice(C.length,C.length+nq);ok=solve(rs,dk);}
+  if(!ok){rs=C.map((_,i)=>i%10);dk=Array.from({length:40},(_,i)=>(i*3)%10);}S.g={l,rs,dk,h:[]};db.set(S);load();}
+function load(){const g=S.g;place(g.l);C.forEach((c,i)=>{c.r=g.rs[i];});D=g.dk;Hs=[];si=1;chain=0;for(const m of g.h){if(m<0)si++;else C[m].on=0;Hs.push(m);}st='play';cu=-1;fx=[];rp=null;from=null;recount();PK.cut();PK.listen(false);PK.hint(S.won||Hs.length?'':'Take a card <b>one step</b> up or down from yours. Clear them all.');if(!C.some(c=>c.on))win(1);ui();}
+const cur=()=>{const m=Hs[Hs.length-1];return m==null?D[0]:m<0?D[si-1]:C[m].r;},mask=()=>C.reduce((m,c)=>c.on?m|1<<c.i:m,0),free=c=>c.on&&!(cov[c.i]&mask()),can=c=>free(c)&&Math.abs(c.r-cur())===1;
+function recount(){chain=0;for(let i=Hs.length-1;i>=0&&Hs[i]>=0;i--)chain++;}
+const px=c=>X0+c.x*CW,py=c=>Y0+(5-LAY[S.g.l].length)*12+c.j*DY,HX=236,HY=404,DX=112;
+function save(){S.g.h=Hs.slice();db.set(S);}
+function take(c){if(!can(c)){if(!c.on)return;sh={i:c.i,t:.4};PK.sound('wood',free(c)?55:48,{vel:.12});return;}
+  c.on=0;Hs.push(c.i);chain++;cu=-1;from={x:px(c),y:py(c),t:0,r:c.r};lit[c.r]=1;const p=SC[c.r],a=now();PK.note(PK.keyOf(c.r),'mallet',p,{vel:.33,color:PK.rgb(COL[c.r])});if(chain>1)PK.sound('soft',[48,53,55,48][(chain>>1)&3],{vel:.09+Math.min(chain,8)*.008,dur:.4});if(chain>3)PK.sound('glass',p+12,{vel:.09,at:a+70});if(chain>6)PK.sound('pluck',p-12,{vel:.12});
+  for(let i=0;i<8;i++)fx.push({x:px(c)+21,y:py(c)+31,vx:(R()-.5)*150,vy:-40-R()*110,g:300,l:.7,c:COL[c.r]});if(chain>S.best)S.best=chain;if(chain%5===0)fx.push({x:195,y:352,vy:-16,l:1.4,s:chain+' in a row'});PK.hint('');save();ui();if(!C.some(q=>q.on))win();else stuck();}
+function draw1(){if(si>=D.length){sh={i:-1,t:.4};PK.sound('wood',45,{vel:.12});stuck();return;}si++;Hs.push(-1);chain=0;cu=-1;flip=1;from={x:DX,y:HY,t:0,r:D[si-1],b:1};lit[D[si-1]]=1;PK.sound('hush',0,{vel:.11,dur:.07});PK.note(PK.keyOf(D[si-1]),'soft',SC[D[si-1]],{vel:.17,color:PK.rgb(COL[D[si-1]])});save();ui();stuck();}
+function stuck(){if(si>=D.length&&!C.some(can))PK.hint('No more steps. <b>Undo</b>, or <b>Restart</b> this deal.');}
+function undo(){if(!Hs.length||st!=='play')return;const m=Hs.pop();if(m<0)si--;else C[m].on=1;recount();cu=-1;from=null;PK.sound('soft',SC[cur()]-12,{vel:.12,dur:.15});PK.hint('');save();ui();}
+function win(q){st='win';overT=now();if(!q){S.won++;db.set(S);}mel=[...Hs.filter(m=>m>=0).map(m=>C[m].r)];rp={i:0,w:.7};for(let i=0;i<mel.length;i++)fx.push({bird:mel[i],x:60+R()*270,y:380,d:.7+i*.16,l:3+i*.16,s0:R()*6});PK.hint('<b>Cleared!</b> This is the tune you made. Touch for the next deal.');ui();}
+function press(o){lt=now();PK.listen(true);
+  if(st==='win'){if(now()-overT>1500)deal();return;}
+  if(o.x!=null){if(o.y>HY-12&&o.y<HY+CH*1.3+12&&o.x<HX-10){draw1();return;}let b=null;for(const c of C)if(c.on&&o.x>=px(c)-1&&o.x<=px(c)+CW+1&&o.y>=py(c)-2&&o.y<=py(c)+CH+2&&(!b||c.j>b.j))b=c;if(b)take(b);return;}
+  if(o.id==='space'){if(cu>=0&&C[cu].on)take(C[cu]);else draw1();return;}
+  if(o.id==='left'||o.id==='right'){const L=C.filter(can).sort((a,b)=>a.x-b.x||a.j-b.j);if(!L.length){PK.sound('wood',45,{vel:.1});return;}const i=L.findIndex(c=>c.i===cu);cu=L[i<0?0:(i+(o.id==='left'?L.length-1:1))%L.length].i;PK.sound('wood',SC[C[cu].r],{vel:.1});return;}
+  const d=PK.degOf(o.k);if(d>9){draw1();return;}const L=C.filter(c=>c.r===d&&free(c)),b=L.find(can)||L[0];if(b)take(b);else PK.sound('wood',45,{vel:.1});}
+function step(dt){t+=dt;for(const f of fx){f.l-=dt;if(f.bird!=null){f.d-=dt;continue;}f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;if(f.g)f.vy+=f.g*dt;}fx=fx.filter(f=>f.l>0);for(let i=0;i<10;i++)lit[i]*=Math.exp(-dt*5);if(from){from.t+=dt*5;if(from.t>=1)from=null;}if(sh){sh.t-=dt;if(sh.t<=0)sh=null;}
+  if(now()-lt>60000&&!rp){lt=1e15;PK.listen(false);}
+  if(rp){rp.w-=dt;if(rp.w<=0){const r=mel[rp.i];PK.note(PK.keyOf(r),'mallet',SC[r],{vel:.28,color:PK.rgb(COL[r])});if(rp.i%4===0)PK.sound('soft',[48,53,55,48][(rp.i>>2)&3],{vel:.15,dur:.7});lit[r]=1;rp.i++;rp.w+=.16;if(rp.i>=mel.length){PK.sound('glass',84,{vel:.14,at:now()+180});rp=null;}}}}
+function halt(){PK.cut();PK.listen(false);rp=null;}
+const G=PK.game({title:'SOLO',palette:['2f6f6a','fff4dc','163c3a','f4a83a','ffffff'],ink:'fff4dc',hint:'',w:W,h:H,hintRoom:0,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><div style="display:flex;gap:14px"><button class="txt" id="un">Undo</button><button class="txt" id="re">Restart</button><button class="txt" id="nw" style="white-space:nowrap">New deal</button></div></div>`,
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#3a8078');s.addColorStop(1,'#1f5450');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt();},led:k=>{const d=PK.degOf(k);if(st==='win')return d<10?PK.rgb(COL[d]).map(v=>v*(.05+lit[d]*.5)):null;if(d>9)return si<D.length?[60,54,44]:null;const L=C.filter(c=>c.r===d&&free(c));return L.length?PK.rgb(COL[d]).map(v=>v*((L.some(can)?.42:.05)+lit[d]*.3)):null;}});
+$('un').onclick=()=>{lt=now();undo();};$('re').onclick=()=>{lt=now();if(st==='win')return;S.g.h=[];db.set(S);load();};$('nw').onclick=()=>{lt=now();deal();};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();});
+function ui(){$('sc').textContent=C.filter(c=>c.on).length;$('b').textContent='left  won '+S.won;$('un').style.opacity=Hs.length&&st==='play'?1:.35;}
+function bird(g,x,y,s,c,fl,op){g.save();g.translate(x,y);g.scale(s,s);g.fillStyle=c;g.beginPath();g.ellipse(0,0,10,8,-.15,0,7);g.fill();g.beginPath();g.moveTo(-8,0);g.lineTo(-17,-3);g.lineTo(-15,4);g.fill();g.beginPath();g.arc(8,-6,5.500,0,7);g.fill();g.fillStyle='#ffffff60';g.beginPath();g.ellipse(-2,-1-(fl||0)*3,6,3.500+(fl||0)*3,-.3-(fl||0)*.6,0,7);g.fill();g.fillStyle='#ffc040';g.beginPath();if(op){g.moveTo(12,-9);g.lineTo(18,-10);g.lineTo(12.500,-6);g.lineTo(17,-2);g.lineTo(12,-4);}else{g.moveTo(12.500,-8);g.lineTo(18,-5.500);g.lineTo(12.500,-4);}g.fill();g.fillStyle='#1a2a2a';g.beginPath();g.arc(9,-7,1.300,0,7);g.fill();g.restore();}
+function card(g,x,y,r,dim,s=1,glow=0){g.save();g.translate(x,y);g.scale(s,s);g.fillStyle='#0c282660';g.beginPath();g.roundRect(3,4,CW-3,CH,7);g.fill();g.fillStyle=dim?PK.mix('#fff8e8','#2f6f6a',.42):'#fff8e8';g.beginPath();g.roundRect(1.500,0,CW-3,CH,7);g.fill();if(glow){g.strokeStyle='#ffd45e';g.lineWidth=3;g.stroke();}const c=dim?PK.mix(COL[r],'#2f6f6a',.38):COL[r];g.fillStyle=c;g.beginPath();g.roundRect(4.500,3,CW-9,24,5);g.fill();g.fillStyle='#fff';g.font='900 20px Arial';g.textAlign='center';g.fillText(r+1,CW/2,22);
+  // 五線の上の小鳥: 高い数ほど上
+  g.strokeStyle=dim?'#1c4a4640':'#1c4a4630';g.lineWidth=1;for(let i=0;i<4;i++){g.beginPath();g.moveTo(6,34+i*7);g.lineTo(CW-6,34+i*7);g.stroke();}bird(g,CW/2-1,55-r*2.1,.62,c,lit[r],lit[r]>.3);g.restore();}
+const back1=(g,x,y,s)=>{g.save();g.translate(x,y);g.scale(s,s);g.fillStyle='#0c282660';g.beginPath();g.roundRect(3,4,CW-3,CH,7);g.fill();g.fillStyle='#f4a83a';g.beginPath();g.roundRect(1.500,0,CW-3,CH,7);g.fill();g.strokeStyle='#fff4dc';g.lineWidth=2;g.beginPath();g.roundRect(5,4,CW-10,CH-8,5);g.stroke();bird(g,CW/2-1,CH/2+2,.9,'#fff4dc',0,0);g.restore();};
+function draw(g,v,time){
+  g.fillStyle='#ffffff08';for(let i=0;i<7;i++){g.beginPath();g.arc(195,250,90+i*62,0,7);g.fill();}
+  const m=mask(),wob=i=>sh&&sh.i===i?Math.sin(sh.t*50)*4*sh.t*2:0;
+  for(const c of C)if(c.on){const f=!(cov[c.i]&m),p=f&&Math.abs(c.r-cur())===1;card(g,px(c)+wob(c.i),py(c)-(p?2+Math.sin(time*4+c.x)*1.5:0),c.r,!f,1,cu===c.i);if(cu===c.i){g.fillStyle='#ffd45e';g.beginPath();g.moveTo(px(c)+13,py(c)-15);g.lineTo(px(c)+29,py(c)-15);g.lineTo(px(c)+21,py(c)-5);g.fill();}}
+  // 山札と、いまの札
+  const n=D.length-si;for(let i=0;i<Math.min(n,14);i++)back1(g,DX-i*5+wob(-1),HY-i*.6,1.300);if(!n){g.strokeStyle='#fff4dc50';g.lineWidth=2;g.setLineDash([6,6]);g.beginPath();g.roundRect(DX,HY,CW*1.3,CH*1.3,9);g.stroke();g.setLineDash([]);}else{g.fillStyle='#fff4dc';g.font='900 14px Arial';g.textAlign='center';g.fillText(n,DX+27,HY+104);}
+  const c0=cur(),pv=Hs.length>1?(()=>{const q=Hs[Hs.length-2];return q<0?null:C[q].r;})():null;if(from){const u=1-(1-from.t)**3;if(Hs.length){const q=Hs[Hs.length-1],b=Hs.slice(0,-1),l=b[b.length-1];card(g,HX,HY,l==null?D[0]:l<0?D[si-1-(q<0?1:0)]:C[l].r,0,1.300);}card(g,from.x+(HX-from.x)*u,from.y+(HY-from.y)*u-Math.sin(u*3.14)*26,from.r,0,1+.3*u);}else card(g,HX,HY,c0,0,1.300);
+  // 次に取れる数
+  if(st==='play'){[c0-1,c0+1].forEach((r,i)=>{if(r<0||r>9)return;const x=HX+(i?82:-28),y=HY+44;g.globalAlpha=.9;g.fillStyle=COL[r];g.beginPath();g.arc(x,y,13,0,7);g.fill();g.fillStyle='#fff';g.font='900 14px Arial';g.textAlign='center';g.fillText(r+1,x,y+5);});g.globalAlpha=1;}
+  // ここまでの旋律
+  const L=Hs.filter(m=>m>=0).map(m=>C[m].r),s=Math.min(15,300/Math.max(1,L.length));L.forEach((r,i)=>{const x=195+(i-(L.length-1)/2)*s,y=374-r*3.2,a=st==='win'&&rp&&rp.i-1===i;g.fillStyle=COL[r];g.strokeStyle='#fff4dc';g.lineWidth=1.500;g.beginPath();g.arc(x,y,a?8:4.200,0,7);g.fill();g.stroke();});
+  for(const f of fx){if(f.bird!=null){if(f.d>0)continue;const u=-f.d,x=f.x+Math.sin(u*2+f.s0)*30+u*40,y=f.y-u*150;bird(g,x,y,1.500,COL[f.bird],Math.abs(Math.sin(time*14+f.s0)),u<.4);continue;}g.globalAlpha=PK.clamp(f.l*2,0,1);if(f.s){g.fillStyle='#ffd45e';g.strokeStyle='#163c3a';g.lineWidth=6;g.lineJoin='round';g.font='900 22px Arial';g.textAlign='center';g.strokeText(f.s,f.x,f.y);g.fillText(f.s,f.x,f.y);}else{g.fillStyle=f.c;g.beginPath();g.arc(f.x,f.y,3.500,0,7);g.fill();}}g.globalAlpha=1;PK.grain(g,W,H,.04);
+}
+(()=>{const g=S.g,ok=g&&Number.isInteger(g.l)&&LAY[g.l]&&[g.rs,g.dk].every(a=>Array.isArray(a)&&a.every(r=>Number.isInteger(r)&&r>=0&&r<10))&&g.rs.length===LAY[g.l].flat().length&&g.dk.length&&Array.isArray(g.h);if(!ok)return deal();place(g.l);let s=1;const u=new Set();for(const m of g.h){if(m===-1){if(++s>g.dk.length)return deal();}else if(!Number.isInteger(m)||!C[m]||u.has(m))return deal();else u.add(m);}if(u.size===C.length)return deal();load();})();
+</script>
+</body>
+</html>
