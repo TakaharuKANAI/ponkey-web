@@ -1,7 +1,8 @@
 /* game.js — マス目のないゲーム用の土台 (2026-12-31)。play.js のあとに読む。
    画面いっぱいが1枚の絵 (canvas 2D) で、どこに触ってもよい。16鍵は「どれでも跳ぶ」「左半分/右半分」など、ゲームごとの操作ボタン。
    PK.game({title,palette,ink,hint,foot, w,h (盤の大きさ。省くと画面そのもの), step(dt) (1/120 秒きざみ), draw(g,view,t),
-            press(o) / release(o) … o = {k 鍵 (画面なら null), x,y 盤の座標, side 左-1/右1, id, cancel (中断されて離れた)}, move(o), stop(), led(k)}) */
+            press(o) / release(o) … o = {k 鍵 (画面なら null), x,y 盤の座標, side 左-1/右1, id, cancel (中断されて離れた)}, move(o), stop(), led(k), lift(k) = 本体の鍵を浮かせる})
+   本体の鍵に触っていない間も、画面だけの人と同じ遊びができること (lift・led は「足す」もの) */
 (function(){
 'use strict';
 const PK=window.PK,$=PK.$;
@@ -9,7 +10,7 @@ const PK=window.PK,$=PK.$;
 PK.game=function(app){
   const src=new Map();let view={s:1,x:0,y:0,w:390,h:700,top:0,bottom:700,land:false};
   const fromKey=(k,s)=>({k,x:null,y:null,side:(k&3)<2?-1:1,id:s});
-  PK.mount({...app,down(k,s){const o=fromKey(k,s);src.set(s,o);app.press&&app.press(o);},up(k,s,cancel){src.delete(s);app.release&&app.release({...fromKey(k,s),cancel});},stop(){app.stop&&app.stop();},led:app.led});
+  PK.mount({...app,down(k,s){const o=fromKey(k,s);src.set(s,o);app.press&&app.press(o);},up(k,s,cancel){src.delete(s);app.release&&app.release({...fromKey(k,s),cancel});},stop(){app.stop&&app.stop();},led:app.led,lift:app.lift});
   const ph=$('phone'),cv=$('art'),g=cv.getContext('2d',{alpha:false});ph.classList.add('free');
   const at=e=>{const r=ph.getBoundingClientRect(),x=(e.clientX-r.left-view.x)/view.s,y=(e.clientY-r.top-view.y)/view.s;return{k:null,x,y,side:x<view.w/2?-1:1,id:'p'+e.pointerId};};
   const ui=e=>e.target.closest('button,a,input,select,label');

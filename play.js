@@ -1,6 +1,7 @@
 /* play.js — 「画面いっぱいの絵 = 16鍵」のアプリの共通の土台 (2026-12-31)
    画面と入力 / 音 (アプリからだけ) / 時計 / 本体 (claim・鍵の動き・光) / 絵 (WebGL) を受け持ち、遊びの中身は各 HTML が書く。
    ?mute を付けると音をスピーカーへつながない (動作確認用。鳴らした音は PK.log に残る)。
+   鍵を浮かせる = lift(k)、浮いた鍵を震わせる = PK.shiver(ms)。
    鍵の動きは「同じ鍵は 120ms 以上あけて4秒に 8 回まで・全体で2秒に 26 回まで」に抑える
    (打鍵は毎回 100% 通電・最大 100ms なので、連打は熱になる)。 */
 (function(){
@@ -39,7 +40,7 @@ PK.mount=function(app){
 };
 if(!Array.prototype.at)Array.prototype.at=function(i){return this[i<0?this.length+i:i];};      // iOS 15.3 以前
 const held=new Map();           // src → 鍵
-function down(k,src){audio();if(held.has(src))up(held.get(src),src);held.set(src,k);A.down&&A.down(k,src);}
+function down(k,src){calmed=false;if(lift[k].on&&A.lift&&+A.lift(k)!==2){lift[k].dn=1;if(pk)drop(k);}else if(A.lift&&+A.lift(k)>0)lift[k].dn=1;audio();if(held.has(src))up(held.get(src),src);held.set(src,k);A.down&&A.down(k,src);}
 function up(k,src,cancel){if(held.get(src)!==k)return;held.delete(src);A.up&&A.up(k,src,cancel);}
 PK.isHeld=k=>[...held.values()].includes(k);
 const KEYS=['Digit1','Digit2','Digit3','Digit4','KeyQ','KeyW','KeyE','KeyR','KeyA','KeyS','KeyD','KeyF','KeyZ','KeyX','KeyC','KeyV'];
@@ -49,7 +50,7 @@ addEventListener('keyup',e=>{if(e.key==='Meta')for(const [s,k] of [...held])if(s
   const k=KEYS.indexOf(e.code);if(k>=0)up(k,'c'+k);});
 addEventListener('blur',()=>{for(const [s,k] of [...held])if(s[0]!=='d')up(k,s,true);});
 PK.hint=t=>{const h=$('hint');if(h.dataset.t===t)return;h.dataset.t=t;h.style.opacity=0;setTimeout(()=>{if(h.dataset.t===t){h.innerHTML=t;h.style.opacity=1;}},h.innerHTML?260:0);};
-let toastT;PK.msg=t=>{$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),3200);};
+let toastT;PK.msg=(t,ms=3200,html=false)=>{$('toast')[html?'innerHTML':'textContent']=t;$('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),ms);};
 PK.seg=(id,val,fn)=>{const bs=[...$(id).querySelectorAll('button')],paint=v=>bs.forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===String(v)));
   bs.forEach(b=>b.onclick=()=>{audio();paint(b.dataset.v);fn(b.dataset.v);});paint(val);return paint;};
 PK.store=key=>({get(d){try{return Object.assign(d,JSON.parse(localStorage.getItem(key)||'{}'));}catch(_){return d;}},set(v){try{localStorage.setItem(key,JSON.stringify(v));}catch(_){}}});
@@ -162,10 +163,27 @@ function fire(k,vel){
   while(PK.strikes.length&&now-PK.strikes[0]>2000)PK.strikes.shift();
   if(PK.strikes.length>=26)return;
   if(PK.strikes.length>=4&&now-PK.strikes[PK.strikes.length-4]<30)return;     // 同時に打つのは4鍵まで (電源の負担)
-  lastHit[k]=now;r.push(now);PK.strikes.push(now);
+  lastHit[k]=now;r.push(now);PK.strikes.push(now);if(lift[k].on){drop(k);lift[k].rest=now+260;}      // 浮いている鍵を打つ = いったん落とす
   if(!pk||quiet)return;                       // quiet = 本体がふだんの演奏へ戻った → もう鍵を動かさない
   if(pk.hasFeature('SOL_API'))tx(()=>pk.solFire(k,clamp(Math.round(40+vel*80),40,120)));else tx(()=>pk.noteOn(0,k,100));
 }
+// 鍵を浮かせる: アプリは lift(k) を書くだけ。0 = 下げる / 1 = 浮かせる (押したら下がったまま。いったん 0 になるまで上げ直さない) / 2 = 押しても浮かせ続ける (指を押し返す綱・手ごたえ)。
+//   数が大きいほど先 (3 以上は 1 と同じ動きで優先だけ高い)。本体の決まりで同時に4本まで。1本は続けて20秒まで、そのあと4秒休む。5分触らない間・停止中・別タブでは浮かせない。
+//   浮かせ続けるのは弱い電流 (PWM) なので、打ち続けるより熱くならない。
+const lift=Array.from({length:16},()=>({on:0,at:0,sent:0,rest:0,dn:0}));let calmed=false,singT=0;PK.lifted=k=>!!lift[k].on;PK.lifts=[];
+function lifts(){
+  const now=performance.now(),ok=!!(A.lift&&pk&&claimed&&!quiet&&!calmed&&!document.hidden&&now-seenT<300000&&pk.hasFeature('SOL_API')&&pk.solHold),want=[];
+  for(let k=0;k<16;k++){const l=lift[k],v=ok?+A.lift(k)||0:0;if(!v)l.dn=0;if(v&&!(l.dn&&v!==2)&&now>=l.rest)want.push([v===2?2.5:v,k]);}
+  want.sort((a,b)=>b[0]-a[0]||lift[b[1]].on-lift[a[1]].on);const keep=new Set(want.slice(0,4).map(w=>w[1]));
+  for(let k=0;k<16;k++)if(lift[k].on&&!keep.has(k))drop(k);
+  for(const k of keep){const l=lift[k];if(!l.on){l.on=1;l.at=now;l.sent=0;PK.lifts.push([now,k]);if(PK.lifts.length>2000)PK.lifts.splice(0,1000);}
+    if(now-l.at>20000){drop(k);l.rest=now+4000;continue;}if(now-l.sent>500){l.sent=now;tx(()=>pk.solHold(k,900));}}
+  if(singT&&now>singT){singT=0;tx(()=>pk.solSingStop());}
+}
+function drop(k){lift[k].on=0;tx(()=>pk.solRelease(k));}
+setInterval(lifts,70);
+// 浮いている鍵を細かく震わせる (低い 50〜70Hz。音ではなく手ざわり)。浮いている鍵が無ければ何もしない
+PK.shiver=function(ms=250,hz=55){if(!pk||quiet||!lift.some(l=>l.on)||!pk.hasFeature('SOL_SING'))return;singT=performance.now()+Math.min(ms,1200);tx(()=>pk.solSing(clamp(hz,50,70)));};
 function led(){
   if(!pk||!claimed||!pk.hasFeature('LED_RGB_FRAME')||ledT)return;
   ledT=setTimeout(()=>{ledT=null;if(!pk||!claimed)return;if(inflight>2)return led();
@@ -184,7 +202,7 @@ function doClaim(){
 }
 function claimLeds(){if(!pk||!claimed||ledsClaimed||!pk.hasFeature('LED_CLAIM'))return;ledsClaimed=true;frameSent='';tx(()=>pk.claim({grid:true,partKeys:true,leds:true}));}
 async function restore(){                    // 借りる前の状態へ戻してから切る
-  if(!pk)return;const p=pk,was=claimed;claimed=ledsClaimed=false;quiet=true;                      // 画面の遊びは止めない (庭や途中のゲームを消さないため)
+  if(!pk)return;if(pk.solAllOff&&pk.hasFeature('SOL_API')){for(const l of lift)l.on=0;tx(()=>pk.solAllOff());}const p=pk,was=claimed;claimed=ledsClaimed=false;quiet=true;                      // 画面の遊びは止めない (庭や途中のゲームを消さないため)
   if(p.hasFeature('LED_RGB_FRAME'))tx(()=>p.ledFrame(Array(16).fill([0,0,0])));if(was)tx(()=>p.release());frameSent='';
   await Promise.race([p._sendQueue,new Promise(r=>setTimeout(r,1000))]);
 }
@@ -192,12 +210,12 @@ addEventListener('pagehide',()=>{if(pk)restore();});
 PK.wire=function(p){
   p.on('keydown',e=>{if(claimed){touched=true;seenT=performance.now();arm();down(e.key,'d'+e.key);}});
   p.on('keyup',e=>up(e.key,'d'+e.key));
-  p.on('partdown',e=>{if(!claimed)return;if(e.key===7){A.stop&&A.stop();return;}A.part&&A.part(e.key);});
+  p.on('partdown',e=>{if(!claimed)return;if(e.key===7){calmed=true;A.stop&&A.stop();lifts();return;}A.part&&A.part(e.key);});
   p.on('partup',()=>{if(claimed)tx(()=>p.sendCC(0x53,0));});                       // 長押しで録音が始まるのを止める
   p.on('cc',e=>{if(claimed&&e.cc===0x53&&e.val)tx(()=>p.sendCC(0x53,0));});
   p.on('caps',claimLeds);
   p.on('claim',e=>{if(claimed&&!e.grid&&!e.partKeys){claimed=ledsClaimed=false;quiet=true;setConn();PK.msg('PONKEY is back to normal play. Reconnect to use it here again.');}});
-  p.on('disconnect',()=>{if(pk!==p)return;pk=null;claimed=ledsClaimed=false;inflight=0;frameSent='';for(const [s,k] of [...held])if(s[0]==='d')up(k,s);setConn();PK.msg('Disconnected');});
+  p.on('disconnect',()=>{if(pk!==p)return;pk=null;for(const l of lift)l.on=0;claimed=ledsClaimed=false;inflight=0;frameSent='';for(const [s,k] of [...held])if(s[0]==='d')up(k,s);setConn();PK.msg('Disconnected');});
 };
 async function connect(){
   audio();const b=$('btnConnect');
@@ -205,10 +223,12 @@ async function connect(){
   if(!navigator.bluetooth){PK.msg('This browser can’t connect to PONKEY. Use Chrome or Edge on a computer. You can still play on screen.');return;}
   b.disabled=true;
   try{const p=new Ponkey();PK.wire(p);await p.connect({debug:true,keyEvents:true});pk=p;
-    for(let i=0;i<20&&!p.caps.features2;i++)await new Promise(r=>setTimeout(r,100));doClaim();setConn();
+    for(let i=0;i<20&&!p.caps.features2;i++)await new Promise(r=>setTimeout(r,100));doClaim();setConn();if(claimed&&A.pony)PK.msg(A.pony,8000,true);
   }catch(e){if(e.name!=='NotFoundError')PK.msg('Couldn’t connect ('+e.name+')');}
   b.disabled=false;
 }
+// 本体につながっているか。app.pony = つないだ時に出す「本体での遊び方」(英語・短く)
+PK.live=()=>!!(pk&&claimed&&!quiet);
 PK._fake=p=>{pk=p;PK.wire(p);doClaim();setConn();};      // 動作確認用: にせの本体をつなぐ
 
 // ───────── 絵
