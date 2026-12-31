@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>MELT</title>
+<meta name="theme-color" content="#2b4fc4">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MELT">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// MELT — 氷1つが1分のタイマー。5の氷を触ると5分。1つずつ溶けて、全部溶けたら鳴る。数字が読めなくても、残りが目で分かる。
+//   時刻は Date.now() の「終わる時」だけで数える。裏に回っても、開き直しても、ずれない。
+const $=PK.$,db=PK.store('ponkey_melt_v01'),MIN=60000;
+let end=0,n=0,gen=0,ringing=false,prev=0,done=0;const ice=new Float32Array(16),wet=new Float32Array(16),tap=new Float32Array(16);
+{const s=db.get({end:0});if(Number.isFinite(s.end)&&s.end>Date.now()&&s.end-Date.now()<=16*MIN){end=s.end;prev=Math.ceil((end-Date.now())/MIN);}}
+const N=PK.scale(60,[0,2,4,7,9]),ICE=[150,215,255],fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
+const left=()=>end?Math.max(0,end-Date.now()):0;
+function set(m){                                                 // m 分にして始める
+  PK.audio();PK.awake(true);gen++;ringing=false;done=0;end=Date.now()+m*MIN;prev=m;wet.fill(0);db.set({end});
+  const t=performance.now();for(let k=0;k<m;k++)PK.sound('glass',N(k%10)+12,{at:t+k*38,vel:.16});PK.hit(m-1,ICE,{vel:.7});
+  PK.hint((m===1?'One minute':m+' cubes, '+m+' minutes')+'. Keep this page open so it can ring.');ui();
+}
+function off(text){gen++;ringing=false;end=0;PK.awake(false);PK.cut();db.set({end:0});if(text)PK.hint(text);ui();}
+function ring(){
+  gen++;const g=gen;ringing=true;end=0;done=Date.now();db.set({end:0});PK.hint('<b>Time is up.</b> Touch anywhere to stop.');ui();
+  let r=0;const go=()=>{if(g!==gen)return;if(r++>=6){ringing=false;PK.awake(false);ui();return;}const t=performance.now()+40;
+    [[0,79],[1,83],[2,86],[3,91],[2,86],[3,91]].forEach(([k,p],i)=>PK.note(k+4,'glass',p,{at:t+i*170,vel:.34+.05*Math.min(r,4),color:[255,240,190]}));setTimeout(go,3200);};go();
+}
+function tick(){
+  if(!end)return;const l=left();
+  if(l<=0){const late=Date.now()-end;if(late<5000&&!document.hidden){ring();return;}if(document.hidden)return;                    // 裏にいる間に終わったら、戻った時に静かに伝える
+    const m=Math.round(late/MIN);off(m<1?'Time was up a moment ago.':'Time was up '+m+(m===1?' minute ago.':' minutes ago.'));return;}
+  const c=Math.ceil(l/MIN);if(c<prev&&!document.hidden){if(prev-c===1){PK.note(c,'glass',N(c%10)+12,{vel:.30,color:ICE});PK.sound('wood',84,{vel:.12});}PK.hint(c===1?'Last cube.':c+' cubes left.');}prev=c;ui();
+}
+setInterval(tick,200);
+function press(k){
+  if(ringing){off('Done.');return;}
+  if(!end){set(k+1);return;}
+  tap[k]=1;PK.note(k,'glass',N(k%10)+12,{vel:.22,color:ICE,strike:false});
+  if(k>=Math.ceil(left()/MIN))PK.hint('To set a new time, press Stop first.');
+}
+PK.mount({title:'MELT',palette:['2f55cf','2443ae','4a78ea','1b3390','0e1c56'],ink:'eef6ff',hint:'Each cube is one minute. Touch the number you need.',
+  foot:`<style>#big{font:700 52px/1 Arial,sans-serif;letter-spacing:-3px;font-variant-numeric:tabular-nums}.cell b{font:900 22px/1 Arial,sans-serif;color:#fff;transition:opacity .4s,color .4s;letter-spacing:-1px}</style>
+  <div class="row"><div><div id="big"></div><div id="lb" style="font-size:11px;margin-top:4px"></div></div><div style="display:flex;gap:18px;align-items:center"><button class="txt" id="plus">+1 min</button><button class="pill" id="go" style="background:#eef6ff;color:#1b3390">Stop</button></div></div>`,
+  down:press,stop(){if(end||ringing)off('Stopped.');},led(k){const v=end?ice[k]:.25;return v>.02?[6+20*v|0,14+60*v|0,24+110*v|0]:[0,0,0];}});
+PK.cells.forEach((c,k)=>{c.innerHTML='<b>'+(k+1)+'</b>';c.setAttribute('aria-label',(k+1)+(k?' minutes':' minute'));});
+$('go').onclick=()=>off('Each cube is one minute. Touch the number you need.');
+$('plus').onclick=()=>{const l=left();if(!l)return;if(l+MIN>16*MIN){PK.msg('Sixteen minutes is the most.');return;}end+=MIN;prev=Math.ceil(left()/MIN);db.set({end});PK.sound('glass',84,{vel:.25});ui();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();if(ringing)off('Time is up.');}else tick();});
+function ui(){const l=left();$('big').textContent=end?fmt(l):'0:00';$('lb').textContent=end?'left':ringing?'time is up':'touch 1 to 16';$('go').hidden=!end&&!ringing;$('plus').hidden=!end;
+  const c=Math.ceil(l/MIN);PK.cells.forEach((e,k)=>{const b=e.firstChild;b.style.opacity=!end&&!ringing?1:k<c?1:.22;b.style.color=!end&&!ringing||k<c?'#1b3a8e':'#fff';});}
+PK.fall=.5;
+PK.art(`
+// X = (氷の残り 0-1, 水たまり 0-1, 触った 1→0, -)
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=mix(C[0],C[1],.5+.5*vn(p*.6));col=mix(col,C[2],.75*exp(-dot(p-vec2(.7,-.5),p-vec2(.7,-.5))*.15));col=mix(col,C[3],.6*smoothstep(3.2,7.5,p.y));col*=.97+.05*vn(p*42.);
+ for(int i=0;i<16;i++){vec4 x=X[i];vec2 q=p-cell(i);if(dot(q,q)>.62)continue;float f=float(i),e=E[i].w;
+  // 水たまり
+  float pu=x.y;if(pu>.01){vec2 w=q-vec2(0.,.05);float a=atan(w.y,w.x);float rr=(.20+.21*sqrt(pu))*(1.+.10*sin(a*3.+f*2.)+.06*sin(a*5.-f));float d=length(w*vec2(1.,1.08))-rr;
+   col=mix(col,col*1.14+vec3(.03,.07,.09),smoothstep(.010,-.010,d)*.85);col*=1.-.20*exp(-sq((d-.012)*55.))*step(0.,w.y);col+=vec3(.75,.92,1.)*.55*exp(-sq((d+.022)*70.))*smoothstep(.1,-.3,w.x*.6+w.y);
+   col+=vec3(.8,.95,1.)*.30*smoothstep(.05,.0,abs(length(w-vec2(-.08,-.07))-.05))*smoothstep(.0,-.06,w.y+.06)*pu;}
+  float v=x.x;if(v<.012)continue;
+  float s=.385*pow(v,.42),r=mix(s*.95,.105,smoothstep(.15,1.,v));float tl=(hash(vec2(f,3.))-.5)*.16+x.z*.12*sin(T*22.);vec2 z=rot(tl)*(q-vec2(0.,.045*(1.-v)));z+=.010*(1.-v)*vec2(sin(z.y*16.+f),cos(z.x*15.+f));
+  float d=rbox(z,s,r);
+  col*=1.-.34*smoothstep(.10,-.04,rbox(z-vec2(.045,.085),s,r));col+=vec3(.35,.65,1.)*.20*exp(-max(d,0.)*9.)*step(.0,d);
+  if(d<.012){float h=clamp(-d/.16,0.,1.);vec2 n=z/s;                                       // ふちで曲がる
+   vec3 c=mix(C[2],vec3(.70,.88,1.),.52+.25*(1.-h));c+=.13*(vn(z*7.+n*(1.-h)*2.+f*7.)-.5);
+   float fr=vn(z*13.+f*5.)*vn(z*27.);c=mix(c,vec3(.94,.98,1.),.55*smoothstep(.28,.62,fr)*(.5+.5*v)+.30*smoothstep(.34,.0,length(z)));      // 中の白い霜
+   float cr=abs(z.x*.8+z.y*.5+.10*sin(z.y*9.+f*4.)-.05*(f-7.)*.3);c+=.22*smoothstep(.012,.0,cr)*h;
+   c=mix(c,vec3(1.),.75*exp(-sq((d+.020)*62.)));c-=vec3(.24,.16,.06)*exp(-sq((d+.055)*30.))*smoothstep(-.1,.5,n.x*.5+n.y);
+   float hl=rbox(z-vec2(-s*.30,-s*.55),s*.30,s*.10);c=mix(c,vec3(1.),.72*smoothstep(.02,-.02,length((z-vec2(-s*.34,-s*.62))*vec2(.42,1.5))-s*.13));
+   c+=vec3(1.,.95,.75)*e*.32;col=mix(col,c,smoothstep(.009,-.009,d)*.95);}
+ }
+ return col;
+}`,dt=>{const l=left()/MIN;for(let k=0;k<16;k++){const w=end?Math.max(0,Math.min(1,l-k)):ringing||done&&Date.now()-done<4000?0:1;ice[k]=PK.ease(ice[k],w,dt,.18,end&&k<l+1?.10:.30);
+  const g=end&&k<Math.ceil(l)?1-w:end||ringing?(wet[k]>.02?1:0):0;wet[k]=PK.ease(wet[k],g*(end&&k>l+3?.35:1),dt,.3,1.5);tap[k]*=Math.exp(-dt*7);PK.x[k*4]=ice[k];PK.x[k*4+1]=wet[k];PK.x[k*4+2]=tap[k];}});
+ui();if(end){PK.awake(true);PK.hint('Still melting. Touch once so it can ring.');}
+</script>
+</body>
+</html>
