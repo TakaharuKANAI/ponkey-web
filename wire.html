@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>WIRE</title>
+<meta name="theme-color" content="#4a6ad8">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WIRE">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// WIRE — 綱わたり。左右を押して体の傾きを直しながら歩く。1歩ごとにワルツが1音すすみ、傾いているほど音程がずれる (右へ傾くと高く、左へ傾くと低く)。
+//   まっすぐなら澄んだ曲になるので、目をつぶっても耳で直せる。まっすぐなほど足も速い。
+//   40歩ごとに台がある。落ちたら網にはねて最後の台から。3回落ちると終わり。風 (前ぶれの音つき) と、棒にとまる小鳥 (片側が重くなる) がじゃまをする。
+const $=PK.$,db=PK.store('ponkey_wire_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
+const W=390,H=560,PF=40,LIM=.92,now=()=>performance.now(),R=Math.random;
+// 自作のワルツ。1行 = 1小節 (3拍)、和音は小節ごと
+const MEL=[7,12,16, 14,12,11, 9,14,17, 16,14,12, 11,12,14, 17,16,14, 12,16,19, 19,-1,-1, 7,12,16, 14,12,11, 9,14,17, 21,19,17, 16,19,16, 14,17,11, 12,16,12, 12,-1,-1],CH=[[0,4,7],[0,4,7],[5,9,14],[5,9,14],[7,11,14],[7,11,14],[0,4,7],[0,4,7],[0,4,7],[0,4,7],[5,9,14],[5,9,14],[0,7,16],[7,11,14],[0,4,7],[0,4,7]];
+let st='ready',a=0,w=0,n=0,sp=0,base=0,lives=3,wind=0,wt=6,ws=0,bird=[],bt=9,t=0,fx=[],fall=0,b0=0,overT=0,lt=now(),swayT=0,gleam=0,good=0,drops=0;
+function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;a=w=0;n=base=0;sp=0;lives=3;wind=0;wt=7;bird=[];bt=10;fx=[];fall=0;good=0;st='ready';PK.hint('Lean with <b>left</b> and <b>right</b>. Touch to step out.');ui();}
+function keep(){if(n>S.best){S.best=n;db.set(S);}}
+const lvl=()=>Math.min(1,n/320);
+function press(o){lt=now();
+  if(st==='over'){if(now()-overT>1400)fresh();return;}if(st==='ready'||st==='rest'){const f=st==='ready';st='run';PK.listen(true);PK.hint(f?'Falling <b>right</b>? Press <b>left</b>. The tune bends when you lean.':'');if(f){a=.05*(R()<.5?-1:1);}}}
+function tone(){
+  const i=n%48,m=MEL[i],c=CH[(i/3)|0],b=a*1.9,k=n%16;if(m>=0){const x=Math.abs(a)<.13;PK.note([12,8,4,0,1,5,9,13,14,10,6,2,3,7,11,15][k],'mallet',60+m+b,{vel:.3,color:PK.rgb(PK.mix('#ffe08a','#ff5a5a',PK.clamp(Math.abs(a)/.6,0,1)))});if(x)PK.sound('glass',72+m+b,{vel:.12});}
+  if(i%3===0)PK.sound('bass',36+c[0]+b,{vel:.26});else{PK.sound('pluck',48+c[1]+b,{vel:.13});PK.sound('pluck',48+c[2]+b,{vel:.13});}}
+function step(dt){
+  t+=dt;gleam*=Math.exp(-dt*2);for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;if(f.g)f.vy+=f.g*dt;}fx=fx.filter(f=>f.l>0);
+  if(st==='fall'){fall+=dt;a+=w*dt;if(fall>.62&&!drops){drops=1;PK.sound('box',38,{vel:.34});PK.sound('soft',52,{vel:.25,dur:.4});}if(fall>1.7){if(lives<=0){end();return;}st='rest';a=w=0;n=base;sp=0;fall=0;bird=[];bt=8;wind=0;wt=6;PK.hint('<b>'+lives+(lives===1?' try':' tries')+' left.</b> Touch to step out again.');ui();}return;}
+  if(st!=='run')return;if(now()-lt>45000){st='rest';PK.listen(false);PK.hint('Resting. Touch to go on.');a=w=0;return;}
+  const L=lvl(),side=(G.held(1)?1:0)-(G.held(-1)?1:0);
+  // 風: 前ぶれ 0.8秒 → 吹く 1.3秒
+  wt-=dt;if(wt<=0&&!ws&&n>14){ws=(R()<.5?-1:1);wt=2.1;PK.sound('hush',0,{vel:.3,dur:1.6});if(!drops&&n<60)PK.hint('<b>Wind.</b>');}else if(wt<=0&&ws){ws=0;wt=5.500-L*2+R()*4;if(n<60)PK.hint('');}
+  wind=ws&&wt<1.3?ws*(.5+L*1):0;if(ws&&R()<dt*26)fx.push({x:ws>0?-20:410,y:90+R()*380,vx:ws*(330+R()*160),vy:R()*50-10,l:1.3,leaf:1,c:R()<.5?'#ffd08a':'#c8e0a0'});
+  bt-=dt;if(bt<=0&&n>45){bt=9-L*3+R()*6;const s=R()<.5?-1:1;if(bird.length<2){bird.push({s,l:4.5+R()*2.5,in:1,p:R()<.5?0:4});if(n<120)PK.hint('A <b>bird</b> on your pole. Lean the other way.');}}
+  for(const b of bird){b.in=Math.max(0,b.in-dt*1.4);const l0=b.l;b.l-=dt;if(Math.floor(l0/1.1)!==Math.floor(b.l/1.1)&&!b.in&&b.l>0)PK.sound('glass',84+b.p,{vel:.1});}const bb=bird.length;bird=bird.filter(b=>b.l>-.7);if(bb&&!bird.length&&n<130)PK.hint('');
+  const load=bird.reduce((s,b)=>s+(b.in<=0&&b.l>0?b.s:0),0)*(.3+L*.37),k=1.35+L*3.2;
+  w+=(k*Math.sin(a)+wind+load+side*(2.1+L*1.9)+Math.sin(t*1.1)*.16)*dt;w*=Math.exp(-dt*(.55));a+=w*dt;
+  if(Math.abs(a)>LIM){st='fall';fall=0;drops=0;lives--;w=Math.sign(a)*1.6;keep();ws=0;PK.listen(lives>0);PK.sound('buzz',48,{vel:.13});[12,9,5,0].forEach((d,i)=>PK.sound('pluck',55+d,{vel:.16,at:now()+i*100}));PK.hint('');ui();return;}
+  sp+=dt*(1.7+L*.9)*(1.25-Math.min(.75,Math.abs(a)*1.1));if(sp>=1){sp-=1;n++;tone();good=Math.abs(a)<.13?good+1:0;if(good&&good%12===0){gleam=1;PK.sound('glass',84,{vel:.14});}if(n%PF===0){base=n;gleam=1;a*=.3;w=0;[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{vel:.2,at:now()+60+i*70}));for(let i=0;i<24;i++)fx.push({x:195+(R()-.5)*180,y:400,vx:(R()-.5)*160,vy:-90-R()*150,g:260,l:1.1,c:['#ffe08a','#ff9fb0','#8fe0d0','#fff'][i%4]});PK.hint('<b>'+n+' steps.</b> Safe up to here.');}else if(n%PF===6)PK.hint('');keep();ui();}
+}
+function end(){st='over';overT=now();keep();PK.listen(false);PK.hint('<b>'+n+' steps</b> along the wire.'+(n>b0?' Your longest walk yet.':'')+' Touch to try again.');ui();}
+const G=PK.game({title:'WIRE',palette:['4a6ad8','ffe0b0','1c2458','ff8a6a','fff6e4'],ink:'fff6e4',hint:'',w:W,h:H,hintRoom:0,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#26306e');s.addColorStop(.42,'#e08a8a');s.addColorStop(.5,'#ffc890');s.addColorStop(.52,'#4a3a78');s.addColorStop(1,'#231c4c');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){if(st==='run'){st='rest';a=w=0;PK.cut();PK.listen(false);keep();PK.hint('Stopped. Touch to go on.');}else if(st!=='rest')fresh();},
+  led:k=>{if(st!=='run')return null;const x=(k&3)-1.5,e=PK.clamp(1-Math.abs(x/1.5*.7-a)/.45,0,1);return PK.rgb(PK.mix('#ffe08a','#ff5a5a',PK.clamp(Math.abs(a)/.6,0,1))).map(v=>v*e*.35);}});
+$('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();PK.listen(false);keep();if(st==='run'){st='rest';a=w=0;PK.hint('Paused. Touch to go on.');}}});
+function ui(){$('sc').textContent=n;$('b').textContent='steps  best '+Math.max(S.best,n);}
+function draw(g,v,time){
+  const HZ=214,FY=452,px=195-(st==='fall'?0:a*16);
+  // 夕焼けの町
+  g.fillStyle='#ffe0a0';g.beginPath();g.arc(272,176,30,0,7);g.fill();for(let r=0;r<2;r++){g.fillStyle=r?'#3a2e6a':'#7a5a90';for(let i=0;i<54;i++){const x=-918+i*42+r*17-a*(r?14:7),h=16+((i*37+r*19)%46)*(r?1:.8);g.fillRect(x,HZ+12-h,36,h+60);if(r&&i%2){g.fillStyle='#ffd890';g.fillRect(x+8,HZ+18-h,5,6);g.fillRect(x+21,HZ+28-h,5,6);g.fillStyle='#3a2e6a';}}}
+  g.fillStyle='#2a2358';g.fillRect(-900,HZ+42,2200,1200);for(let i=0;i<14;i++){const u=((i/14+((n+sp)*.018))%1),y=HZ+44+u*u*330;g.fillStyle='#ffffff0c';g.fillRect(-900,y,2200,2+u*8);}
+  // 網
+  g.strokeStyle='#ffffff30';g.lineWidth=1.5;const nb=st==='fall'&&fall>.62?Math.sin((fall-.62)*16)*14*Math.exp(-(fall-.62)*4):0;for(let i=0;i<9;i++){const y=528+i*5;g.beginPath();g.moveTo(-60,y);g.quadraticCurveTo(195,y+18+nb,450,y);g.stroke();}for(let i=0;i<17;i++){const x=-60+i*32;g.beginPath();g.moveTo(x,526);g.lineTo(195+(x-195)*1.25,574);g.stroke();}
+  // 次の台と綱
+  const d=PF-((n%PF)+sp),s=1/(1+d*.17),py=HZ+18+(FY-HZ-18)*s;const pf=(y,q,al)=>{g.globalAlpha=al;g.fillStyle='#6a3a4a';g.fillRect(195-9*q,y,18*q,400);g.fillStyle='#ff8a6a';g.beginPath();g.roundRect(195-46*q,y-5*q,92*q,15*q,4*q);g.fill();g.fillStyle='#ffe0b0';g.fillRect(195-46*q,y-5*q,92*q,4*q);for(const e of[-1,1]){g.strokeStyle='#fff6e4';g.lineWidth=2.5*q;g.beginPath();g.moveTo(195+e*42*q,y-4*q);g.lineTo(195+e*42*q,y-58*q);g.stroke();g.fillStyle='#ffe08a';g.beginPath();g.moveTo(195+e*42*q,y-58*q);g.lineTo(195+e*42*q+e*18*q,y-50*q);g.lineTo(195+e*42*q,y-42*q);g.fill();}g.globalAlpha=1;};
+  pf(py,s*1.5,1);g.strokeStyle='#1c1840';g.lineWidth=1;g.fillStyle='#fff6e4';g.beginPath();g.moveTo(195-1.5*s,py);g.lineTo(195+1.5*s,py);g.lineTo(px+4,FY);g.lineTo(197+14,900);g.lineTo(193-14,900);g.lineTo(px-4,FY);g.fill();
+  if((n%PF)<3&&st!=='fall'){const q=1+((n%PF)+sp)*.5;pf(FY+6+((n%PF)+sp)*46,1.5*q,PK.clamp(1-((n%PF)+sp)/3,0,1));}
+  // 歩く人
+  g.save();const fd=st==='fall'?(fall<.62?fall*fall*230:88-Math.abs(Math.sin((fall-.62)*5))*46*Math.exp(-(fall-.62)*2)):0;g.translate(st==='fall'?px+Math.sign(a)*Math.min(1,fall)*70:px,FY+fd);g.rotate(st==='fall'?Math.sign(a)*Math.min(1.4,.9+fall):a);
+  const lift=st==='run'?Math.sin(sp*3.14)*5:0,odd=n%2,br=Math.sin(time*2)*1;
+  g.lineCap='round';g.strokeStyle='#8fa0f0';g.lineWidth=8;for(const e of[-1,1]){const up=(e>0)===!!odd?lift:0;g.beginPath();g.moveTo(e*6,-34);g.lineTo(e*4,-6-up);g.stroke();g.strokeStyle='#ff6a5a';g.lineWidth=8;g.beginPath();g.moveTo(e*3,-4-up);g.lineTo(e*8,-4-up);g.stroke();g.strokeStyle='#8fa0f0';}
+  g.fillStyle='#ff6a5a';g.beginPath();g.moveTo(-15,-34);g.quadraticCurveTo(-19,-66,-11,-76+br);g.lineTo(11,-76+br);g.quadraticCurveTo(19,-66,15,-34);g.quadraticCurveTo(0,-26,-15,-34);g.fill();g.fillStyle='#ffe0b0';for(let i=0;i<3;i++)g.fillRect(-15+i*1,-44-i*11,30-i*2,4);
+  // 棒: 押した側へ少し下がる
+  const hs=st==='run'?(G.held(1)?1:0)-(G.held(-1)?1:0):0;g.save();g.translate(0,-58);swayT+=(hs*.12-swayT)*.2;g.rotate(swayT+Math.sin(time*2.3)*.01);g.strokeStyle='#2a2358';g.lineWidth=8;g.beginPath();g.moveTo(-150,7);g.quadraticCurveTo(0,-7,150,7);g.stroke();g.strokeStyle='#ffe08a';g.lineWidth=4.500;g.stroke();for(const e of[-1,1]){g.fillStyle='#ff8a6a';g.beginPath();g.arc(e*150,7,7,0,7);g.fill();}
+  for(const b of bird){const o=b.in>0?b.in:b.l<0?-b.l*1.4:0,x=b.s*(116+o*120),y=-9-o*130,f=o>0?Math.sin(time*30)*.7:0;g.save();g.translate(x,y);g.fillStyle='#8fe0ff';g.beginPath();g.ellipse(0,0,13,11,0,0,7);g.fill();g.beginPath();g.moveTo(b.s*10,0);g.lineTo(b.s*24,-5);g.lineTo(b.s*22,5);g.fill();g.fillStyle='#5ab8e0';g.beginPath();g.ellipse(b.s*3,1-(f>0?4:0),8,5,f,0,7);g.fill();g.fillStyle='#1c2458';g.beginPath();g.arc(-b.s*5,-3,1.9,0,7);g.fill();g.fillStyle='#ffb04a';g.beginPath();g.moveTo(-b.s*12,-3);g.lineTo(-b.s*19,0);g.lineTo(-b.s*12,2);g.fill();g.restore();}
+  g.strokeStyle='#ffd0a8';g.lineWidth=7;for(const e of[-1,1]){g.beginPath();g.moveTo(e*12,-12);g.quadraticCurveTo(e*26,-8,e*30,-3);g.stroke();}g.restore();
+  g.save();g.translate(0,-90+br);g.rotate(-a*.35);g.fillStyle='#ffd0a8';g.beginPath();g.arc(0,0,15,0,7);g.fill();g.fillStyle='#2a2358';g.beginPath();g.arc(0,-3,15.500,3.05,6.38);g.fill();g.fillRect(-9,-32,18,16);g.beginPath();g.roundRect(-16,-19,32,5,2);g.fill();g.fillStyle='#ff6a5a';g.fillRect(-9,-22,18,4);const sc=Math.abs(a)>.42||st==='fall';for(const e of[-1,1]){g.fillStyle='#2a2358';g.beginPath();g.arc(e*5.5,2,sc?2.8:2,0,7);g.fill();}g.fillStyle='#a03048';g.beginPath();if(sc)g.ellipse(0,8.500,3,3.600,0,0,7);else{g.arc(0,6,3.600,0,3.142);}g.fill();g.restore();g.restore();
+  if(gleam>.03){g.globalAlpha=gleam*.5;g.strokeStyle='#ffe08a';g.lineWidth=4;g.beginPath();g.arc(195,380,70+(1-gleam)*90,0,7);g.stroke();g.globalAlpha=1;}
+  // 左右の合図
+  if(st==='ready'||st==='run'&&n<10)for(const e of[-1,1]){const on=G.held(e);g.globalAlpha=on?.9:.4;g.fillStyle='#fff6e4';g.beginPath();const x=195+e*160;g.moveTo(x+e*14,500);g.lineTo(x-e*9,486);g.lineTo(x-e*9,514);g.fill();g.globalAlpha=1;}
+  for(const f of fx){g.globalAlpha=PK.clamp(f.l*1.5,0,1);g.fillStyle=f.c;g.beginPath();if(f.leaf)g.ellipse(f.x,f.y,8,3,Math.sin(time*9+f.y),0,7);else g.arc(f.x,f.y,3.5,0,7);g.fill();}g.globalAlpha=1;
+  for(let i=0;i<3;i++){g.globalAlpha=i<lives?1:.22;g.fillStyle='#ff6a5a';g.fillRect(17+i*24,26,12,11);g.beginPath();g.roundRect(13+i*24,36,20,4,2);g.fill();}g.globalAlpha=1;PK.grain(g,W,H,.04);
+}
+fresh();
+</script>
+</body>
+</html>
