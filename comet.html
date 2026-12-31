@@ -76,7 +76,7 @@ function die(m){st='over';overT=performance.now();shake=9;PK.listen(false);PK.so
 function ui(){$('sc').textContent=score;$('b').textContent='best '+S.best;$('co').textContent=combo>=2?'Beat ×'+combo:'';}
 const G=PK.game({title:'COMET',palette:['0d1030','1d1a4a','3a2160','12305a','f4efff'],ink:'f4efff',hint:'',w:390,h:600,hintRoom:40,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><span id="co" style="font-size:13px;font-weight:700"></span></div>`,
-  pony:'The light is the comet. Press the <b>raised key</b> as the light arrives.',
+  pony:'The light is the comet. Press the <b>raised outer key</b> as the light arrives.',
   lift:k=>st!=='run'?0:!ship.o?fly&&fly.ok&&k===fly.k&&PK.isHeld(k)?2:0:aimA!=null&&k===ringK(aimA)?3:ship.turn>[7,8.6,10.2][[5,10,6].indexOf(k)]?1:0,
   led:k=>{const o=ship.o,h=o?PK.clamp((ship.turn-5)/7,0,1):0;if(st==='over')return mid(k)?[50,14,6]:null;if(mid(k))return o?PK.rgb(o.c).map((v,i)=>(v+([255,20,0][i]-v)*h)*(.16+h*.4)):null;if(!o)return[4,4,10];return k===ringK(ship.a)?[230,220,170]:st==='run'&&aimA!=null&&k===ringK(aimA)?[10,60,50]:null;},
   press,step,back,draw,stop(){fresh();}});

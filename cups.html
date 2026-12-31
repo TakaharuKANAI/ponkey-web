@@ -34,9 +34,9 @@ function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;rd=won=0;lives=3;str
 function keep(){if(won>S.best){S.best=won;db.set(S);}}
 function setup(){m=rd<4?3:rd<10?4:rd<17?5:6;const o=NOTE.slice(0,m).sort(()=>R()-.5);C=SL[m].map((p,i)=>({s:i,x:p[0],y:p[1],n:o[i],g:0,up:0,z:0}));bird=R()*m|0;pick=-1;mv=[];cu=m>>1;cuOn=0;}
 const cupAt=s=>C.find(c=>c.s===s),ring=(c,v,at=0)=>{c.g=1;const p=SL[m][c.s];PK.note(key(p),'mallet',c.n,{strike:!PK.live()||st==='reveal',vel:v,at:now()+at,color:PK.rgb('#ffd45e')});},key=p=>PK.clamp(Math.round((p[0]-50)/97),0,3)+4*PK.clamp(Math.round((p[1]-110)/120),0,3);
-let shT=0,peek=-1,peekT=0,peeked=0;      // peek = のぞいている鍵
+let shT=0,peek=-1,peekT=0,peeked=0;const mvT=new Float64Array(16).fill(-9);      // peek = のぞいている鍵
 function raise(k){if(paused||st==='over'||st==='ready')return 0;const c=C.find(c=>key(SL[m][c.s])===k);if(!c)return 0;
-  if(peekT>0)return k===peek&&c===C[bird]?2:0;if(st==='show')return c===C[bird]&&wait>.3?1:0;if(st==='mix'){for(const q of mv){const l=SL[m][q.a][0]<SL[m][q.b][0]||SL[m][q.a][0]===SL[m][q.b][0]&&SL[m][q.a][1]<SL[m][q.b][1]?q.a:q.b;for(const s of[q.a,q.b])if(key(SL[m][s])===k)return q.u<.9&&(s===l||q.u>.22)?2:0;}return 0;}
+  if(peekT>0)return k===peek&&c===C[bird]?2:0;if(st==='show')return c===C[bird]&&wait>.3?1:0;if(st==='mix'){for(const q of mv){const l=SL[m][q.a][0]<SL[m][q.b][0]||SL[m][q.a][0]===SL[m][q.b][0]&&SL[m][q.a][1]<SL[m][q.b][1]?q.a:q.b;for(const s of[q.a,q.b])if(key(SL[m][s])===k){const v=q.u<.9&&(s===l||q.u>.22)?2:0;if(v)mvT[k]=t;return v;}}return 0;}
   if(st==='pick')return m<5?1:0;return st==='reveal'&&c===C[bird]?pick===bird?2:wait<1.5?1:0:0;}
 function feel(){if(!PK.live()||t<shT)return;if(st==='show'&&wait<1.05&&wait>.3||st==='mix'&&(mv.some(q=>q.f)||peekT>0&&peekT<.62)||st==='reveal'&&(pick===bird||wait<1.4)){shT=t+.24;PK.shiver(220,st==='mix'?52:66);}}
 function lamp(k){const on=PK.rgb('#ffb84a');if(st==='mix'&&mv.length){for(let i=0;i<mv.length;i++)for(const s of[mv[i].a,mv[i].b])if(key(SL[m][s])===k)return i?[40,90,220]:on.map(v=>v*.8);}
@@ -50,7 +50,7 @@ function go(){const e=Q.shift();if(!e){st='pick';wait=0;PK.hint(rd<2?'Where is t
   // 音は左から順に: 行き先のカップを左→右で鳴らす
   const L=e.p.flat().map(s=>[s,cupAt(s)]).sort((p,q)=>SL[m][p[0]][0]-SL[m][q[0]][0]||SL[m][p[0]][1]-SL[m][q[0]][1]);L.forEach(([,c],i)=>ring(c,.26,i*Math.min(150,T*1000/L.length*.7)));PK.sound('hush',0,{vel:.09,dur:T*.7});}
 function press(o){lt=now();
-  if(st==='over'){if(now()-overT>1300)fresh();return;}if(paused){paused=0;PK.hint('');PK.listen(true);return;}if(st==='ready'){round();return;}if(st==='mix'&&String(o.id)[0]==='d'&&!peeked&&PK.live()&&C.some(c=>key(SL[m][c.s])===o.k)){peeked=1;peek=o.k;return;}if(st!=='pick')return;
+  if(st==='over'){if(now()-overT>1300)fresh();return;}if(paused){paused=0;PK.hint('');PK.listen(true);return;}if(st==='ready'){round();return;}if(st==='mix'&&String(o.id)[0]==='d'&&!peeked&&(PK.lifted(o.k)||t-mvT[o.k]>.35)&&PK.live()&&C.some(c=>key(SL[m][c.s])===o.k)){peeked=1;peek=o.k;return;}if(st!=='pick')return;
   let c=null;if(/^(space|left|right)$/.test(o.id)){if(o.id==='space')c=cupAt(cu);else{if(cuOn)cu=(cu+(o.id==='left'?m-1:1))%m;cuOn=1;PK.sound('wood',64,{vel:.12});return;}}else{const x=o.x!=null?o.x:50+(o.k&3)*97,y=o.x!=null?o.y+4:110+(o.k>>2)*120;let q=o.x!=null?72:1e9;for(const e of C){const d=Math.hypot(e.x-x,(e.y-y)*.8);if(d<q){q=d;c=e;}}}
   if(!c)return;pick=C.indexOf(c);const ok=pick===bird;st='reveal';wait=ok?1.25:2;lift=0;c.up=1;ring(c,.34);
   if(ok){won++;streak++;hop=1;keep();[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{vel:.18,at:now()+180+i*75}));for(let i=0;i<18;i++)fx.push({x:c.x,y:c.y-10,vx:(R()-.5)*200,vy:-70-R()*150,l:1,c:['#ffe08a','#fff','#ff9f7a'][i%3]});PK.hint(streak>4&&streak%5===0?'<b>'+streak+' in a row!</b>':'<b>There!</b>');}
