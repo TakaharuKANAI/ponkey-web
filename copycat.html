@@ -25,54 +25,68 @@
 // COPYCAT — まねっこ。16個の鍵は目で、鳴った鍵をみんなで見る。
 //   Solo = PONKEY が鳴らした順に押す。合うたびに1音ふえて、少し速くなる。間違えても3回までは同じ所をもう一度見せる。
 //   Two  = 1人が1音、次の人はそれをまねて1音足す。交代で続けて、間違えた方の負け。
+//   本体: まん中の光る鍵で始まる (左2つの緑 = Solo、右2つの青 = 2人)。短い音は鍵がポンと打ち、長い音は鍵が浮いて待ってから落ちる。短い音は軽く、長い音は押し続けて返す
+//   (足りる長さになると、押している鍵が指を押し返す)。まちがえると、正しい鍵が浮いて震える。2人の時は全体の光の色が番 (橙 = 1、青 = 2)。
 const db=PK.store('ponkey_copycat_v01'),S=db.get({mode:'solo',best:0});if(!['solo','two'].includes(S.mode))S.mode='solo';S.best=S.best|0;
 const note=PK.scale(55,[0,2,4,7,9]);
 const HUE=k=>{const d=PK.degOf(k),a=[[255,110,80],[255,190,50],[70,200,150],[70,140,255],[190,100,240]];return a[d%5];};
+// 本体だけの「長さ」: hum = 本体で始めた回、lg[i] = i番目は長い音
+let hum=false,lg=[],up1=-1,tell=-1,tellT=0,now1=null;const LONG=350,mids=k=>k===5||k===9?1:k===6||k===10?2:0;
+function lift(k){const t=performance.now();if(t<tellT)return k===tell?2:0;return st==='show'?k===up1?1:0:st==='turn'&&now1&&now1.k===k&&t-now1.t>LONG?2:0;}
+setInterval(()=>{if(performance.now()<tellT)PK.shiver(250,64);},260);
 let st='idle',seq=[],pos=0,tries=3,who=0,run=0,look=null,lookT=0,mood=0,happy=0;
 const lid=Array(16).fill(1),$=PK.$,W=ms=>new Promise(r=>setTimeout(r,ms));
 PK.mount({title:'COPYCAT',palette:['f7cfd9','ffe2a0','b8d8f8','e3c8f5','2a1838'],
   hint:'',
   foot:`<div class="row"><div class="sc"><span class="big" id="score">0</span><span id="best"></span></div><span id="tries" aria-label="Tries left"></span></div>
   <div class="row"><div class="seg" id="mode" role="group" aria-label="Players"><button data-v="solo">Solo</button><button data-v="two">Two players</button></div><button class="pill" id="go">Start</button></div>`,
-  down:press,stop(){reset();},
-  led:k=>st==='over'?null:st==='turn'?[10,8,14]:null});
+  pony:'<b>Green</b> starts solo, <b>blue</b> two players. If a key stays up, hold it too.',lift,
+  down:press,up:letgo,stop(){reset();},
+  led:k=>st==='idle'||st==='over'?mids(k)===1?[10,90,30]:mids(k)?[10,40,130]:null:st==='turn'?S.mode==='two'?who?[4,14,40]:[40,16,2]:[10,8,14]:null});
 function gaze(k){look=k;lookT=performance.now()+700;}
 function ring(k,vel=.75){PK.note(k,'mallet',note(PK.degOf(k)),{vel,color:HUE(k)});gaze(k);}
 function paint(){$('score').textContent=seq.length&&st!=='over'?(S.mode==='solo'?seq.length-1:seq.length):$('score').textContent*1||0;
   $('best').textContent=S.mode==='solo'?'best '+S.best:'notes';$('tries').textContent=S.mode==='solo'?'●'.repeat(tries)+'○'.repeat(3-tries):'';
   $('go').textContent=st==='idle'?'Start':st==='over'?'Again':'Stop';}
-function reset(){run++;st='idle';seq=[];pos=0;tries=3;who=0;mood=0;$('score').textContent=0;PK.hint(S.mode==='solo'?'Watch, listen, then play it back.':'Take turns. Copy the tune, then add one note.');paint();}
+function reset(){run++;hum=false;lg=[];up1=-1;now1=null;tellT=0;st='idle';seq=[];pos=0;tries=3;who=0;mood=0;$('score').textContent=0;PK.hint(S.mode==='solo'?'Watch, listen, then play it back.':'Take turns. Copy the tune, then add one note.');paint();}
 // 次の音: 近い鍵へ歩くように選ぶ → 覚えやすく、節に聞こえる
 function next(){const last=seq.length?PK.degOf(seq[seq.length-1]):4+(Math.random()*6|0);let d;do{d=last+[-3,-2,-1,1,2,3,4,-4][Math.random()*8|0];}while(d<0||d>15||(seq.length>1&&PK.keyOf(d)===seq[seq.length-2]&&Math.random()<.7));return PK.keyOf(d);}
 async function show(add){
-  const me=++run;st='show';if(add)seq.push(next());paint();PK.hint(seq.length===1?'Watch…':'Watch… '+seq.length+' notes');await W(add?650:900);
+  const me=++run;st='show';if(add){seq.push(next());lg.push(hum&&seq.length>1&&Math.random()<.35);}now1=null;paint();PK.hint(seq.length===1?'Watch…':'Watch… '+seq.length+' notes');await W(add?650:900);
   const gap=Math.max(230,540-seq.length*20);
-  for(const k of seq){if(me!==run)return;ring(k);await W(gap);}
+  for(let i=0;i<seq.length;i++){const k=seq[i];if(me!==run)return;if(lg[i]){up1=k;PK.note(k,'mallet',note(PK.degOf(k)),{vel:.7,color:HUE(k),strike:false});PK.sound('soft',note(PK.degOf(k)),{vel:.4,dur:.5});gaze(k);await W(620);if(me!==run)return;up1=-1;await W(Math.max(150,gap-200));continue;}ring(k);await W(gap);}
   if(me!==run)return;await W(120);if(me!==run)return;st='turn';pos=0;PK.hint('Your turn.');paint();
 }
-function start(){PK.audio();reset();if(S.mode==='solo')show(true);else{st='turn';pos=0;turnHint();paint();}}
+function start(b){PK.audio();reset();hum=b===true;if(S.mode==='solo')show(true);else{st='turn';pos=0;turnHint();paint();}}
 const NAME=['Player 1','Player 2'];
 function turnHint(){PK.hint(`<b>${NAME[who]}</b>: `+(seq.length?`copy ${seq.length}, then add one.`:'play any key.'));}
 function win(){happy=1;[0,4,7].forEach((x,i)=>PK.sound('glass',79+x,{at:performance.now()+140+i*80,vel:.35}));}
 async function miss(k){
-  const right=seq[pos];PK.sound('buzz',43,{vel:.8});PK.hit(k,[255,60,60],{strike:false});mood=1;const me=++run;tries--;
+  const right=seq[pos];PK.sound('buzz',43,{vel:.8});PK.hit(k,[255,60,60],{strike:false});mood=1;now1=null;up1=-1;if(hum){tell=right;tellT=performance.now()+1000;}const me=++run;tries--;
   if(S.mode==='solo'&&tries>0){st='show';PK.hint('Oops. Here it is again.');paint();await W(1100);if(me===run)show(false);return;}
   st='over';const n=S.mode==='solo'?seq.length-1:seq.length;$('score').textContent=n;
   if(S.mode==='solo'){const nb=n>S.best;if(nb){S.best=n;db.set(S);}PK.hint(nb?`New best: ${n} notes.`:`You copied ${n} note${n===1?'':'s'}.`);}
   else PK.hint(`<b>${NAME[1-who]}</b> wins. ${n} notes long.`);
   paint();await W(700);for(let i=0;i<2&&me===run;i++){ring(right,.5);await W(420);}      // 正しかった鍵を見せる
 }
-function press(k){
+function letgo(k){const p=now1;if(!p||p.k!==k||st!=='turn')return;now1=null;const long=performance.now()-p.t>LONG;
+  if(p.add){seq.push(k);lg.push(long);who=1-who;pos=0;win();turnHint();paint();return;}
+  if(long!==!!lg[pos]){PK.hint(long?'That one was <b>short</b>.':'That one was <b>long</b>. Hold it.');miss(k);return;}
+  step1();}
+function press(k,src){
   if(st==='show')return;
+  if((st==='idle'||st==='over')&&src[0]==='d'&&mids(k)){const m=mids(k)===1?'solo':'two';if(m!==S.mode){S.mode=m;db.set(S);seg(m);}start(true);return;}
+  if(hum&&st==='turn'){if(now1)letgo(now1.k);if(st!=='turn')return;if(S.mode==='two'&&pos===seq.length){ring(k);now1={k,t:performance.now(),add:1};return;}if(seq[pos]!==k){miss(k);return;}ring(k);now1={k,t:performance.now()};return;}
   if(st==='idle'||st==='over'){ring(k,.6);return;}
   if(S.mode==='two'&&pos===seq.length){ring(k);seq.push(k);who=1-who;pos=0;win();turnHint();paint();return;}
   if(seq[pos]!==k){miss(k);return;}
-  ring(k);pos++;
+  ring(k);step1();}
+function step1(){pos++;
   if(S.mode==='solo'){if(pos===seq.length){win();PK.hint(['Nice.','Good ears.','Yes.','Lovely.'][seq.length%4]);paint();$('score').textContent=seq.length;st='show';const me=run;setTimeout(()=>{if(me===run)show(true);},750);}}
   else if(pos===seq.length)PK.hint(`<b>${NAME[who]}</b>: now add one.`);
 }
 $('go').onclick=()=>{if(st==='idle'||st==='over')start();else reset();};
-PK.seg('mode',S.mode,v=>{S.mode=v;db.set(S);reset();});
+const seg=PK.seg('mode',S.mode,v=>{S.mode=v;db.set(S);reset();});
 reset();
 const lx=new Float32Array(16),ly=new Float32Array(16),bl=Array.from({length:16},()=>Math.random()*5+1);
 const P=[['f7cfd9','ffe2a0','b8d8f8','e3c8f5'],['bfe0ff','e4f7c8','ffd0dc','c9ccff'],['ffd9b0','ffc2cf','fff0a8','f3c6ee']].map(a=>a.map(PK.rgb));

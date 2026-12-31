@@ -20,6 +20,8 @@
 <script>
 // CHIME — 机に置く時計。4列 = 時・時・分・分、4段 = 8・4・2・1 (2進数)。4桁 × 4段 = ちょうど16鍵。
 //   15分ごとにウェストミンスターの鐘 (18世紀の節)。空の色は、いまの時刻に合わせて変わる。夜は鳴らない。
+//   本体: 光がそのまま文字盤。鍵を押すと、その列のともっている鍵だけが 4秒 浮く (暗がりでも手で時刻が読める)。1つを長押しすると鐘が始まる (15分ごとにも始まる)。
+//   いちばん下の4鍵 = 4つの鐘の綱。次に鳴らす綱が浮いて指を押し返し、引き下ろすと鳴る。時の数は両はしの2本を一緒に引く。引かなければ、ひとりでに鳴る。
 const $=PK.$,db=PK.store('ponkey_chime_v01'),S=db.get({ch:'quarter',quiet:true,num:true});
 if(!['off','hour','quarter'].includes(S.ch))S.ch='quarter';S.quiet=!!S.quiet;S.num=!!S.num;
 const H12=(()=>{try{return/h1[12]/.test(new Intl.DateTimeFormat(undefined,{hour:'numeric'}).resolvedOptions().hourCycle);}catch(_){return false;}})();
@@ -31,7 +33,19 @@ const BELL=[59,64,66,68],PH=[[3,2,1,0],[1,3,2,0],[1,2,3,1],[3,1,2,0],[0,2,3,1]],
 const COL=[[255,150,60],[255,200,70],[120,210,255],[190,150,255]];
 let ringing=0,gen=0;
 function bell(i,k,at,vel){PK.note(k,'glass',BELL[i],{at,vel,color:COL[i]});PK.sound('glass',BELL[i]-12,{at,vel:vel*.55});}
+// 本体の綱: 1つずつ「引かれるか、時間が来るか」で進む。引く人がいる間は、少し待つ
+let rope=null,feel=-1,feelT=0,holdT=0;
+function pulls(q,hour,vel){const l=[];Q[q].forEach((p,n)=>PH[p].forEach((i,j)=>l.push({b:i,gap:j||!l.length?520:1150})));if(q===0)for(let j=0;j<(hour%12||12);j++)l.push({hour:1,j,gap:j?1500:1700});
+  const t=performance.now();rope={g:++gen,l,i:0,at:t+500,up:t+100,vel,by:0,last:t<feelT+6000?t:-1e9};ringing=1e15;PK.hint('Pull the <b>raised rope</b> to ring its bell.');}
+function toll(hand){const r=rope,s=r.l[r.i],t=performance.now();if(s.hour){PK.sound('glass',52,{vel:r.vel*(hand?1:.8)});PK.sound('glass',40,{vel:r.vel*(hand?1:.7)});for(const k of[12,15])PK.hit(k,[255,170,90],{strike:!hand});}
+  else{PK.note(12+s.b,'glass',BELL[s.b],{vel:r.vel,color:COL[s.b],strike:!hand});PK.sound('glass',BELL[s.b]-12,{vel:r.vel*.55});}
+  if(hand){r.by++;r.last=t;}r.i++;if(r.i>=r.l.length){PK.hint(r.by?`You rang <b>${r.by} of ${r.l.length}</b> bells.`:'Each column is one digit. Add up the lit lamps: 8, 4, 2, 1.');rope=null;ringing=0;ui();return;}
+  r.at=t+r.l[r.i].gap;r.up=t+Math.min(230,r.l[r.i].gap-200);}
+function pull(k){const r=rope;if(!r||r.g!==gen)return 0;const s=r.l[r.i];if(performance.now()<r.up)return 0;if(s.hour?PK.isHeld(12)&&PK.isHeld(15):k===12+s.b){toll(1);return 1;}return s.hour&&(k===12||k===15)?1:0;}
+setInterval(()=>{const r=rope;if(!r)return;if(r.g!==gen){rope=null;return;}const t=performance.now();if(t>=r.at+(t-r.last<8000?r.l[r.i].hour?900:650:0))toll(0);},20);
+function lift(k){const r=rope,t=performance.now();if(r&&r.g===gen){const s=r.l[r.i];return t>=r.up&&(s.hour?k===12||k===15:k===12+s.b)?2:0;}return feel===(k&3)&&t<feelT&&on(k)?2:0;}
 function ring(q,hour,vel=.6){
+  if(PK.live()&&!document.hidden){pulls(q,hour,vel);return;}
   const g=++gen,b=520;let t=performance.now()+200;const jobs=[];
   Q[q].forEach((p,n)=>{PH[p].forEach((i,j)=>jobs.push([t+j*b,at=>bell(i,(n&3)*4+i,at,vel)]));t+=5.2*b;});
   if(q===0){t+=500;const n=hour%12||12;for(let j=0;j<n;j++)jobs.push([t+j*1500,at=>{PK.sound('glass',52,{at,vel:vel*.9});PK.sound('glass',40,{at,vel:vel*.8});PK.note([12,13,14,15][j&3],'soft',40,{at,vel:vel*.4,dur:.8,color:[255,170,90]});}]);t+=n*1500;}
@@ -52,15 +66,18 @@ function check(){
   ring(m/15|0,d.getHours(),.55);
 }
 async function lock(){if(wl&&!wl.released)return;try{const w=await navigator.wakeLock.request('screen');if(started)wl=w;else w.release();}catch(_){}}
-document.addEventListener('visibilitychange',()=>{if(started&&!document.hidden)lock();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(holdT);if(started&&!document.hidden)lock();});
 PK.mount({title:'CHIME',palette:['cfe3f5','f7e3c8','d8eef0','f3d9e4','1c2436'],hint:'Each column is one digit. Add up the lit lamps: 8, 4, 2, 1.',
   foot:`<div class="row"><span class="big" id="tm"></span><span id="ap"></span><button class="txt" id="num"></button></div>
   <div class="row"><div class="seg" id="ch" role="group" aria-label="Chimes"><button data-v="quarter">Every 15 min</button><button data-v="hour">Hourly</button><button data-v="off">Off</button></div></div>
   <div class="row"><button class="txt" id="qt"></button><button class="pill" id="go">Start</button></div>`,
-  down(k){started||begin();const c=k&3,v=8>>(k>>2),n=['ten-hour','hour','ten-minute','minute'][c],d=digits()[c];
+  pony:'Hold a key to start the bells, then pull the <b>raised ropes</b> in the bottom row.',lift,
+  up(){clearTimeout(holdT);},
+  down(k,src){started||begin();if(/^[dc]/.test(src)){if(pull(k))return;feel=k&3;feelT=performance.now()+4000;clearTimeout(holdT);if(!rope)holdT=setTimeout(()=>{if(PK.isHeld(k)&&performance.now()>=ringing){const d=now();ring(d.getMinutes()/15|0,d.getHours());ui();}},900);}
+    const c=k&3,v=8>>(k>>2),n=['ten-hour','hour','ten-minute','minute'][c],d=digits()[c];
     PK.note(k,'glass',BELL[c]+(3-(k>>2))*12-12,{vel:.45,color:COL[c]});
     PK.hint(`This lamp is worth ${v}. The ${n} column adds up to <b>${d}</b>.`);clearTimeout(ht);ht=setTimeout(()=>PK.hint('Each column is one digit. Add up the lit lamps: 8, 4, 2, 1.'),5000);},
-  stop(){gen++;ringing=0;PK.cut();},led:k=>on(k)?COL[k&3].map(v=>v*(night()?.05:.14)):null});
+  stop(){gen++;ringing=0;rope=null;feelT=0;clearTimeout(holdT);PK.cut();},led:k=>rope&&lift(k)?[200,150,70]:on(k)?COL[k&3].map(v=>v*(night()?.05:.14)):null});
 let ht=0;
 function begin(){PK.audio();started=true;lock();ui();}
 $('go').onclick=()=>{if(!started){begin();return;}if(performance.now()<ringing){gen++;ringing=0;PK.cut();ui();return;}const d=now();ring(d.getMinutes()/15|0,d.getHours());ui();};

@@ -23,6 +23,8 @@
 //   倒れる速さは一定 (1個 = 8分音符)。色つき = 音が鳴る牌、白 = 休み。倒れた牌は消えて、場所が空く。
 //   立てておけるのは CAP 個まで (指を先に置いておけば、空いたぶんから追いかけて並ぶ)。ベルのそばで倒すと +10。カップには立てられない。
 //   立っている牌を横切ると、そこへ近道して倒れてくる (輪になったぶんを失う)。1曲通すと、速くなって次の曲へ。
+//   本体 (と PC の 1〜V のキー): 16鍵 = 机を 4×4 に分けた場所。鍵を1つ押すとそこに最初の牌、となりの鍵 (斜めも) を押すたびに道がのびる。3つ先まで押しておける。
+//   浮いている鍵 = 牌が立っている所 (踏むと輪が消える)。倒れる波が来ると、その鍵が落ちて曲を打つ。白い光 = 道の先。追いつかれそうになると道の先の鍵が震える。金色 = ベル、赤 = カップ。
 const $=PK.$,db=PK.store('ponkey_domino_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const seq=s=>s.trim().split(/\s+/).flatMap(x=>{const[p,n]=x.split(':');return[+p,...Array((+n||2)-1).fill(0)];});     // 高さ:長さ (8分いくつ。省くと2)
 const SONGS=[{n:'Ode to Joy',ms:150,m:seq('64 64 65 67 67 65 64 62 60 60 62 64 64:3 62:1 62:4 64 64 65 67 67 65 64 62 60 60 62 64 62:3 60:1 60:4'),r:[48,43,48,43,48,43,48,48]},
@@ -33,32 +35,48 @@ const GAP=15,HUE=['#e8503a','#f2a32c','#3fa66b','#2f7fd1','#8a5bd0','#e0588f','#
 let tiles=[],st='ready',si=0,pos=0,notes=0,total=0,next=0,drawing=null,dragId=null,gen=0,overT=0,W=390,H=700,TOP=100,BOT=640,bell=null,cups=[],finger=null,bonus=0,lap=0,wait=0,shake=0;
 const Q=()=>SONGS[si%SONGS.length],spd=()=>Math.max(78,Q().ms*Math.pow(.9,Math.floor(si/SONGS.length)));
 const colOf=p=>HUE[[0,0,1,1,2,3,3,4,4,5,5,6][p%12]],ks=()=>[...new Set(Q().m.filter(Boolean))].sort((a,b)=>a-b);
-function fresh(){PK.listen(false);gen++;tiles=[];st='ready';si=0;pos=0;notes=0;total=0;lap=0;drawing=null;dragId=null;finger=null;bell=null;cups=[];bonus=0;PK.hint('Draw a line anywhere. Dominoes follow your finger, so keep ahead of the fall.');ui();}
+function fresh(){PK.listen(false);gen++;tiles=[];path=[];st='ready';si=0;pos=0;notes=0;total=0;lap=0;drawing=null;dragId=null;finger=null;bell=null;cups=[];bonus=0;PK.hint('Draw a line anywhere. Dominoes follow your finger, so keep ahead of the fall.');ui();}
 function add(x,y,a){tiles.push({x,y,a,s:0,b:performance.now(),f:0,h:(Math.random()-.5)*.10});}
 function press(o){
+  if(o.k!=null&&/^[dc]\d/.test(o.id)){key(o.k);return;}
   if(o.k!=null){if(st==='over'&&performance.now()-overT>900)fresh();else PK.note(o.k,'mallet',60+[0,2,4,5,7,9,11,12][o.k%8],{vel:.4});return;}
   if(st==='over'){if(performance.now()-overT<900)return;fresh();}
   if(dragId!=null)return;const L=tiles.at(-1);
   if(L&&Math.hypot(L.x-o.x,L.y-o.y)>64){ring={x:L.x,y:L.y,t:performance.now()};PK.hint('Pick up from the <b>last domino</b>.');return;}
-  dragId=o.id;drawing=L?{x:L.x,y:L.y}:{x:o.x,y:o.y};if(!L){add(o.x,o.y,0);PK.sound('wood',86,{vel:.3});}
+  dragId=o.id;path=[];drawing=L?{x:L.x,y:L.y}:{x:o.x,y:o.y};if(!L){add(o.x,o.y,0);PK.sound('wood',86,{vel:.3});}
 }
-let ring=null;
+let ring=null,path=[],shT=0;
+// 本体: 鍵 ↔ 机の場所
+const cell=(x,y)=>PK.clamp((x-14)/(W-28)*4|0,0,3)+4*PK.clamp((y-TOP)/(BOT-TOP)*4|0,0,3),mid=k=>[14+((k&3)+.5)*(W-28)/4,TOP+((k>>2)+.5)*(BOT-TOP)/4],
+endK=()=>path.length?path[path.length-1]:tiles.length?cell(tiles.at(-1).x,tiles.at(-1).y):-1,by=(a,b)=>a!==b&&Math.abs((a&3)-(b&3))<2&&Math.abs((a>>2)-(b>>2))<2;
+function key(k){
+  if(st==='over'){if(performance.now()-overT>900)fresh();return;}if(dragId!=null)return;
+  if(!tiles.length){const[x,y]=mid(k);add(x,y,0);PK.sound('wood',86,{vel:.3});PK.hint('Now press the keys <b>next to it</b>, one after another.');return;}
+  if(path.length>2||!by(k,endK())){PK.sound('wood',55,{vel:.12});if(path.length<3)PK.hint('Go on from the <b>last domino</b>, to a key next to it.');return;}
+  path.push(k);PK.sound('wood',84,{vel:.2});}
+function walk(){      // 押された鍵へ、1コマに2つずつ牌を並べる。カップはよけて通る
+  if(dragId!=null||st==='over')return;let n=0;while(path.length&&tiles.length&&tiles.length<CAP&&n<2){const k=path[0],L=tiles.at(-1);let[x,y]=mid(k);if(bell&&cell(bell.x,bell.y)===k){x=bell.x;y=bell.y;}const d=Math.hypot(x-L.x,y-L.y);
+    if(d<GAP||cups.some(c=>Math.hypot(c.x-x,(c.y-y)*1.1)<c.r+6&&d<c.r+34)){path.shift();continue;}const a0=Math.atan2(y-L.y,x-L.x);let ok=0;for(const q of[0,.35,-.35,.7,-.7,1.05,-1.05,1.4,-1.4,1.8,-1.8]){const nx=PK.clamp(L.x+Math.cos(a0+q)*GAP,14,W-14),ny=PK.clamp(L.y+Math.sin(a0+q)*GAP,TOP,BOT);if(!inCup(nx,ny,6)){put(nx,ny,a0+q);ok=1;n++;break;}}if(!ok||(L.w=(L.w||0)+1)>60)path.shift();}}
+function lift(k){if(st!=='run'||!tiles.length)return 0;if(tiles.length<14&&k===endK())return 5;const f=cell(tiles[0].x,tiles[0].y);if(k===f)return 0;const i=tiles.findIndex(t=>cell(t.x,t.y)===k);return i<0?0:3+(1-i/50)*.9;}
+function lamp(k){if(st==='over')return k===5||k===6||k===9||k===10?[50,14,6]:null;if(k===endK())return[200,200,190];if(bell&&cell(bell.x,bell.y)===k)return[170,110,10];const i=tiles.findIndex(t=>cell(t.x,t.y)===k);if(i>=0||path.includes(k))return[10,30,60];if(cups.some(c=>cell(c.x,c.y)===k))return[45,0,0];return tiles.length&&by(k,endK())?[4,12,4]:null;}
 function move(o){if(o.id===dragId)finger=o;lay(o);}
 const inCup=(x,y,m=0)=>cups.some(c=>Math.hypot(c.x-x,(c.y-y)*1.1)<c.r+m);
 function lay(o){
   if(o.id!==dragId||st==='over'||!drawing)return;const x=PK.clamp(o.x,14,W-14),y=PK.clamp(o.y,TOP,BOT);
-  for(let i=0;i<40;i++){const dx=x-drawing.x,dy=y-drawing.y,d=Math.hypot(dx,dy);if(d<GAP||tiles.length>=CAP)break;const nx=drawing.x+dx/d*GAP,ny=drawing.y+dy/d*GAP,a=Math.atan2(dy,dx);if(inCup(nx,ny,6))break;
+  for(let i=0;i<40;i++){const dx=x-drawing.x,dy=y-drawing.y,d=Math.hypot(dx,dy);if(d<GAP||tiles.length>=CAP)break;const nx=drawing.x+dx/d*GAP,ny=drawing.y+dy/d*GAP,a=Math.atan2(dy,dx);if(inCup(nx,ny,6))break;put(nx,ny,a);}
+}
+function put(nx,ny,a){
     if(tiles.length===1&&!tiles[0].f)tiles[0].a=a;
     // 立っている牌を横切った → 輪になったぶんは倒れて失う
     let c=-1;for(let j=0;j<tiles.length-5;j++)if(!tiles[j].f&&Math.hypot(tiles[j].x-nx,tiles[j].y-ny)<11){c=j;break;}
     if(c>=0){const lost=tiles.splice(c+1);lost.forEach(t=>{t.f=performance.now();t.lost=1;t.dir=Math.random()*6;gone.push(t);});PK.sound('wood',70,{vel:.5});PK.sound('wood',62,{vel:.4,at:performance.now()+50});shake=6;PK.hint('You crossed your own line. That loop is gone.');}
     add(nx,ny,a);drawing={x:nx,y:ny};if(tiles.length%4===0)PK.sound('wood',90,{vel:.06});
-    if(st==='ready'&&tiles.length>=LEAD){st='run';next=performance.now()+300;PK.hint('<b>'+Q().n+'</b>. Here it comes.');PK.listen(true);}}
+    if(st==='ready'&&tiles.length>=LEAD){st='run';next=performance.now()+300;PK.hint('<b>'+Q().n+'</b>. Here it comes.');PK.listen(true);}
 }
 function release(o){if(o.id===dragId){dragId=null;finger=null;}}
 let gone=[];
 function frame(){
-  const now=performance.now();if(finger&&dragId!=null)lay(finger);if(st!=='run')return;
+  const now=performance.now();if(finger&&dragId!=null)lay(finger);walk();if(st!=='run')return;if(tiles.length<14&&now>shT){shT=now+260;PK.shiver(200,50+tiles.length);}
   if(!bell&&pos>12)bell=spot(26);if(bell&&now-bell.t>9000)bell=null;
   while(st==='run'&&now>=next-50){
     if(pos>=Q().m.length){clear();continue;}
@@ -66,7 +84,7 @@ function frame(){
     const at=Math.max(now,next);t.f=at;const nx=tiles[0];t.dir=nx?Math.atan2(nx.y-t.y,nx.x-t.x):t.a;t.c=Q().m[pos]?colOf(Q().m[pos]):null;gone.push(t);
     if(bell&&Math.hypot(bell.x-t.x,bell.y-t.y)<30){notes+=10;bonus++;ring2={x:bell.x,y:bell.y,t:now};bell=null;[0,4,7,12].forEach((k,i)=>PK.sound('glass',72+k,{at:at+i*55,vel:.32}));ui();}
     const p=Q().m[pos];PK.sound('wood',78+(pos%2)*2,{at,vel:.16});
-    if(p){notes++;const k=ks();PK.note(Math.round(k.indexOf(p)*15/Math.max(1,k.length-1)),['mallet','box','glass','pluck'][si%4],p+(si%4===3?0:0),{at,vel:si%4===1?1:.8,color:PK.rgb(colOf(p))});ui();}
+    if(p){notes++;PK.note(cell(t.x,t.y),['mallet','box','glass','pluck'][si%4],p+(si%4===3?0:0),{at,vel:si%4===1?1:.8,color:PK.rgb(colOf(p))});ui();}
     if(pos%8===0)PK.sound('bass',Q().r[(pos/8|0)%Q().r.length]-12,{at,vel:.5});if(pos%8===4)PK.sound('bass',Q().r[(pos/8|0)%Q().r.length]-5,{at,vel:.32});
     pos++;next+=spd();
   }
@@ -77,6 +95,7 @@ function clear(){const c=spot(27);if(c&&cups.length<5)cups.push({...c,c:HUE[(si*
 function lose(now){st='over';overT=now;dragId=null;PK.listen(false);PK.sound('buzz',45,{vel:.4});const rec=notes>S.best;if(rec){S.best=notes;db.set(S);}PK.hint('It caught you. <b>'+notes+' points</b>.'+(rec?' Your best yet.':'')+' Touch to draw again.');ui();}
 const G=PK.game({title:'DOMINO',palette:['f3e6cf','e9d5b4','fff7e6','d9bd94','3a2418'],ink:'3a2418',hint:'',
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><span id="sn" style="font-size:12px;font-weight:700;text-align:right"></span></div>`,
+  pony:'Press a key, then keys <b>next to it</b>. Raised keys are standing dominoes: keep off.',lift,led:lamp,
   press,move,release,frame,draw,stop(){PK.cut();fresh();},resize(v){W=v.w;H=v.h;TOP=v.top+16;BOT=v.bottom-10;}});
 function ui(){$('sc').textContent=notes;$('b').textContent='points  best '+S.best;$('sn').textContent=Q().n;}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){PK.cut();lose(performance.now());}});

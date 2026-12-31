@@ -20,6 +20,8 @@
 <script>
 // DICE — 16個のサイコロ = 16小節のワルツ。目の数 = その小節の音の数。6^16 = 2,821,109,907,456 曲。
 //   18世紀に流行った「サイコロ作曲」の遊びから。旋律は当時の譜面ではなく、下の和声と規則から作る (同じ小節・同じ目なら、いつも同じ節)。
+//   本体 (と PC の 1〜V): 16鍵 = 16小節。軽く押すと転がり、出た目の数だけその鍵がコツコツ打つ。押し続けると指の下で 1、2、3… と打つので、ほしい数で離すとその目になる。
+//   下の両はしを一緒に押すと曲が始まる・止まる。上の両はしを一緒に押すと全部を振る。曲の間は次の小節の鍵が浮く (= いま振れば間に合う)。
 const $=PK.$,db=PK.store('ponkey_dice_v01'),ALL=6**16;
 const CH={G:[7,11,2],D:[2,6,9,0],C:[0,4,7]},BASS={G:43,D:38,C:48},PAH={G:[59,62,67],D:[60,62,66],C:[60,64,67]};
 const HAR='GGDDDDGGGCDGCGDG',START=[71,74,72,69,74,72,71,74,79,76,74,71,76,74,69,71];     // 和声と、各小節の出だしの音
@@ -45,6 +47,13 @@ function throwDie(k,wait=0,v=(D[k]+1+(Math.random()*5|0))%6){   // 1個だけな
     PK.note(k,'wood',70+(k%5),{vel:.4,color:[255,226,160],glow:.6});PK.sound('wood',77,{at:performance.now()+110,vel:.24});PK.sound('wood',74,{at:performance.now()+210,vel:.14});},wait);
 }
 const tick=new Int32Array(16);
+// 本体: 手の中のサイコロ
+const hand=new Map();let knocks=[];
+function grab(k,src){const o=k===12?15:k===15?12:k===0?3:k===3?0:-1,m=[...hand].find(h=>h[1].k===o);if(m){hand.delete(m[0]);knocks=[];if(o>11)playing?halt():start();else rollAll();return;}hand.set(src,{k,t:performance.now(),n:0});}
+function let_go(src){const h=hand.get(src);if(!h)return;hand.delete(src);knocks=knocks.filter(q=>q.k!==h.k);if(h.n){throwDie(h.k,0,h.n-1);return;}const v=(D[h.k]+1+(Math.random()*5|0))%6,a=performance.now();throwDie(h.k,0,v);for(let i=0;i<=v;i++)knocks.push({k:h.k,at:a+420+i*190,i});}
+setInterval(()=>{const a=performance.now();for(const h of hand.values())if(h.n<6&&a-h.t>450+h.n*360){h.n++;PK.note(h.k,'wood',62+h.n*3,{vel:.35,color:[255,226,160],glow:.8});if(!playing)PK.hint('<b>'+h.n+'</b>'+(h.n>1?' notes':' note')+'. Let go to keep it.');}
+  for(const q of knocks)if(a>=q.at&&!q.done){q.done=1;PK.note(q.k,'wood',65+q.i*3,{vel:.22,color:[255,226,160],glow:.7});}knocks=knocks.filter(q=>!q.done);},20);
+const nxt=()=>playing&&now>=0&&!(now===15&&clk.n>=186)?(now+1)%16:-1;
 function rollAll(){PK.audio();for(let k=0;k<16;k++)throwDie(k,k*45,roll());PK.hint('A new waltz. Nobody has probably ever heard this one.');}
 const E8=205;
 const clk=PK.clock(()=>E8,(n,at)=>{                              // 8分音符ごと。2回くり返して終わる
@@ -54,7 +63,7 @@ const clk=PK.clock(()=>E8,(n,at)=>{                              // 8分音符�
   const h=HAR[b];
   if(q===0){PK.sound('bass',BASS[h]-(b%2&&HAR[b-1]===h&&h!=='C'?5:0),{at,vel:.6});setTimeout(()=>{if(g===gen){now=b;ui();}},Math.max(0,at-performance.now()));}
   else if(q%2===0)PAH[h].forEach(p=>PK.sound('pluck',p,{at,vel:.2}));
-  const m=bar(b,D[b]).find(x=>x[0]===q);if(m)PK.note(b,'mallet',m[1]+(n>=96?12:0),{at,vel:q===0?.8:.62,color:[255,214,130]});
+  const m=bar(b,D[b]).find(x=>x[0]===q);if(m)PK.note(b,'mallet',m[1]+(n>=96?12:0),{at,strike:!PK.isHeld(b),vel:q===0?.8:.62,color:[255,214,130]});
   if(m&&n>=96)PK.sound('box',m[1],{at,vel:.35});
 });
 function start(){PK.audio();PK.awake(true);gen++;playing=true;clk.start(120);PK.hint('Pips are notes: one pip, one long note. Six pips, six quick ones.');ui();}
@@ -63,11 +72,14 @@ PK.mount({title:'DICE',palette:['1f6a56','174f43','2f8068','123d36','07201c'],in
   foot:`<style>#no{font:900 clamp(19px,6vw,25px)/1.2 Arial,sans-serif;letter-spacing:-.8px}#of{font-size:11px;opacity:.8}</style>
   <div class="row"><div><div id="no"></div><div id="of">of ${ALL.toLocaleString('en-US')} waltzes</div></div><button class="txt" id="link">Copy link</button></div>
   <div class="row" style="margin-top:8px"><button class="pill" id="roll" style="background:#0000;color:#fff4d8;box-shadow:inset 0 0 0 1.500px #fff4d8">Roll all</button><button class="pill" id="go" style="color:#123d36"></button></div>`,
-  down(k){throwDie(k);},stop(){halt();},led:k=>k===now?[70,46,14]:[1+D[k],4+D[k]*2,3+D[k]]});
+  pony:'<b>Hold a key</b> and count the knocks: that many notes. Bottom corners together: play.',
+  down(k,src){/^[dc]/.test(src)?grab(k,src):throwDie(k);},up(k,src,cancel){if(cancel)hand.delete(src);else let_go(src);},stop(){hush();halt();},
+  lift:k=>[...hand.values()].some(h=>h.k===k)?2:k===nxt()?1:0,led:k=>k===now?[110,72,20]:k===nxt()?[60,60,60]:[6+D[k]*9,14,40-D[k]*7]});
+function hush(){hand.clear();knocks=[];for(let k=0;k<16;k++)tick[k]++;}
 $('go').onclick=()=>playing?halt():start();$('roll').onclick=rollAll;
 $('link').onclick=async()=>{const u=location.origin+location.pathname+'#'+num(D);try{await navigator.clipboard.writeText(u);PK.msg('Link copied. Whoever opens it gets this waltz.');}catch(_){PK.msg(u);}};
 addEventListener('hashchange',()=>{const n=fromHash();if(n){halt();D=fromNum(n);db.set({n});ui();}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)halt();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hand.clear();knocks=[];if(playing)halt();}});
 function ui(){$('no').textContent='No. '+num(D).toLocaleString('en-US');$('go').textContent=playing?'Stop':'Play';}
 PK.fall=.28;
 PK.art(`

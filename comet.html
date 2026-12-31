@@ -21,20 +21,35 @@
 <script>
 // COMET — 1ボタンの引力ゲーム。星のまわりを回り、触ると飛び出し、次の星につかまる。
 //   つかまるたびに旋律が1音すすみ、同じ星に長くいると引き寄せられて燃える。1周しないうちに飛ぶと連続ボーナス。
+//   本体: 外まわりの12鍵 = 軌道。彗星の光が回り、次の星へ飛べる向きの鍵が浮く。光がそこへ着く直前に震えるので、その鍵を押し下げると飛ぶ (彗星のそばの鍵だけが効く)。
+//   まん中の4鍵 = いまの星。長くいるほど赤くなる。
 const $=PK.$,db=PK.store('ponkey_comet_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const PAL=['#ff8f6b','#ffd166','#7ee0c6','#7db4ff','#d79bff','#ff8fb8'],CH=[[57,60,64,67,72],[53,57,60,64,69],[48,55,60,64,67],[55,59,62,67,71]],MEL=[4,2,3,1,4,3,2,3];
 let pl=[],ship,st='ready',score=0,n=0,combo=0,camY=0,overT=0,trail=[],parts=[],shake=0,R=Math.random,pop=[],gen=0;
 function planet(i,p){const r=PK.clamp(34-i*.35+R()*10,17,44),d=132+R()*34+Math.min(40,i*1.3),a=(R()-.5)*1.9;let x=p.x+Math.sin(a)*d;if(x<60||x>330)x=p.x-Math.sin(a)*d;x=PK.clamp(x,58,332);const y=p.y-Math.sqrt(Math.max(90*90,d*d-(x-p.x)**2));return{x,y,r,c:PAL[i%6],k:R(),i,mv:i>12&&R()<.35?18+R()*18:0,x0:x,hit:-9};}
 function fresh(){PK.listen(false);gen++;pl=[{x:195,y:470,r:38,c:PAL[1],k:.3,i:0,mv:0,x0:195,hit:-9}];while(pl.length<7)pl.push(planet(pl.length,pl.at(-1)));ship={o:pl[0],a:1.6,d:1,rad:66,x:0,y:0,vx:0,vy:0,turn:0};score=0;n=0;combo=0;camY=0;trail=[];st='ready';PK.hint('It circles. <b>Tap</b> to let go, and fly to the next star.');ui();}
 const om=()=>2.7+Math.min(1.7,n*.035);
-function press(){
+// 本体の軌道: 鍵 ↔ 角度
+const KA=k=>Math.atan2((k>>2)-1.5,(k&3)-1.5),dif=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b)),RING=[0,1,2,3,7,11,15,14,13,12,8,4],ringK=a=>RING.reduce((b,k)=>Math.abs(dif(KA(k),a))<Math.abs(dif(KA(b),a))?k:b),mid=k=>k===5||k===6||k===9||k===10;
+let aimA=null,aimT=0,told=0;
+function reach(a){      // いまの星のこの角度で離したら、先の星につかまるか (step と同じ計算)
+  const o=ship.o,v=300+Math.min(130,n*3),r=ship.rad;let x=o.x+Math.cos(a)*r,y=o.y+Math.sin(a)*r,vx=-Math.sin(a)*ship.d*v,vy=Math.cos(a)*ship.d*v;
+  for(let i=0;i<110;i++){const s=i/50;for(const p of pl){if(p===o&&s<.5)continue;const dx=(p.mv?PK.clamp(p.x0+Math.sin((t+s)*1.1+p.k*6)*p.mv,50,340):p.x)-x,dy=p.y-y,d=Math.hypot(dx,dy);if(d<p.r+27)return p.i>o.i;if(d<150){const f=5200/Math.max(400,d*d)*60;vx+=dx/d*f/50;vy+=dy/d*f/50;}}x+=vx/50;y+=vy/50;if(x<-30||x>420)return false;}return false;}
+function plan(){      // つかまる角度がいちばん長く続く所の、まんなか
+  const N=36,h=Array.from({length:N},(_,i)=>reach(i*6.2832/N));aimA=null;let best=0;for(let i=0;i<N;i++)if(h[i]&&!h[(i+N-1)%N]){let l=1;while(l<N&&h[(i+l)%N])l++;if(l>best){best=l;aimA=(i+(l-1)/2)*6.2832/N;}}}
+function body(){      // 毎コマ: ねらいの鍵を決め、彗星が着く直前に震わせる
+  if(!PK.live()||st!=='run'||!ship.o){aimA=null;aimT=0;return;}if(t>=aimT){aimT=t+.35;plan();}
+  if(aimA==null)return;let w=dif(aimA,ship.a)*ship.d;const lead=om()*.3;if(w>lead+.3||w<-.3)told=0;else if(!told&&w<lead&&w>0){told=1;PK.shiver(300,64);}}
+function press(q){
   if(st==='over'){if(performance.now()-overT>800)fresh();return;}
+  if(String(q.id)[0]==='d'){if(st==='ready'){st='run';ship.turn=0;ship.q=0;PK.listen(true);PK.hint('Press the <b>raised key</b> when the light gets there.');return;}
+    if(ship.o&&(mid(q.k)||Math.abs(dif(KA(q.k),ship.a))>.75)){PK.sound('wood',60,{vel:.12});return;}}
   if(st==='ready'){st='run';PK.listen(true);}
   if(!ship.o)return;const o=ship.o,v=300+Math.min(130,n*3);ship.vx=-Math.sin(ship.a)*ship.d*v;ship.vy=Math.cos(ship.a)*ship.d*v;ship.from=o;ship.o=null;ship.fl=0;PK.sound('wood',84,{vel:.3});PK.sound('hat',0,{vel:.25});
 }
 let t=0;
 function step(dt){
-  t+=dt;for(const p of pl)if(p.mv)p.x=PK.clamp(p.x0+Math.sin(t*1.1+p.k*6)*p.mv,50,340);
+  t+=dt;body();for(const p of pl)if(p.mv)p.x=PK.clamp(p.x0+Math.sin(t*1.1+p.k*6)*p.mv,50,340);
   if(st==='over')return;
   if(ship.o){const o=ship.o;ship.a+=ship.d*om()*dt;ship.turn+=om()*dt;const lim=st==='ready'?1e9:12.6;if(st==='run')ship.rad=ship.r0-(ship.r0-o.r+2)*Math.pow(PK.clamp(ship.turn/lim,0,1),2.2);else ship.r0=ship.rad;
     ship.x=o.x+Math.cos(ship.a)*ship.rad;ship.y=o.y+Math.sin(ship.a)*ship.rad;
@@ -51,7 +66,7 @@ function step(dt){
 function catchIt(p,d){
   const s=p.i-ship.from.i,fast=ship.from&&ship.turn<6.4;ship.o=p;ship.a=Math.atan2(ship.y-p.y,ship.x-p.x);ship.d=((ship.x-p.x)*ship.vy-(ship.y-p.y)*ship.vx)>=0?1:-1;ship.rad=ship.r0=d;ship.turn=0;ship.q=0;p.hit=t;
   if(s>0){n++;combo=fast?combo+1:0;const pt=s>1?s*2:1,add=pt+(combo>=3?1:0);score+=add;pop.push({x:p.x,y:p.y-p.r-16,t,s:'+'+add+(s>1?'  skipped '+(s-1):'')});
-    const c=CH[(p.i>>2)%4],m=c[MEL[n%8]]+(combo>=3?12:0);PK.note((n*5)%16,'mallet',m,{vel:.85,color:PK.rgb(p.c)});PK.sound('glass',c[(n+2)%5]+12,{vel:.22,at:performance.now()+90});PK.sound('bass',c[0]-12,{vel:.6});if(combo>=2)PK.sound('kick',0,{vel:.5});if(combo>=4)PK.sound('snare',0,{vel:.25,at:performance.now()+180});}
+    const c=CH[(p.i>>2)%4],m=c[MEL[n%8]]+(combo>=3?12:0);PK.note(ringK(ship.a),'mallet',m,{vel:.85,color:PK.rgb(p.c)});PK.sound('glass',c[(n+2)%5]+12,{vel:.22,at:performance.now()+90});PK.sound('bass',c[0]-12,{vel:.6});if(combo>=2)PK.sound('kick',0,{vel:.5});if(combo>=4)PK.sound('snare',0,{vel:.25,at:performance.now()+180});}
   else{combo=0;PK.sound('mallet',52,{vel:.4});}
   for(let i=0;i<14;i++){const a=R()*6.3;parts.push({x:ship.x,y:ship.y,vx:Math.cos(a)*120,vy:Math.sin(a)*120,l:1,c:p.c});}
   while(pl.length<p.i+8-(pl[0].i))pl.push(planet(pl.at(-1).i+1,pl.at(-1)));while(pl[0].y>camY+760&&pl[0]!==p)pl.shift();
@@ -61,6 +76,9 @@ function die(m){st='over';overT=performance.now();shake=9;PK.listen(false);PK.so
 function ui(){$('sc').textContent=score;$('b').textContent='best '+S.best;$('co').textContent=combo>=2?'Beat ×'+combo:'';}
 const G=PK.game({title:'COMET',palette:['0d1030','1d1a4a','3a2160','12305a','f4efff'],ink:'f4efff',hint:'',w:390,h:600,hintRoom:40,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><span id="co" style="font-size:13px;font-weight:700"></span></div>`,
+  pony:'The light is the comet. Press the <b>raised key</b> as the light arrives.',
+  lift:k=>st==='run'&&ship.o&&aimA!=null&&k===ringK(aimA)?1:0,
+  led:k=>{const o=ship.o,h=o?PK.clamp((ship.turn-5)/7,0,1):0;if(st==='over')return mid(k)?[50,14,6]:null;if(mid(k))return o?PK.rgb(o.c).map((v,i)=>(v+([255,20,0][i]-v)*h)*(.16+h*.4)):null;if(!o)return[4,4,10];return k===ringK(ship.a)?[230,220,170]:st==='run'&&aimA!=null&&k===ringK(aimA)?[10,60,50]:null;},
   press,step,back,draw,stop(){fresh();}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){st='over';overT=0;PK.listen(false);if(score>S.best){S.best=score;db.set(S);}PK.hint('Paused at <b>'+score+'</b>. Tap to start over.');ui();}});
 const r1=PK.rnd(5),stars=Array.from({length:130},()=>({x:r1(),y:r1(),z:.15+r1()*.6,s:.5+r1()*1.3,p:r1()*6}));

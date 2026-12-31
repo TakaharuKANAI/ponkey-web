@@ -21,6 +21,8 @@
 <script>
 // CIRCUIT — 1ボタンのスロットカー。押すと走り、離すとゆるむ。曲がり角で速すぎると飛び出す。
 //   道に32個の音がならび、車が踏むたびに自分の楽器で1音すすむ。だから速く走るほど曲も速い。1人は相手の車と、2人は左右で競走。
+//   本体: 16鍵 = 道の縮図。車のいる鍵が光る。どれか1つを押している間走る。曲がり角で速すぎる時は、その角の鍵が浮き、押している鍵も指を押し返す (= 離す合図)。すべると震える。
+//   角の鍵が落ちたら、また押す。用意の3つの音の間に左半分と右半分を1つずつ押さえると、2人の競走になる (左 = 赤、右 = 黄)。
 const $=PK.$,db=PK.store('ponkey_circuit_v01'),S=db.get({m:'1',lv:1});if(!['1','2'].includes(S.m))S.m='1';if(!Number.isInteger(S.lv)||S.lv<1)S.lv=1;
 const W=390,H=560,LAPS=3,LIM=560,VM=330,NM=32,COL=['#e8503a','#ffc93c'],INS=['pluck','mallet'];
 const TUNES=[[0,2,4,7,4,2,4,7,9,7,4,2,0,2,4,2,-3,0,2,4,2,0,2,4,7,4,2,0,2,-1,0,0],[0,4,7,4,5,9,7,4,2,5,9,5,4,7,4,0,-3,0,4,0,2,5,4,2,0,4,2,-1,0,2,0,0],[0,3,7,3,5,3,2,0,-2,2,5,2,3,2,0,-2,0,3,7,10,8,7,5,3,2,5,3,2,0,-2,0,0]],ROOT=[62,60,64];
@@ -33,13 +35,22 @@ function build(n){                              // n 番の道: まるい輪を�
   deco=[];let g=0;while(deco.length<30&&g++<2500){const x=r()*W,y=6+r()*(H-12);if(T.every((p,i)=>i%3||Math.hypot(p[0]-x,p[1]-y)>38)&&deco.every(q=>Math.hypot(q[0]-x,q[1]-y)>24))deco.push([x,y,r()]);}deco.sort((a,b)=>a[1]-b[1]);}
 const smp=(s,o=0)=>{const L=T.length,f=((s/4)%L+L)%L,i=f|0,u=f-i,a=T[i],b=T[(i+1)%L];let an=b[2]-a[2];an=a[2]+Math.atan2(Math.sin(an),Math.cos(an))*u;return[a[0]+(b[0]-a[0])*u-Math.sin(an)*o,a[1]+(b[1]-a[1])*u+Math.cos(an)*o,an,K[i]];};
 const two=()=>S.m==='2',off=i=>i?9:-9;
-function grid(){gen++;PK.listen(false);tk=two()?wins[0]+wins[1]:S.lv-1;build(tk+1);car=[0,1].map(i=>({i,s:-14,v:0,n:0,out:0,sl:0,lap:0,fin:0,ox:0,oy:0,vx:0,vy:0,r:0,cpu:!two()&&i===1,sk:0}));st='ready';last=-1;smoke=[];PK.hint(two()?'Hold <b>your side</b> to drive, let go for the bends. Three laps.':'<b>Hold</b> to drive, let go for the bends. '+(S.lv===1?'Three laps, red car.':'Track '+S.lv+'.'));ui();}
-function press(o){if(st==='over'){if(performance.now()-overT>1300)grid();return;}if(st==='ready'){st='count';cd=0;last=-1;PK.listen(true);}}
-function note(c){const tn=TUNES[tk%3],n=c.n%NM,p=ROOT[tk%3]+tn[n]+(c.i?12:0);PK.note((n*5+c.i*2)%16,INS[c.i],p,{vel:c.cpu?.24:.52,color:PK.rgb(COL[c.i])});if(!c.i){if(n%4===0)PK.sound('bass',ROOT[tk%3]-24+(tn[n]%12),{vel:.36});if(n%8===4)PK.sound('hat',0,{vel:.2});}c.n++;}
+function grid(){gen++;PK.listen(false);tk=two()?wins[0]+wins[1]:S.lv-1;build(tk+1);road=new Set(T.map(p=>cell(p[0],p[1])));bend=[-1,-1];car=[0,1].map(i=>({i,s:-14,v:0,n:0,out:0,sl:0,lap:0,fin:0,ox:0,oy:0,vx:0,vy:0,r:0,cpu:!two()&&i===1,sk:0}));st='ready';last=-1;smoke=[];PK.hint(two()?'Hold <b>your side</b> to drive, let go for the bends. Three laps.':'<b>Hold</b> to drive, let go for the bends. '+(S.lv===1?'Three laps, red car.':'Track '+S.lv+'.'));ui();}
+const cell=(x,y)=>PK.clamp(x/97.5|0,0,3)+4*PK.clamp(y/140|0,0,3),carK=c=>{const p=smp(c.s,off(c.i));return cell(p[0],p[1]);};
+let road=new Set(),bend=[-1,-1],shT=0,bodyTwo=0;
+// 本体の合図: いま離さないと曲がりきれない角の鍵 (手が動くまでの 0.3 秒ぶん先を見る)。まだ大丈夫なら -1
+function brake(c){if(c.cpu||c.out>0||c.fin)return -1;const v=Math.min(VM,c.v+(c.on?(250*(1-c.v/VM)+20)*.3:0)),a=v*.3;for(let d=0;d<100;d+=8){const s=c.s+(d<8?0:a+d),k=Math.abs(smp(s)[3]),vs=Math.min(VM*1.02,Math.sqrt(LIM/Math.max(.0012,k)))*.9;if(v*v-vs*vs>2*330*d*.9){const p=smp(s);return cell(p[0],p[1]);}}return -1;}
+const pedal=(k,i)=>PK.isHeld(k)&&(!two()||((k&3)>1?1:0)===i);
+function lift(k){if(st!=='race')return 0;for(const i of two()?[0,1]:[0])if(bend[i]>=0){if(pedal(k,i))return 2;if(bend[i]===k)return 1;}return 0;}
+function lamp(k){if(st==='count')return k>7&&k<12?(cd/.55|0)>=k-8?[90,20,10]:null:null;const w=st==='over'?car.find(c=>c.fin):null;if(w)return PK.rgb(COL[w.i]).map(v=>v*.25);for(const i of car[0].s>=car[1].s?[0,1]:[1,0])if(carK(car[i])===k)return PK.rgb(COL[i]).map(v=>v*(car[i].out>0?.15:.85));return bend.includes(k)&&bend[bend.indexOf(k)]>=0?[120,120,120]:road.has(k)?[6,14,12]:null;}
+function press(o){const b=String(o.id)[0]==='d';if(b&&st==='ready'&&bodyTwo){bodyTwo=0;S.m='1';wins=[0,0];paint('1');grid();}
+  if(b&&st==='count'&&!two()&&G.held(-1)&&G.held(1)){bodyTwo=1;S.m='2';wins=[0,0];paint('2');car[1].cpu=false;PK.hint('Two players. Left is <b>red</b>, right is <b>yellow</b>.');ui();}
+  if(st==='over'){if(performance.now()-overT>1300)grid();return;}if(st==='ready'){st='count';cd=0;last=-1;PK.listen(true);}}
+function note(c){const tn=TUNES[tk%3],n=c.n%NM,p=ROOT[tk%3]+tn[n]+(c.i?12:0);const k=carK(c);PK.note(k,INS[c.i],p,{strike:!PK.lifted(k)&&!PK.isHeld(k),vel:c.cpu?.24:.52,color:PK.rgb(COL[c.i])});if(!c.i){if(n%4===0)PK.sound('bass',ROOT[tk%3]-24+(tn[n]%12),{vel:.36});if(n%8===4)PK.sound('hat',0,{vel:.2});}c.n++;}
 function step(dt){
   t+=dt;for(const p of smoke){p.l-=dt*1.6;p.x+=p.vx*dt;p.y+=p.vy*dt;}smoke=smoke.filter(p=>p.l>0);
   if(st==='count'){cd+=dt;const n=Math.floor(cd/.55);if(n!==last){last=n;if(n<3)PK.sound('wood',67,{vel:.45});else{PK.sound('glass',79,{vel:.45});st='race';}}return;}
-  if(st!=='race')return;
+  if(st!=='race')return;if(PK.live()){for(const i of[0,1])bend[i]=brake(car[i]);if(t>shT&&car.some(c=>!c.cpu&&c.sl>.25&&c.out<=0)){shT=t+.2;PK.shiver(200,62);}}
   for(const c of two()&&Math.random()<.5?[car[1],car[0]]:car){
     if(c.out>0){c.out-=dt;c.ox+=c.vx*dt;c.oy+=c.vy*dt;c.vx*=Math.exp(-dt*3);c.vy*=Math.exp(-dt*3);c.r+=c.vr*dt;c.vr*=Math.exp(-dt*2.5);if(c.out<=0){c.ox=c.oy=c.r=0;c.v=0;c.sl=0;c.bl=t;}continue;}
     let on;if(c.cpu){const sk=Math.max(.42,Math.min(.93,.53+S.lv*.026)-ease*.04+(car[0].s-c.s>90&&!ease?.03:0));let ok=1;for(let d=0;d<90;d+=10){const k=Math.abs(smp(c.s+d)[3]),vs=Math.min(VM,Math.sqrt(LIM/Math.max(.0012,k)))*sk;if(c.v*c.v-vs*vs>2*330*d*.9){ok=0;break;}}on=ok;}else on=c.fin?false:G.held(two()?(c.i?1:-1):0);
@@ -50,11 +61,12 @@ function step(dt){
   }
 }
 function finish(c){if(st!=='race')return;st='over';overT=performance.now();PK.listen(false);const now=overT,r=ROOT[tk%3];[0,4,7,12].forEach((d,i)=>PK.note((i*5+2)%16,'mallet',r+d+12,{at:now+140+i*110,vel:.5,color:PK.rgb(COL[c.i])}));PK.sound('soft',r,{at:now+600,dur:1,vel:.4});
-  if(two()){wins[c.i]++;PK.hint('<b>'+(c.i?'Yellow':'Red')+' wins.</b> Touch for the next track.');}else if(!c.i){S.lv++;ease=0;db.set(S);PK.hint('<b>You win.</b> Touch for track '+S.lv+', and a quicker rival.');}else{ease=Math.min(6,ease+1);PK.hint('Yellow was first. Touch to race it again.');}ui();}
+  if(two()){wins[c.i]++;PK.hint('<b>'+(c.i?'Yellow':'Red')+' wins.</b> Touch for the next track.');}else if(!c.i){S.lv++;ease=0;db.set(bodyTwo?{...S,m:'1'}:S);PK.hint('<b>You win.</b> Touch for track '+S.lv+', and a quicker rival.');}else{ease=Math.min(6,ease+1);PK.hint('Yellow was first. Touch to race it again.');}ui();}
 const G=PK.game({title:'CIRCUIT',palette:['2f8f83','5fb89a','1f6660','e8503a','f7f3e3'],ink:'f7f3e3',hint:'',w:W,h:H,hintRoom:40,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc"></span><span style="font-size:12px" id="b"></span></div><div class="seg" id="m" role="group" aria-label="Players"><button data-v="1">1 player</button><button data-v="2">2 players</button></div></div>`,
-  press,step,back,draw,stop(){PK.cut();grid();},led:k=>PK.rgb(COL[two()&&(k&3)>1?1:0]).map(v=>v*.08)});
-PK.seg('m',S.m,v=>{S.m=v;db.set(S);wins=[0,0];PK.cut();grid();});
+  pony:'<b>Hold any key</b> to drive. When it pushes back, let go until the raised key drops.',lift,led:lamp,
+  press,step,back,draw,stop(){PK.cut();grid();}});
+const paint=PK.seg('m',S.m,v=>{S.m=v;bodyTwo=0;db.set(S);wins=[0,0];PK.cut();grid();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(st==='race'||st==='count')){PK.cut();grid();PK.hint('Back to the grid. Hold to start.');}});
 function ui(){const l=Math.min(LAPS,Math.max(1,(two()?Math.max(car[0].lap,car[1].lap):car[0].lap)+1));$('sc').textContent=two()?wins.join(' : '):l+'/'+LAPS;$('b').textContent=two()?'lap '+l:'laps, track '+(tk+1);}
 function back(g,v,time){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#3a9c8a');s.addColorStop(1,'#247468');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);}

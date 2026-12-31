@@ -20,6 +20,7 @@
 <script>
 // CHOIR — パックに入った16個の卵の合唱団。押しているあいだだけ歌う。息は8秒、切れると赤くなってひと休み。
 //   Solo = 触った卵だけ / Trio = 3度と5度の卵もいっしょに / 声は のこぎり波を3つの共鳴 (フォルマント) に通した合成。
+//   本体: 歌っている卵の鍵が、押している指を息で押し返す (4つまで)。息が残り2秒になると震え、切れるとストンと落ちて赤く光る。Trio では、いっしょに歌う卵の鍵も浮く。
 const $=PK.$,db=PK.store('ponkey_choir_v01'),S=Object.assign({v:'aah',m:'solo'},db.get({}));if(!['ooh','aah','eee'].includes(S.v))S.v='aah';if(S.m!=='trio')S.m='solo';
 const N=PK.scale(48,[0,2,4,5,7,9,11]),BREATH=8000,REST=1300;
 const FM={ooh:[[330,1,9],[700,.32,9],[2500,.03,10]],aah:[[780,1,8],[1180,.62,9],[2850,.16,11]],eee:[[340,1,9],[2050,.34,12],[2900,.22,12]]};
@@ -54,6 +55,7 @@ function halt(){PK.awake(false);gen++;auto=null;held.clear();refresh();ui();}
 PK.mount({title:'CHOIR',palette:['f3c94f','eab63a','f9dc80','dca12c','5a3a12'],ink:'3b2508',hint:'Tap to wake them, then press and hold. They sing until they run out of breath.',slide:true,
   foot:`<div class="row"><div class="seg" id="v" role="group" aria-label="Vowel"><button data-v="ooh">Ooh</button><button data-v="aah">Aah</button><button data-v="eee">Eee</button></div><div class="seg" id="m" role="group" aria-label="Voices"><button data-v="solo">Solo</button><button data-v="trio">Trio</button></div></div>
   <div class="row" style="margin-top:6px"><span></span><button class="pill" id="go" style="background:#3b2508;color:#ffeeb8"></button></div>`,
+  pony:'<b>Hold a key</b> and feel the breath push back. It shivers when the air runs low.',lift:k=>on.has(k)?2:0,
   down,up,stop(){halt();},led:k=>on.has(k)?SHELL(k).map(v=>v*.8|0):rest[k]>performance.now()?[40,2,2]:[10,7,3]});
 PK.seg('v',S.v,v=>{S.v=v;db.set(S);on.forEach(k=>{if(V.has(k)){V.get(k)();V.delete(k);}PK.sound('sing',N(PK.degOf(k)),{dur:9,vel:.4});});});
 PK.seg('m',S.m,v=>{S.m=v;db.set(S);held.forEach((_,k)=>held.set(k,chord(k)));refresh();});
@@ -62,7 +64,7 @@ $('go').onclick=()=>auto?halt():ode();
 document.addEventListener('visibilitychange',()=>{if(document.hidden){halt();PK.cut();}});
 function ui(){$('go').textContent=auto?'Stop':'Ode to Joy';}
 PK.fall=.3;
-const mouth=new Float32Array(16),vow=new Float32Array(1);
+let shT=0;const mouth=new Float32Array(16),vow=new Float32Array(1);
 PK.art(`
 // X = (口 0-1, 赤み 0-1, まばたき 0/1, ゆれ)  G.x = 母音 (0 ooh, 1 aah, 2 eee)
 vec3 shell(float i){float m=mod(i*7.+floor(i/4.)*3.,4.);return m<.5?vec3(1.,.96,.89):m<1.5?vec3(.90,.70,.52):m<2.5?vec3(.83,.91,.88):vec3(.98,.84,.80);}
@@ -93,6 +95,7 @@ vec3 paint(vec2 uv,vec2 p){
 }`,dt=>{const n=performance.now(),t=n/1000;let ch=false;
   for(let k=0;k<16;k++){if(rest[k]&&rest[k]<=n){rest[k]=0;ch=true;}const a=on.has(k);if(a){breath[k]+=dt*1000;if(breath[k]>=BREATH&&!auto){breath[k]=BREATH;rest[k]=n+REST;ch=true;PK.sound('hush',0,{dur:.7,vel:.22});}}else breath[k]=Math.max(0,breath[k]-dt*(rest[k]>n?BREATH/REST*1000:5200));
     mouth[k]=PK.ease(mouth[k],a?1:0,dt,.035,.07);PK.x[k*4]=mouth[k];PK.x[k*4+1]=Math.max(0,(breath[k]/BREATH-.45)/.55);PK.x[k*4+2]=(t*.31+k*.29)%1<.035?1:0;PK.x[k*4+3]=Math.sin(t*(a?4.2:.9)+k*1.7)*(a?1:.35);}
+  if(!auto&&n>shT&&PK.live()&&[...on].some(k=>breath[k]>BREATH-2000)){shT=n+280;PK.shiver(230,52+Math.max(...[...on].map(k=>breath[k]))/BREATH*14);}
   if(ch)refresh();vow[0]=PK.ease(vow[0],{ooh:0,aah:1,eee:2}[S.v],dt,.06);PK.g[0]=vow[0];});
 ui();
 </script>
