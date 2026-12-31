@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SONAR</title>
+<meta name="theme-color" content="#06202e">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SONAR">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// SONAR — 暗い海にクジラが隠れている。触った所から音の輪がひろがり、クジラに届くと、その子が歌って返事をする。
+//   輪は「そのクジラまでの距離」の色つきの円として海図に残る。向きは分からない → 2〜3回打って、円の交わる所を触れば見つかる。
+//   点 = 打った回数の少なさ。海は番号で決まる (同じ番号はいつも同じ)。
+const $=PK.$,db=PK.store('ponkey_sonar_v01'),S=db.get({lv:1,tot:0});if(!Number.isInteger(S.lv)||S.lv<1)S.lv=1;if(!Number.isInteger(S.tot))S.tot=0;
+const W=390,H=560,SP=210,HIT=27,COL=['#ffb35c','#6fe3c4','#ff8fae','#9db4ff','#e6e36a','#d59bff'],RANGE=300;
+const SING=[[45,52,50],[57,55,60],[62,69,67],[50,57,53],[69,72,64],[74,71,76]];      // それぞれの歌
+let wh=[],pings=[],marks=[],used=0,st='play',gen=0,overT=0,shown=1,bub=[],miss=null;
+function level(){gen++;const n=S.lv,r=PK.rnd(n*7919+13);shown=n;wh=[];const c=Math.min(6,2+Math.floor((n-1)/2));let g=0;while(wh.length<c&&g++<900){const x=46+r()*(W-92),y=60+r()*(H-120);if(wh.every(w=>Math.hypot(w.x-x,w.y-y)>78))wh.push({x,y,i:wh.length,f:0,d:r()<.5?1:-1,s:.85+r()*.3,sing:-9});}
+  pings=[];marks=[];used=0;st='play';miss=null;PK.hint(n===1?c+' whales are hiding. Touch the water to send a sound.':'Sea '+n+'. '+c+' whales.');ui();}
+function voice(i,at,v=1){const m=SING[i];PK.sound('soft',m[0],{at,dur:.35,vel:.75*v});PK.sound('soft',m[1],{at:at+330,dur:.3,vel:.7*v});PK.sound('soft',m[2],{at:at+640,dur:.8,vel:.75*v});PK.sound('glass',m[2]+12,{at:at+640,vel:.16*v});}
+let t=0;
+function press(o){
+  if(st==='done'){if(performance.now()-overT>1400){S.lv++;db.set(S);level();}return;}
+  if(o.x!=null&&(o.x<-14||o.x>W+14||o.y<-30||o.y>H+30))return;
+  const x=o.x==null?W/8+(o.k%4)*W/4:PK.clamp(o.x,0,W),y=o.y==null?H/8+(o.k>>2)*H/4:PK.clamp(o.y,0,H);
+  const w=wh.filter(w=>!w.f).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
+  if(w&&Math.hypot(w.x-x,w.y-y)<HIT){found(w);return;}
+  if(pings.length&&t-pings.at(-1).t<.35)return;
+  used++;const p={x,y,t,done:new Set()};pings.push(p);if(pings.length>5)pings.shift();PK.sound('glass',81,{vel:.34});PK.sound('soft',69,{vel:.2,dur:.12});PK.hit(o.k!=null?o.k:PK.clamp(x/W*4|0,0,3)+4*PK.clamp(y/H*4|0,0,3),'#bdf5ff',{vel:.6});ui();
+  if(S.lv===1&&used===1)PK.hint('A ring turns to color when it reaches a whale. That is <b>how far</b>, not where.');
+  if(S.lv===1&&used===2)PK.hint('Same color, same whale. Touch where the circles <b>cross</b>.');
+}
+function found(w){
+  w.f=t||.001;marks=marks.filter(m=>m.i!==w.i);const now=performance.now();voice(w.i,now,1);PK.hit((w.i*5+2)%16,COL[w.i],{vel:.9});PK.sound('mallet',SING[w.i][2]+12,{at:now+640,vel:.4});for(let i=0;i<16;i++)bub.push({x:w.x+(Math.random()-.5)*60,y:w.y+(Math.random()-.5)*24,r:1+Math.random()*4,v:25+Math.random()*50,l:1});
+  const left=wh.filter(q=>!q.f).length;if(left){PK.hint(left===1?'There. One more.':'There. '+left+' more.');}
+  else{st='done';overT=now;const par=wh.length*2+1,g=gen;S.tot+=wh.length;db.set(S);PK.hint('All found with <b>'+used+(used===1?' sound':' sounds')+'</b>. '+(used<=wh.length?'Remarkable ears.':used<=par?'Lovely.':'Touch for the next sea.'));wh.forEach((q,i)=>setTimeout(()=>{if(g===gen){voice(q.i,performance.now(),.45);q.sing=t;PK.hit((q.i*5+2)%16,COL[q.i],{vel:.6});}},1300+i*420));}
+  ui();
+}
+function step(dt){
+  t+=dt;for(const p of pings)for(const w of wh){if(w.f||p.done.has(w.i))continue;const d=Math.hypot(w.x-p.x,w.y-p.y);if((t-p.t)*SP>=d){p.done.add(w.i);if(d>RANGE)continue;const v=1-.62*d/RANGE;voice(w.i,performance.now(),v);w.sing=t;marks.push({x:p.x,y:p.y,r:d,i:w.i,t});if(marks.length>40)marks.shift();PK.hit((w.i*5+2)%16,COL[w.i],{vel:.35+.45*v});}}
+  bub=bub.filter(b=>{b.y-=b.v*dt;b.l-=dt*.55;return b.l>0;});if(Math.random()<dt*1.2)bub.push({x:Math.random()*W,y:H,r:.6+Math.random()*1.8,v:18+Math.random()*30,l:2.4});
+}
+const G=PK.game({title:'SONAR',palette:['06202e','0b3a4a','0f5560','04141f','d9f6f2'],ink:'d9f6f2',hint:'',w:W,h:H,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" id="re">Start over</button></div>`,
+  press,step,back,draw,stop(){PK.cut();level();},led:()=>[1,8,11]});
+$('re').onclick=()=>{PK.cut();level();};document.addEventListener('visibilitychange',()=>{if(document.hidden)PK.cut();});
+function ui(){$('sc').textContent=used;$('b').textContent=(used===1?'sound':'sounds')+' sent, sea '+shown;}
+function back(g,v,time){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#0d4a5a');s.addColorStop(.5,'#082f40');s.addColorStop(1,'#041722');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);
+  for(let i=0;i<6;i++){const x=v.W*(.05+i*.2)+Math.sin(time*.17+i)*28,w=26+i%3*18,q=g.createLinearGradient(0,0,0,v.H*.75);q.addColorStop(0,'rgba(170,240,235,.10)');q.addColorStop(1,'rgba(170,240,235,0)');g.fillStyle=q;g.beginPath();g.moveTo(x,0);g.lineTo(x+w,0);g.lineTo(x+w*2.4-70,v.H*.75);g.lineTo(x-w-70,v.H*.75);g.fill();}
+  g.fillStyle='#031019';g.beginPath();g.moveTo(0,v.H);for(let x=0;x<=v.W+16;x+=16)g.lineTo(x,v.H-26-Math.sin(x*.021)*13-Math.sin(x*.057+1)*7);g.lineTo(v.W+16,v.H);g.fill();}
+function whale(g,x,y,c,d,s,time,a,i){g.save();g.translate(x,y+Math.sin(time*1.1+i)*3);g.scale(d*s,s);g.rotate(Math.sin(time*.9+i)*.05);g.globalAlpha=a;const tl=Math.sin(time*2.2+i)*6;
+  g.fillStyle=PK.mix(c,'#0a2b3a',.22);g.beginPath();g.moveTo(30,-3);g.bezierCurveTo(44,-6,50,-8+tl*.4,58,-16+tl);g.bezierCurveTo(56,-6+tl,60,2+tl,64,8+tl);g.bezierCurveTo(52,6+tl*.6,42,6,30,8);g.fill();
+  g.fillStyle=c;g.beginPath();g.moveTo(-42,2);g.bezierCurveTo(-42,-24,-6,-27,18,-15);g.bezierCurveTo(34,-7,42,-2,46,0);g.bezierCurveTo(34,12,10,20,-14,19);g.bezierCurveTo(-34,18,-42,12,-42,2);g.fill();
+  g.fillStyle='#ffffffb0';g.beginPath();g.moveTo(-41,6);g.bezierCurveTo(-24,12,-4,12,14,13);g.bezierCurveTo(4,19,-8,20,-14,19);g.bezierCurveTo(-32,18,-40,13,-41,6);g.fill();g.strokeStyle=PK.mix(c,'#0a2b3a',.3);g.lineWidth=1;for(let j=0;j<4;j++){g.beginPath();g.moveTo(-34+j*4,10+j*1.6);g.quadraticCurveTo(-16+j*4,15+j,2+j*3,14+j*.8);g.stroke();}
+  g.fillStyle=PK.mix(c,'#0a2b3a',.3);g.beginPath();g.moveTo(-10,9);g.quadraticCurveTo(-4,24,10,27+Math.sin(time*2+i)*2);g.quadraticCurveTo(6,14,2,9);g.fill();g.fillStyle='#07202c';g.beginPath();g.arc(-27,0,2.4,0,7);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(-27.7,-.8,.8,0,7);g.fill();g.restore();}
+function draw(g,v,time){
+  g.lineCap='round';
+  for(const m of marks){const e=Math.min(1,(t-m.t)/.5);g.strokeStyle=COL[m.i];g.globalAlpha=.62+.35*(1-e);g.lineWidth=2+3*(1-e);g.setLineDash([1,6]);g.beginPath();g.arc(m.x,m.y,m.r,0,7);g.stroke();g.setLineDash([]);}g.globalAlpha=1;
+  for(const p of pings){const r=(t-p.t)*SP;if(r<RANGE*1.05){const a=1-r/(RANGE*1.05);for(let j=0;j<3;j++){const q=r-j*13;if(q<2)continue;g.strokeStyle=`rgba(200,255,248,${a*(.7-j*.22)})`;g.lineWidth=2.4-j*.6;g.beginPath();g.arc(p.x,p.y,q,0,7);g.stroke();}}g.fillStyle='#d9f6f2';g.globalAlpha=.6;g.beginPath();g.arc(p.x,p.y,2.4,0,7);g.fill();g.globalAlpha=1;}
+  for(const w of wh){if(!w.f)continue;const e=Math.min(1,(t-w.f)/.9),c=COL[w.i],s=1-Math.min(1,(t-w.sing)/1.2);const q=g.createRadialGradient(w.x,w.y,4,w.x,w.y,86);q.addColorStop(0,c+(s>0&&s<1?'88':'44'));q.addColorStop(1,c+'00');g.fillStyle=q;g.beginPath();g.arc(w.x,w.y,86,0,7);g.fill();whale(g,w.x,w.y+(1-e)*34,c,w.d,w.s*(.6+.4*e),time,e,w.i);}
+  for(const b of bub){g.globalAlpha=Math.min(1,b.l)*.55;g.strokeStyle='#d9f6f2';g.lineWidth=1;g.beginPath();g.arc(b.x+Math.sin(time*2+b.v)*3,b.y,b.r,0,7);g.stroke();}g.globalAlpha=1;
+  // 見つけた数
+  wh.forEach((w,i)=>{const x=W/2+(i-(wh.length-1)/2)*24,y=H-6;g.fillStyle=w.f?COL[w.i]:'#ffffff22';g.beginPath();g.ellipse(x,y,7,4.5,0,0,7);g.fill();g.beginPath();g.moveTo(x+6,y);g.lineTo(x+11,y-4);g.lineTo(x+11,y+3);g.fill();});
+  PK.grain(g,W,H,.05);
+}
+level();
+</script>
+</body>
+</html>
