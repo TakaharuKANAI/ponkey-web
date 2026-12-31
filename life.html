@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>LIFE</title>
+<meta name="theme-color" content="#dfeee6">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="LIFE">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// LIFE — ライフゲーム (J. H. Conway, 1970) を 4×4 の16鍵で。種を置いて動かすと、生まれた細胞が鳴る。
+//   端は壁 (つながっていない)。Classic = 3つ隣で生まれ、2〜3つ隣で生きる / Lively = 2つ隣で生まれる。
+//   種は全部で65536通り。全部計算した「落ち着くまで」の最長は Classic 14世代・Lively 40世代。それを探すパズルでもある。
+//   くり返しに入った種は、止めるまで鳴り続ける (Lively には12世代で一周するものもある)。
+const $=PK.$,db=PK.store('ponkey_life_v01'),RULE={classic:{b:[3],s:[2,3],max:14,t:'A cell is born beside three, and lives beside two or three.'},lively:{b:[2],s:[2,3],max:40,t:'Here two are enough to make a new one.'}};
+const S=Object.assign({r:'classic',seed:0b0000011000100000,best:{}},db.get({}));if(!RULE[S.r])S.r='classic';if(!Number.isInteger(S.seed)||S.seed<0||S.seed>65535)S.seed=0;if(!S.best||typeof S.best!=='object')S.best={};
+const best=()=>{const b=S.best[S.r];return Number.isInteger(b)&&b>0?Math.min(b,RULE[S.r].max):0;},save=()=>db.set(S);
+const NB=Array.from({length:16},(_,k)=>{const r=[];for(let y=-1;y<2;y++)for(let x=-1;x<2;x++){const X=k%4+x,Y=(k>>2)+y;if((x||y)&&X>=0&&Y>=0&&X<4&&Y<4)r.push(Y*4+X);}return r;});
+const next=s=>{const R=RULE[S.r];let o=0;for(let k=0;k<16;k++){let c=0;for(const j of NB[k])c+=s>>j&1;if((s>>k&1?R.s:R.b).includes(c))o|=1<<k;}return o;};
+const N=PK.scale(50,[0,3,5,7,10]),NEW=[255,110,160],STEP=440;
+let now=S.seed,g=0,run=false,gen=0,seen=new Map(),settled='',fresh=true;const age=new Float32Array(16),al=new Float32Array(16),pu=new Float32Array(16);
+const clk=PK.clock(()=>STEP,(n,at)=>{
+  const G=gen;if(n===0){sing(now,at,.5);return;}
+  const nx=next(now),born=nx&~now;now=nx;const cur=nx;g++;const mine=g,i=seen.get(nx);
+  sing(born,at,.7);
+  setTimeout(()=>{if(G!==gen)return;for(let k=0;k<16;k++){if(born>>k&1){age[k]=0;pu[k]=1;}else if(cur>>k&1)age[k]++;}shown=cur;if(!settled)$('gn').textContent=mine;},Math.max(0,at-performance.now()));
+  if(i===undefined){seen.set(nx,g);return;}
+  if(settled)return;
+  const per=g-i,t=i;settled=nx===0?'gone':per===1?'still':'loop';                       // t 世代で落ち着いた
+  setTimeout(()=>{if(G!==gen)return;end(t,per,nx);},Math.max(0,at-performance.now())+(per===1?200:0));
+});
+let shown=now;
+function sing(m,at,v){let j=0;const a=[];for(let d=0;d<16;d++){const k=PK.keyOf(d);if(m>>k&1)a.push([k,d]);}const w=v/Math.sqrt(Math.max(1,a.length*.6));a.forEach(([k,d])=>PK.note(k,'mallet',N(d),{at:at+j++*34,vel:w,color:NEW}));if(a.length)PK.sound('bass',N(a[0][1]%5)-12,{at,vel:.28});}
+function end(t,per,s){
+  const R=RULE[S.r],b=best(),rec=t>b;if(rec){S.best[S.r]=t;save();}$('gn').textContent=t;
+  const how=s===0?'All gone':per===1?'Settled':'A loop of '+per;
+  PK.hint(how+' after <b>'+t+(t===1?' generation':' generations')+'</b>.'+(t===R.max?' Nothing lives longer. You found it.':rec&&b?' Your longest yet.':per>1?' It will play until you stop it.':''));
+  if(per===1||s===0){run=false;gen++;clk.stop();PK.awake(false);if(s===0)PK.sound('soft',50,{vel:.25,dur:.9});}
+  if(t===R.max)[0,4,7,12,16].forEach((x,i)=>PK.sound('glass',74+x,{at:performance.now()+i*90,vel:.28}));ui();
+}
+function start(){if(!S.seed){PK.msg('Place a few cells first.');return;}PK.audio();PK.awake(true);gen++;run=true;fresh=false;now=shown=S.seed;g=0;settled='';age.fill(0);seen=new Map([[now,0]]);PK.hint(RULE[S.r].t);clk.start(120);ui();}
+function halt(){gen++;run=false;clk.stop();PK.cut();PK.awake(false);back();ui();}
+function back(){now=shown=S.seed;fresh=true;g=0;age.fill(0);$('gn').textContent='0';}
+function press(k){
+  if(run)halt();else if(!fresh)back();
+  S.seed^=1<<k;now=shown=S.seed;save();const d=PK.degOf(k);if(S.seed>>k&1){pu[k]=1;PK.note(k,'mallet',N(d),{vel:.6,color:NEW});}else PK.sound('wood',62,{vel:.16});ui();
+}
+PK.mount({title:'LIFE',palette:['dff0e6','cfe6da','f1f7ee','c4dfe0','14353a'],ink:'14353a',hint:'Place a few cells, then run. How long can they last?',
+  foot:`<style>#gn{font:700 44px/1 Arial,sans-serif;letter-spacing:-2px;font-variant-numeric:tabular-nums}</style>
+  <div class="row"><div><div id="gn">0</div><div id="lb" style="font-size:11px;margin-top:4px"></div></div><div style="display:flex;gap:16px;align-items:center"><button class="txt" id="rnd">Random</button><button class="txt" id="clr">Clear</button></div></div>
+  <div class="row" style="margin-top:4px"><div class="seg" id="r" role="group" aria-label="Rule"><button data-v="classic">Classic</button><button data-v="lively">Lively</button></div><button class="pill" id="go" style="background:#14353a;color:#eafff4"></button></div>`,
+  down:press,stop(){halt();},led:k=>shown>>k&1?age[k]<1?[70,16,34]:[10,44,40]:[1,3,3]});
+PK.seg('r',S.r,v=>{if(v===S.r)return;if(run)halt();else back();S.r=v;save();PK.hint(RULE[v].t);ui();});
+$('go').onclick=()=>run?halt():start();
+$('clr').onclick=()=>{if(run)halt();S.seed=0;save();back();ui();};
+$('rnd').onclick=()=>{if(run)halt();let s=0;while(s===0||s===S.seed){s=0;for(let k=0;k<16;k++)if(Math.random()<.4)s|=1<<k;}S.seed=s;save();back();for(let k=0;k<16;k++)if(s>>k&1)pu[k]=1;sing(s,performance.now()+20,.4);ui();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&run)halt();});
+function ui(){$('go').textContent=run?'Stop':fresh?'Run':'Again';$('lb').textContent='generations. Best '+best()+' of '+RULE[S.r].max;$('clr').disabled=!S.seed;}
+PK.fall=.3;
+PK.art(`
+// X = (生きている 0-1, 年 0-1, 生まれたて 1→0, 番号)
+vec3 paint(vec2 uv,vec2 p){
+ vec2 c0=p-2.;float r=length(c0);vec3 col=mix(C[0],C[1],.5+.5*vn(p*.8));col=mix(col,C[2],.8*exp(-r*r*.13));col=mix(col,C[3],.6*smoothstep(2.6,5.6,r));
+ float th=vn(p*2.4+vec2(T*.03,0.))*vn(p*5.-vec2(0.,T*.04));col-=vec3(.10,.05,.06)*smoothstep(.28,.55,th);                              // 培養液のもや
+ for(int j=0;j<3;j++){float f=float(j);vec2 b=vec2(2.+2.7*sin(T*.05*(1.+f*.3)+f*2.4),2.+3.6*cos(T*.041*(1.+f*.2)+f*4.1));float d=length(p-b)-.05-.02*f;col-=.10*exp(-sq(d*42.));}
+ col+=.045*(hash(floor(p*130.))-.5);
+ float ri=r-2.86;col-=vec3(.22,.13,.12)*exp(-sq(ri*26.));col+=vec3(.30)*exp(-sq((ri+.07)*34.));                                       // シャーレのふち
+ for(int i=0;i<16;i++){vec4 x=X[i];vec2 q=p-cell(i);if(dot(q,q)>.62)continue;float f=float(i),e=E[i].w,d0=length(q);
+  col-=vec3(.13,.09,.09)*exp(-sq((d0-.37)*60.))*.55*(1.-x.x);                                                                   // 空いた所の輪
+  float v=x.x;if(v<.012)continue;float a=atan(q.y,q.x);float br=.028*sin(T*1.3+f*1.9);
+  float R=(.345+br*.35+.055*x.z)*pow(v,.6)*(1.+.045*sin(a*3.+T*.8+f*2.)+.030*sin(a*5.-T*.6+f));float d=d0-R;
+  col*=1.-.17*smoothstep(.11,-.05,length(q-vec2(.05,.08))-R);
+  vec3 cy=mix(vec3(.98,.50,.66),vec3(.30,.70,.68),x.y);vec3 nu=mix(vec3(.72,.13,.38),vec3(.06,.36,.42),x.y);
+  float h=clamp(-d/.30,0.,1.);vec3 c=mix(cy*.88,cy+.20,h);c=mix(c,col,.26*h);c+=.16*(vn(q*13.+f*8.+T*.10)-.5);
+  c=mix(c,nu*.92,.62*exp(-sq((d+.012)*52.)));c+=.26*exp(-sq((d+.050)*40.))*smoothstep(.2,-.3,q.x+q.y);
+  vec2 n=q-.055*vec2(sin(T*.5+f*2.3),cos(T*.43+f*1.7));float sp=.050*x.z;                                                       // 核。生まれたては2つに見える
+  float nd=min(length((n-vec2(sp*1.7,0.))*vec2(1.,1.1)),length((n+vec2(sp*1.7,0.))*vec2(1.,1.1)))-.105*min(v*1.2,1.);c=mix(c,nu,.92*smoothstep(.018,-.018,nd));c+=.20*smoothstep(.045,.0,length(n+vec2(.035,.04)));
+  float os=length(q-.21*vec2(cos(f*2.+T*.22),sin(f*2.+T*.22)))-.030;c=mix(c,nu,.55*smoothstep(.010,-.010,os));os=length(q-.23*vec2(cos(f*2.6+2.4-T*.18),sin(f*2.6+2.4-T*.18)))-.022;c=mix(c,vec3(1.,.93,.72),.75*smoothstep(.010,-.010,os));
+  c+=vec3(1.,.86,.90)*e*.24;col=mix(col,c,smoothstep(.012,-.012,d)*min(1.,v*3.)*.94);}
+ return col;
+}`,dt=>{for(let k=0;k<16;k++){al[k]=PK.ease(al[k],shown>>k&1,dt,.07,.13);pu[k]*=Math.exp(-dt*3.2);PK.x[k*4]=al[k];PK.x[k*4+1]=PK.ease(PK.x[k*4+1],fresh?0:Math.min(1,age[k]/3),dt,.2);PK.x[k*4+2]=pu[k];}});
+ui();
+</script>
+</body>
+</html>

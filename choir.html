@@ -45,17 +45,19 @@ function refresh(lead=-1){
   want.forEach(k=>{if(on.has(k)||rest[k]>now)return;on.add(k);PK.sound('sing',N(PK.degOf(k)),{dur:BREATH/1000+1,vel:want.size>2?.34:.44});PK.hit(k,SHELL(k),{vel:.6,glow:.5,strike:lead<0||k===lead});});
 }
 function down(k){if(auto)halt();held.set(k,chord(k));on.delete(k);refresh(k);if(rest[k]>performance.now())PK.hint('That one is catching its breath.');}
-function up(k){held.delete(k);refresh();}
+PK.ready=()=>on.forEach(k=>{if(!V.has(k))PK.sound('sing',N(PK.degOf(k)),{dur:BREATH/1000+1,vel:.4});});
+function up(k){if(PK.isHeld(k))return;held.delete(k);refresh();}
 const ODE=[[9,7,0],[9,7,0],[10,8,4],[11,9,0],[11,9,0],[10,8,4],[9,7,0],[8,6,4],[7,4,0],[7,4,0],[8,6,4],[9,7,0],[8,6,4,1.5],[7,4,0,.5],[7,4,0,2]];   // ベートーヴェン「歓喜の歌」
 function ode(){PK.audio();PK.awake(true);gen++;held.clear();rest.fill(0);breath.fill(0);const g=gen;let i=0;PK.hint('Beethoven, by request.');
   const nx=()=>{if(g!==gen)return;auto=[];refresh();if(i>=ODE.length){halt();PK.hint('Thank you, thank you.');return;}const c=ODE[i++];setTimeout(()=>{if(g!==gen)return;auto=c.slice(0,3).map(d=>PK.keyOf(d));refresh(auto[0]);},45);setTimeout(nx,(c[3]||1)*520);};nx();ui();}
 function halt(){PK.awake(false);gen++;auto=null;held.clear();refresh();ui();}
-PK.mount({title:'CHOIR',palette:['f3c94f','eab63a','f9dc80','dca12c','5a3a12'],ink:'3b2508',hint:'Press and hold. They sing for as long as they have breath.',slide:true,
+PK.mount({title:'CHOIR',palette:['f3c94f','eab63a','f9dc80','dca12c','5a3a12'],ink:'3b2508',hint:'Tap to wake them, then press and hold. They sing until they run out of breath.',slide:true,
   foot:`<div class="row"><div class="seg" id="v" role="group" aria-label="Vowel"><button data-v="ooh">Ooh</button><button data-v="aah">Aah</button><button data-v="eee">Eee</button></div><div class="seg" id="m" role="group" aria-label="Voices"><button data-v="solo">Solo</button><button data-v="trio">Trio</button></div></div>
   <div class="row" style="margin-top:6px"><span></span><button class="pill" id="go" style="background:#3b2508;color:#ffeeb8"></button></div>`,
   down,up,stop(){halt();},led:k=>on.has(k)?SHELL(k).map(v=>v*.8|0):rest[k]>performance.now()?[40,2,2]:[10,7,3]});
 PK.seg('v',S.v,v=>{S.v=v;db.set(S);on.forEach(k=>{if(V.has(k)){V.get(k)();V.delete(k);}PK.sound('sing',N(PK.degOf(k)),{dur:9,vel:.4});});});
 PK.seg('m',S.m,v=>{S.m=v;db.set(S);held.forEach((_,k)=>held.set(k,chord(k)));refresh();});
+for(const id of ['v','m'])$(id).addEventListener('pointerdown',e=>{if(held.size&&e.target.dataset.v)e.target.click();});      // 押したまま別の指で切り替える時は click が来ない
 $('go').onclick=()=>auto?halt():ode();
 document.addEventListener('visibilitychange',()=>{if(document.hidden){halt();PK.cut();}});
 function ui(){$('go').textContent=auto?'Stop':'Ode to Joy';}

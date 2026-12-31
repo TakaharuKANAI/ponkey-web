@@ -45,7 +45,8 @@ PK.isHeld=k=>[...held.values()].includes(k);
 const KEYS=['Digit1','Digit2','Digit3','Digit4','KeyQ','KeyW','KeyE','KeyR','KeyA','KeyS','KeyD','KeyF','KeyZ','KeyX','KeyC','KeyV'];
 const typing=e=>/^(INPUT|TEXTAREA)$/.test(e.target.tagName)&&e.target.type!=='range';
 addEventListener('keydown',e=>{if(e.repeat||e.metaKey||e.ctrlKey||e.altKey||typing(e))return;const k=KEYS.indexOf(e.code);if(k>=0){e.preventDefault();down(k,'c'+k);}});
-addEventListener('keyup',e=>{const k=KEYS.indexOf(e.code);if(k>=0)up(k,'c'+k);});
+addEventListener('keyup',e=>{if(e.key==='Meta')for(const [s,k] of [...held])if(s[0]==='c')up(k,s);      // Mac は Cmd の間に離したキーを知らせてこない
+  const k=KEYS.indexOf(e.code);if(k>=0)up(k,'c'+k);});
 addEventListener('blur',()=>{for(const [s,k] of [...held])if(s[0]!=='d')up(k,s);});
 PK.hint=t=>{const h=$('hint');if(h.dataset.t===t)return;h.dataset.t=t;h.style.opacity=0;setTimeout(()=>{if(h.dataset.t===t){h.innerHTML=t;h.style.opacity=1;}},h.innerHTML?260:0);};
 let toastT;PK.msg=t=>{$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>$('toast').classList.remove('show'),3200);};
@@ -71,7 +72,7 @@ PK.audio=audio;
 // 指で触る端末では、押した瞬間ではなく離した瞬間に音が使えるようになる
 for(const ev of ['pointerup','touchend','click'])document.addEventListener(ev,audio,true);
 let early=[];                                 // 音がまだ使えないうちに押された音。使えるようになったら、直前のぶんだけ、間隔を保ったまま鳴らす
-const flush=()=>{if(!ac||ac.state!=='running')return;const t=performance.now(),e=early.filter(n=>t-n.t<450);early=[];const d=Math.max(0,t-Math.min(...e.map(n=>n.at||n.t)));for(const n of e)emit(n.tone,n.pitch,n.dur,n.vel,(n.at||n.t)+d);};
+const flush=()=>{if(!ac||ac.state!=='running')return;const t=performance.now(),e=early.filter(n=>t-n.t<450);early=[];const d=Math.max(0,t-Math.min(...e.map(n=>n.at||n.t)));for(const n of e)emit(n.tone,n.pitch,n.dur,n.vel,(n.at||n.t)+d);if(PK.ready)PK.ready();};        // PK.ready = 音が使えるようになった時の知らせ (押し続けている声など)
 document.addEventListener('visibilitychange',()=>{if(ac&&!document.hidden)audio();});
 const hz=n=>440*Math.pow(2,(n-69)/12);
 let nb=null;const noise=ctx=>{if(nb&&nb.sampleRate===ctx.sampleRate)return nb;nb=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return nb;};
