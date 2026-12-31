@@ -31,19 +31,19 @@ ME=[67,69,72,74,76,74,72,69,72,69,67,64,67,69,64,62,65,69,72,77,76,72,69,65,67,7
 // 仲間: 名前, 楽器, 値段, 1秒の稼ぎ, 色, 耳
 MB=[['Mouse','shaker',15,.5,'#b8b0c8','m'],['Frog','drum',90,3,'#7ac86a','f'],['Cat','bass',700,18,'#f0a85a','c'],['Duck','flute',6500,110,'#ffd84a','d'],['Rabbit','bells',62000,700,'#f8e8e8','r'],['Bear','tuba',620000,4400,'#a8704a','b'],['Fox','violin',6.4e6,28000,'#e8743a','c'],['Owl','piano',7e7,180000,'#8a7ab0','o']],
 PLC=[[0,'the street'],[4000,'the park'],[4e5,'the theatre'],[4e7,'the stadium'],[4e9,'the moon']],XY=[[58,226],[332,226],[104,168],[286,168],[40,150],[350,150],[156,128],[234,128]];
-let t=0,T=0,sp=0,st='ready',str=0,lb=-9,ls=-9,lk=-1,ni=0,fx=[],lt=now(),bob=Array(8).fill(0),me=0,sel=-1,sel_t=0,slp=0,sv=0,shown=0,flash=Array(8).fill(0),nw=0,ask=0;
+let t=0,T=0,sp=0,st='ready',str=0,lb=-9,ls=-9,lk=-1,ni=0,fx=[],lt=now(),bob=Array(8).fill(0),me=0,sel=-1,sel_t=0,slp=0,sv=0,plc=0,shown=0,flash=Array(8).fill(0),nw=0,ask=0;
 const mul=n=>n>=100?16:n>=50?8:n>=25?4:n>=10?2:1,cost=i=>Math.ceil(MB[i][2]*Math.pow(1.15,S.n[i])),rate=()=>MB.reduce((a,m,i)=>a+m[3]*1.5*S.n[i]*mul(S.n[i]),0)*(1+S.s),place=()=>{let k=0;while(k<4&&S.e>=PLC[k+1][0])k++;return k;};
 const fmt=v=>{if(v<1000)return String(Math.floor(v));let i=-1;while(v>=999.5&&i<9){v/=1000;i++;}return(v<10?v.toFixed(2):v<100?v.toFixed(1):v.toFixed(0))+['K','M','B','T','Qa','Qi','Sx','Sp','Oc','No'][i];};
 const save=()=>{S.t=Date.now();db.set(S);},gain=v=>{S.c+=v;S.e+=v;};
 const CX=i=>i&1?292:98,CY=i=>347+(i>>1)*56;
-function wake(){lt=now();if(slp){slp=0;PK.listen(true);}if(st!=='run'){st='run';PK.listen(true);if(S.e>60)PK.hint('');}}
-function press(o){const was=st;wake();if(was==='hold')return;let b=-1;if(o.x!=null){if(ask){ask=0;return;}for(let i=0;i<8;i++)if(Math.abs(o.x-CX(i))<96&&Math.abs(o.y-CY(i))<28)b=i;if(b<0&&o.y>319)return;}
+function wake(){lt=now();if(slp){slp=0;PK.hint('');PK.listen(true);}if(st!=='run'){st='run';PK.listen(true);PK.hint('');}}
+function press(o){const was=st;wake();if(ask){ask=0;PK.hint('');if(o.x!=null)return;}if(was==='hold')return;let b=-1;if(o.x!=null){for(let i=0;i<8;i++)if(Math.abs(o.x-CX(i))<96&&Math.abs(o.y-CY(i))<28)b=i;if(b<0&&o.y>319)return;}
   else if(o.id==='left'||o.id==='right'){const L=vis();sel=sel<0?0:(sel+(o.id==='left'?L-1:1))%L;sel_t=6;PK.sound('wood',72,{vel:.05});return;}else if(o.id==='space'){if(sel>=0&&S.c>=cost(sel)){b=sel;}}else if(o.k>7)b=(o.k&7);
   if(b>=0){buy(b);return;}play(o.k!=null&&!/^(space|left|right)$/.test(o.id)?o.k:-1);}
 const vis=()=>{let k=0;while(k<7&&(S.n[k]>0||S.e>=MB[k][2]*.6))k++;return Math.min(8,k+1);};      // 見えている札の数
 function play(k){if(t-lb<.09)return;lb=t;const u=T/(ST*2),d=Math.abs(u-Math.round(u))*ST*2,on=d<.075,slot=Math.round(u),again=slot===ls;ls=slot;if(!again)str=on?str+1:str>>1;S.k=Math.max(S.k,str);const m=1+Math.min(20,str)*.1,v=(1+S.s+rate()*.12)*m*(again?.2:1);      // 同じ8分に2回目 (連打) は少しだけ
   gain(v);me=1;const n=ME[ni++%32];PK.note(k>=0&&k!==lk?k:PK.keyOf(PK.clamp(((n-60)*.6|0)+(ni&3),0,15)),'pluck',n,{vel:.26,color:on?[255,220,120]:[120,160,190]});if(str>4)PK.sound('glass',n+12,{vel:.05});
-  lk=k;const x=195+(R()-.5)*60;fx.push({x,y:196,vy:-46,l:.9,s:'+'+fmt(Math.max(1,v)),c:on?'#ffe27a':'#fff'});for(let i=0;i<Math.min(5,1+str/5);i++)coin(195+(R()-.5)*230,318);if(str===5)PK.hint('On the beat! Keep it going: <b>up to x3</b>.');if(str>5&&str<9)PK.hint('');if(S.e<15&&S.e>=2)PK.hint('Tap <b>with the beat</b> to earn more.');if(S.e>=15&&!S.n[0])PK.hint('You can hire the <b>Mouse</b>. Touch the card.');ui();}
+  lk=k;const x=195+(R()-.5)*60;fx.push({x,y:196,vy:-46,l:.9,s:v<.95?'':'+'+fmt(v),c:on?'#ffe27a':'#fff'});for(let i=0;i<Math.min(5,1+str/5);i++)coin(195+(R()-.5)*230,318);if(str===5)PK.hint('On the beat! Keep it going: <b>up to x3</b>.');if(str>5&&str<9)PK.hint('');if(S.e<15&&S.e>=2)PK.hint('Tap <b>with the beat</b> to earn more.');if(S.e>=15&&!S.n[0])PK.hint('You can hire the <b>Mouse</b>. Touch the card.');ui();}
 function coin(x,y){fx.push({x,y,vx:(195-x)*1.1,vy:-190-R()*60,g:420,l:.8,co:1});}
 function buy(i){if(i>=vis())return;const c=cost(i);if(S.c<c){flash[i]=-1;PK.sound('wood',50,{vel:.08});return;}const a=mul(S.n[i]);S.c-=c;S.n[i]++;flash[i]=1;bob[i]=1;save();[0,4,7].forEach((d,j)=>PK.sound('glass',72+d,{vel:.11,at:now()+j*70}));PK.note(8+i,'mallet',60+[0,2,4,7,9,12,14,16][i],{vel:.2,color:PK.rgb(MB[i][4])});
   if(S.n[i]===1){PK.hint('<b>'+MB[i][0]+'</b> joins on '+MB[i][1]+'!'+(i<1?' They earn by themselves.':''));nw=4;for(let j=0;j<14;j++)fx.push({x:XY[i][0],y:XY[i][1]-10,vx:(R()-.5)*170,vy:-60-R()*90,g:240,l:.9,c:MB[i][4]});}else if(mul(S.n[i])>a){PK.hint(MB[i][0]+' x'+S.n[i]+': earns <b>double</b> from now on!');nw=4;}ui();}
@@ -54,15 +54,15 @@ function beat(s){const b=(s>>4)&3,q=s&15,c=CH[b],N=S.n,h=(i,...a)=>{bob[i]=1;PK.
   if(!N[0]&&!N[1]&&q%4===0)PK.sound('wood',q?72:79,{vel:.05});if(place()>1&&q===12&&b===3)PK.sound('hush',0,{vel:.05,dur:.4});}
 function step(dt){t+=dt;for(let i=0;i<8;i++){bob[i]*=Math.exp(-dt*8);flash[i]*=Math.exp(-dt*4);}me*=Math.exp(-dt*9);for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;if(f.g)f.vy+=f.g*dt;}fx=fx.filter(f=>f.l>0);if(st!=='run')return;
   if(!slp&&now()-lt>180000){slp=1;PK.cut();PK.listen(false);PK.hint('The band is having a rest. It still earns. Touch to wake it.');}
-  const p=place();gain(rate()*dt);if(place()!==p){PK.hint('Now playing at <b>'+PLC[p+1][1]+'</b>!'+(p>2?' New tour is open.':''));nw=6;if(!slp)[0,4,7,12].forEach((d,i)=>PK.note([12,9,6,3][i],'mallet',60+d,{vel:.24,at:now()+i*110,color:[255,220,130]}));for(let i=0;i<40;i++)fx.push({x:R()*390,y:-R()*120,vx:(R()-.5)*30,vy:70+R()*60,l:3,c:MB[i&7][4]});ui();}
-  sv+=dt;if(sv>5){sv=0;save();}shown-=dt;if(shown<0){shown=.15;ui();}if(sel>=0&&(sel_t-=dt)<0)sel=-1;if(nw>0&&(nw-=dt)<=0&&!slp)PK.hint('');if(t-lb>2)str=0;
+  gain(rate()*dt);const p=plc;plc=place();if(plc<p)plc=plc;else if(plc!==p){PK.hint('Now playing at <b>'+PLC[plc][1]+'</b>!'+(plc>3?' New tour is open.':''));nw=6;if(!slp)[0,4,7,12].forEach((d,i)=>PK.note([12,9,6,3][i],'mallet',60+d,{vel:.24,at:now()+i*110,color:[255,220,130]}));for(let i=0;i<40;i++)fx.push({x:R()*390,y:-R()*120,vx:(R()-.5)*30,vy:70+R()*60,l:3,c:MB[i&7][4]});ui();}
+  sv+=dt;if(sv>5){sv=0;save();}shown-=dt;if(shown<0){shown=.15;ui();}if(ask&&now()-ask>9000){ask=0;PK.hint('');}if(sel>=0&&(sel_t-=dt)<0)sel=-1;if(nw>0&&(nw-=dt)<=0&&!slp)PK.hint('');if(t-lb>2)str=0;
   T+=dt;if(slp){sp=Math.ceil(T/ST);return;}if(T-sp*ST>.4)sp=Math.ceil(T/ST);while(T>=sp*ST){beat(sp);sp++;}}
-function halt(s){PK.cut();PK.listen(false);if(st==='run'){st='hold';PK.hint(s);}save();}
-function away(){const s=S.t?PK.clamp((Date.now()-S.t)/1000,0,28800):0,v=rate()*s*.5;S.t=Date.now();if(s>60&&v>=1){gain(v);PK.hint('While you were away the band earned <b>'+fmt(v)+'</b>.');return 1;}}
+function halt(s){ask=0;PK.cut();PK.listen(false);if(st==='run'){st='hold';PK.hint(s);}save();}
+function away(){const s=S.t?PK.clamp((Date.now()-S.t)/1000,0,28800):0,v=rate()*s*.5;S.t=Date.now();if(v>0&&s>0)gain(v);if(s>60&&v>=1){PK.hint('While you were away the band earned <b>'+fmt(v)+'</b>.');return 1;}}
 const G=PK.game({title:'BUSKER',palette:['2f5a6a','ffe27a','14222e','ff8a5a','fff4e0'],ink:'fff4e0',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc" style="white-space:nowrap">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">New tour</button></div>`,
-  press,step,back(g,v){const c=[['#3a6a7a','#e8a070'],['#5ab0c8','#c8e8a0'],['#5a2438','#a84a4a'],['#1a2a5a','#4a5ab0'],['#0a0c20','#2a2a50']][place()],s=g.createLinearGradient(0,0,0,v.H*.6);s.addColorStop(0,c[0]);s.addColorStop(1,c[1]);g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led:k=>{if(st!=='run')return null;if(k<8){const u=1-(T/(ST*4))%1;return[255,190,90].map(v=>v*(.04+.16*u*u));}const i=k&7;return i<vis()&&S.c>=cost(i)?[40,120,60]:null;}});
-$('re').onclick=()=>{lt=now();if(place()<4)return;if(!ask){ask=1;PK.hint('Start a new tour? The band goes home, but you earn <b>+100%</b> for ever. Touch New tour again.');return;}ask=0;S.s++;S.c=S.e=0;S.n.fill(0);save();PK.hint('Tour '+(S.s+1)+'. Everything earns <b>x'+(S.s+1)+'</b>.');nw=6;ui();};
+  press,step,back(g,v){const c=[['#3a6a7a','#e8a070'],['#5ab0c8','#c8e8a0'],['#5a2438','#a84a4a'],['#1a2a5a','#4a5ab0'],['#0a0c20','#2a2a50']][place()],s=g.createLinearGradient(0,0,0,v.H*.6);s.addColorStop(0,c[0]);s.addColorStop(1,c[1]);g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led:k=>{if(st!=='run'||slp)return null;if(k<8){const u=1-(T/(ST*4))%1;return[255,190,90].map(v=>v*(.04+.16*u*u));}const i=k&7;return i<vis()&&S.c>=cost(i)?[40,120,60]:null;}});
+$('re').onclick=()=>{lt=now();if(place()<4||(ask&&now()-ask<500))return;if(!ask){ask=now();nw=0;PK.hint('Start a new tour? The band goes home, but you earn <b>+100%</b> for ever. Touch New tour again, or the stage to stay.');return;}ask=0;S.s++;S.c=S.e=0;S.n.fill(0);save();PK.hint('Tour '+(S.s+1)+'. Everything earns <b>x'+(S.s+1)+'</b>.');nw=6;ui();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)halt('Paused. Touch to go on.');else away();});
 function ui(){$('sc').textContent=fmt(S.c);const r=rate();$('b').textContent=(r?(r<10?r.toFixed(1):fmt(r))+' a second':'coins');$('re').style.display=place()>3?'':'none';}
 const E=(g,c,x,y,a,b,r=0)=>{g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,b,r,0,7);g.fill();},B=(g,c,x,y,w,h,r=0)=>{g.fillStyle=c;g.beginPath();r?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h);g.fill();},Z=(g,c,...q)=>{g.fillStyle=c;g.beginPath();g.moveTo(q[0],q[1]);for(let i=2;i<q.length;i+=2)g.lineTo(q[i],q[i+1]);g.fill();};
@@ -92,7 +92,7 @@ function draw(g,v,time){const p=place(),u=st==='run'&&!slp?1-(T/(ST*4))%1:0;
   if(st==='ready'){const a=Math.abs(Math.sin(time*3));g.strokeStyle='#fff';g.globalAlpha=1-a*.7;g.lineWidth=4;g.beginPath();g.arc(195,216,38+a*14,0,7);g.stroke();g.globalAlpha=1;}
   for(const f of fx){g.globalAlpha=PK.clamp(f.l*2.5,0,1);if(f.s){g.fillStyle=f.c;g.font='900 18px Arial';g.textAlign='center';g.fillText(f.s,f.x,f.y);}else if(f.co){E(g,'#e8a82a',f.x,f.y,5.500,5.500);E(g,'#ffe27a',f.x-.8,f.y-.8,3.600,3.600);}else B(g,f.c,f.x-3,f.y-3,7,6);}g.globalAlpha=1;PK.grain(g,W,H,.03);
 }
-if(!away())PK.hint(S.e>60?'Welcome back. Touch the stage to play.':'Touch the stage and <b>play for coins</b>.');ui();
+plc=place();if(!away())PK.hint(S.e>60?'Welcome back. Touch the stage to play.':'Touch the stage and <b>play for coins</b>.');ui();
 </script>
 </body>
 </html>
