@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>METRO</title>
+<meta name="theme-color" content="#f3ead6">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="METRO">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// METRO — 16の駅を線でつなぐ路線図。電車が駅に着くと、その駅の音が鳴る。
+//   線は3本。速さが 2:3:4 でちがうので、つなぎ方しだいで重なり方が変わりつづける。始点に戻ると環状線、戻らなければ折り返し。
+//   同じ瞬間に同じ駅へ2本着くと Transfer (乗り換え) の和音。
+const $=PK.$,db=PK.store('ponkey_metro_v01');
+const NAME=['Bell Hill','Paper Mill','North Gate','Star Street','Owl Road','Old Market','Clock Tower','Kite Park','Fern Lane','Middle Town','Tin Bridge','Lantern Row','Harbor','Low Bridge','Drum Yard','Last Stop'];
+const LN=[{n:'Red',c:'#e0402f',rgb:[224,64,47],sp:2,tone:'mallet',up:0,v:.7},{n:'Blue',c:'#2468d8',rgb:[60,120,240],sp:3,tone:'pluck',up:12,v:.55},{n:'Green',c:'#17925a',rgb:[40,190,110],sp:4,tone:'bass',up:-24,v:.75}];
+const DEF=()=>[{s:[0,1,6,11,9,4],o:true},{s:[12,9,6,3],o:false},{s:[13,14,10,2],o:false}],MAX=10;
+const good=l=>l&&Array.isArray(l.s)&&l.s.length<=MAX&&l.s.every(k=>Number.isInteger(k)&&k>=0&&k<16)&&new Set(l.s).size===l.s.length;
+let L=db.get({l:null}).l;if(!Array.isArray(L)||L.length!==3||!L.every(good))L=DEF();L=L.map(l=>({s:l.s.slice(),o:!!l.o&&l.s.length>2}));
+let cur=0,run=false,gen=0,meet=0;const N=PK.scale(57,[0,3,5,7,10]);
+const T=LN.map(()=>({i:0,d:1,next:0,a:-1,b:-1,t0:0,t1:0}));      // 電車: 着いた駅の番号・向き・次に着く刻み・いま走っている区間
+const dist=(a,b)=>Math.max(Math.abs(a%4-b%4),Math.abs((a>>2)-(b>>2)))||1,xy=k=>[k%4+.5,(k>>2)+.5];
+const pitch=(li,k)=>li===2?N(PK.degOf(k)%5)-24:N(PK.degOf(k))+LN[li].up-(li===1&&PK.degOf(k)>11?12:0);
+const save=()=>db.set({l:L});
+function leg(a,b,li){                                            // 駅から駅へ: 斜め45度 + まっすぐ。線ごとに少しずらす
+  const [x0,y0]=xy(a),[x1,y1]=xy(b),dx=x1-x0,dy=y1-y0,m=Math.min(Math.abs(dx),Math.abs(dy)),mx=x0+Math.sign(dx)*m,my=y0+Math.sign(dy)*m;
+  const nm=(ax,ay)=>{const l=Math.hypot(ax,ay);if(!l)return null;const s=(ax>0||(ax===0&&ay>0)?1:-1)*(li-1)*.085/l;return[-ay*s,ax*s];};
+  const p=m?nm(mx-x0,my-y0):null,q=nm(x1-mx,y1-my),e=[];
+  if(p)e.push([x0+p[0],y0+p[1]]);else e.push([x0+q[0],y0+q[1]]);
+  if(p&&q)e.push([mx+(p[0]+q[0])/2,my+(p[1]+q[1])/2]);
+  const z=q||p;e.push([x1+z[0],y1+z[1]]);return e;
+}
+function on(pts,f){const ls=pts.slice(1).map((p,i)=>Math.hypot(p[0]-pts[i][0],p[1]-pts[i][1]));let d=f*ls.reduce((a,b)=>a+b,0);
+  for(let i=0;i<ls.length;i++){if(d<=ls[i]||i===ls.length-1){const a=pts[i],b=pts[i+1],u=ls[i]?Math.min(1,d/ls[i]):0;return[a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u,Math.atan2(b[1]-a[1],b[0]-a[0])*57.3];}d-=ls[i];}}
+function step(li){                                               // 次の駅の番号
+  const l=L[li],t=T[li],n=l.s.length;if(l.o)return(t.i+1)%n;if(t.i+t.d>=n||t.i+t.d<0)t.d*=-1;return Math.max(0,Math.min(n-1,t.i+t.d));
+}
+const clk=PK.clock(()=>140,(n,at)=>{
+  const g=gen,here=[];
+  T.forEach((t,li)=>{const l=L[li];if(l.s.length<2){t.next=n+1;t.a=-1;return;}if(n<t.next)return;
+    if(t.i>=l.s.length)t.i=l.s.length-1;
+    if(t.b>=0){const j=l.s.indexOf(t.b);if(j>=0)t.i=j;}          // 走っているあいだに線を変えても、着く駅は変えない
+    const k=l.s[t.i],nx=step(li),b=l.s[nx],w=dist(k,b)*LN[li].sp;here.push([li,k]);
+    PK.note(k,LN[li].tone,pitch(li,k),{at,vel:LN[li].v,color:LN[li].rgb,dur:li===2?.5:.3});
+    t.next=n+w;const t0=at,t1=at+w*140;setTimeout(()=>{if(g===gen){t.a=k;t.t0=t0;t.t1=t1;t.to=b;}},Math.max(0,at-performance.now()));
+    t.b=b;t.i=nx;});
+  if(n%4===2)PK.sound('hat',0,{at,vel:.07});if(n%8===0)PK.sound('wood',52,{at,vel:.10});
+  for(let i=0;i<here.length;i++)for(let j=0;j<i;j++)if(here[i][1]===here[j][1]){const k=here[i][1];
+    [0,2,4].forEach((s,q)=>PK.sound('glass',N(PK.degOf(k)+s)+12,{at:at+q*70,vel:.24}));
+    setTimeout(()=>{if(g===gen){PK.hint('Transfer at <b>'+NAME[k]+'</b>. '+(++meet)+(meet===1?' meeting so far.':' meetings so far.'));ring(k);}},Math.max(0,at-performance.now()));}
+});
+function start(){if(!L.some(l=>l.s.length>1)){PK.msg('Connect two stations first.');return;}PK.audio();PK.awake(true);gen++;run=true;meet=0;T.forEach(t=>{t.i=0;t.d=1;t.next=0;t.a=t.b=-1;});clk.start(120);PK.hint('Red is fast, blue is steady, green is slow. Watch where they meet.');ui();}
+function halt(){PK.awake(false);gen++;run=false;clk.stop();PK.cut();T.forEach(t=>t.a=-1);ui();}
+function touch(k){
+  const l=L[cur],n=l.s.length;PK.note(k,LN[cur].tone,pitch(cur,k),{vel:.6,color:LN[cur].rgb});
+  if(l.o){PK.hint(LN[cur].n+' is a loop. Undo to open it, or pick another line.');return;}
+  const j=l.s.indexOf(k);
+  if(j<0){if(n>=MAX){PK.hint('Ten stations is the end of the line.');return;}l.s.push(k);PK.hint(n?LN[cur].n+': '+NAME[l.s[n-1]]+' to <b>'+NAME[k]+'</b>.':LN[cur].n+' starts at <b>'+NAME[k]+'</b>. Touch the next station.');}
+  else if(j===0&&n>2){l.o=true;PK.hint(LN[cur].n+' is now a loop.');PK.sound('glass',pitch(0,k)+12,{vel:.3});}
+  else {PK.hint('<b>'+NAME[k]+'</b>');return;}
+  save();draw();
+}
+PK.mount({title:'METRO',palette:['f3ead6','f8f1e2','cfe3ea','d5e3c3','e7dabf'],ink:'26231f',hint:'Pick a color, then touch the stations in order to draw its line.',slide:true,
+  foot:`<style>#ln{display:flex;gap:8px}#ln button{width:44px;height:44px;border-radius:50%;border:0;padding:0;background:var(--c);opacity:.42;transition:.2s;box-shadow:inset 0 0 0 3px #f3ead6,0 0 0 0 var(--c)}#undo:disabled,#clr:disabled{opacity:.35}#ln button[aria-pressed=true]{opacity:1;box-shadow:inset 0 0 0 3px #f3ead6,0 0 0 3px var(--c)}</style>
+  <div class="row"><div id="ln" role="group" aria-label="Line">${LN.map((l,i)=>`<button data-v="${i}" aria-label="${l.n} line" style="--c:${l.c}"></button>`).join('')}</div><div style="display:flex;gap:18px"><button class="txt" id="undo">Undo</button><button class="txt" id="clr">Clear</button></div></div><div class="row" style="margin-top:8px"><span id="st" style="font-size:12px"></span><button class="pill" id="go" style="background:#26231f;color:#f3ead6"></button></div>`,
+  down:touch,stop(){halt();},led(k){const c=[0,0,0];L.forEach((l,i)=>{if(l.s.includes(k))LN[i].rgb.forEach((v,j)=>c[j]=Math.max(c[j],v/9|0));});return c;}});
+PK.seg('ln',0,v=>{cur=+v;PK.hint(LN[cur].n+' line. '+(L[cur].s.length?'Touch a new station to extend it.':'Touch its first station.'));draw();});
+$('go').onclick=()=>run?halt():start();
+$('undo').onclick=()=>{const l=L[cur];if(l.o)l.o=false;else l.s.pop();save();draw();};
+$('clr').onclick=()=>{L[cur]={s:[],o:false};T[cur].a=T[cur].b=-1;T[cur].i=0;T[cur].d=1;save();draw();PK.hint(LN[cur].n+' line cleared. Touch its first station.');};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&run)halt();});
+// 地図 (SVG)
+const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 4 4');svg.setAttribute('aria-hidden','true');svg.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible';
+PK.cells[0].parentElement.append(svg);PK.cells.forEach((c,i)=>c.setAttribute('aria-label',NAME[i]));
+function draw(){
+  let h='';const cnt=new Array(16).fill(0);
+  L.forEach((l,li)=>{l.s.forEach(k=>cnt[k]++);const s=l.o?[...l.s,l.s[0]]:l.s;if(s.length<2)return;const p=[];for(let i=1;i<s.length;i++)p.push(...leg(s[i-1],s[i],li));
+    h+=`<polyline points="${p.map(q=>q.map(v=>v.toFixed(3)).join()).join(' ')}" fill="none" stroke="${LN[li].c}" stroke-width=".075" stroke-linejoin="round" stroke-linecap="round" opacity="${li===cur?1:.88}"/>`;});
+  for(let k=0;k<16;k++){const [x,y]=xy(k),r=cnt[k]>1?.175:cnt[k]?.135:.075,li=L.findIndex(l=>l.s.includes(k));
+    h+=`<circle cx="${x}" cy="${y}" r="${r}" fill="${cnt[k]?'#fffdf6':'#f3ead6'}" stroke="${cnt[k]>1?'#26231f':cnt[k]?LN[li].c:'#a99d86'}" stroke-width="${cnt[k]?.05:.03}"/>`;}
+  const l=L[cur];if(l.s.length&&!l.o){const [x,y]=xy(l.s.at(-1));h+=`<circle cx="${x}" cy="${y}" r=".29" fill="none" stroke="${LN[cur].c}" stroke-width=".03" stroke-dasharray=".08 .06"/>`;}
+  svg.innerHTML=h+'<g id="rg"></g>'+LN.map((l,i)=>`<g id="tr${i}" visibility="hidden"><rect x="-.17" y="-.085" width=".34" height=".17" rx=".06" fill="${l.c}" stroke="#fffdf6" stroke-width=".03"/><path d="M-.10-.025h.05v.05h-.05zM-.02-.025h.05v.05h-.05zM.06-.025h.05v.05h-.05z" fill="#fffdf6"/></g>`).join('');
+  ui();
+}
+function ring(k){const g=$('rg'),[x,y]=xy(k);if(!g)return;g.innerHTML=`<circle cx="${x}" cy="${y}" r=".2" fill="none" stroke="#26231f" stroke-width=".05"/>`;g.firstChild.animate([{r:'.2px',opacity:.9},{r:'.62px',opacity:0}],{duration:900,easing:'ease-out',fill:'forwards'});}
+function ui(){const l=L[cur],n=l.s.length;$('st').textContent=LN[cur].n+': '+(n?n+(n>1?' stations':' station')+(l.o?', loop':''):'no stations yet');$('go').textContent=run?'Stop':'Go';$('undo').disabled=$('clr').disabled=!L[cur].s.length;}
+PK.fall=.35;
+PK.art(`
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=mix(C[0],C[1],.5+.5*vn(p*1.1));
+ // 川と公園
+ float rv=p.y-2.02-.55*sin(p.x*.95+.4)-.12*sin(p.x*2.7);float w=.30+.05*sin(p.x*1.7);col=mix(col,C[2],smoothstep(.03,-.03,abs(rv)-w));col+=.03*sin(rv*34.+T*.6)*smoothstep(.0,-.1,abs(rv)-w);
+ float pk=length((p-vec2(3.35,.95))*vec2(1.,.8))-.62-.10*vn(p*2.3);col=mix(col,C[3],smoothstep(.02,-.02,pk)*step(w,abs(rv)));
+ float p2=length((p-vec2(.2,5.1))*vec2(.7,1.))-.75-.16*vn(p*1.9+3.);col=mix(col,C[3],smoothstep(.02,-.02,p2));
+ // 折り目と紙のざらつき
+ vec2 f=abs(fract(p*.5+.25)-.5);col*=1.-.05*exp(-sq(f.x*60.))-.05*exp(-sq(f.y*60.));col*=.965+.05*vn(p*46.);
+ for(int i=0;i<16;i++){float d=length(p-cell(i)),e=E[i].w;if(d>1.)continue;col=mix(col,E[i].rgb,.75*e*smoothstep(.44,.10,d));}
+ return col;
+}`,()=>{const now=performance.now();T.forEach((t,li)=>{const g=$('tr'+li);if(!g)return;if(!run||t.a<0||L[li].s.length<2){g.setAttribute('visibility','hidden');return;}
+  let f=Math.max(0,Math.min(1,(now-t.t0)/(t.t1-t.t0)));f=Math.max(0,Math.min(1,(f-.12)/.88));f=f*f*(3-2*f);const q=on(leg(t.a,t.to,li),f);
+  g.setAttribute('visibility','visible');g.setAttribute('transform',`translate(${q[0].toFixed(3)} ${q[1].toFixed(3)}) rotate(${q[2].toFixed(1)})`);});});
+draw();
+</script>
+</body>
+</html>
