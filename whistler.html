@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>WHISTLER</title>
+<meta name="theme-color" content="#2a2140">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="WHISTLER">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// WHISTLER — 夜の町から何かが消えた。目撃者が聞いたのは犯人の口笛だけ。ならんだ容疑者に吹かせて、同じ旋律の子を当てる。
+//   触る = 吹いてもらう / 長く押す (または下のボタン) = 「あなたです」。4件目からは見た目の手がかりも加わり、耳と目の両方がいる。3回まちがえると終わり。
+const $=PK.$,db=PK.store('ponkey_whistler_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
+const W=390,H=560,N=PK.scale(67,[0,2,4,7,9]),R=Math.random,pick=a=>a[R()*a.length|0],STEP=250;
+const LOOT=['The moon','The last pie','The town bell','The big umbrella','The mayor’s left shoe','The lighthouse lamp','The red balloon','The snowman’s nose','The gold teapot','The library cat'];
+const COL=['#f2a65a','#7fc8b8','#e58ba0','#8fa8ee','#d8cf7a','#b594dc'],HAT=['none','top','cap','bow'],HATN={none:'no hat',top:'a tall hat',cap:'a cap',bow:'a bow'},EAR=['cat','bear','rabbit','horn'];
+let no=1,miss=0,sus=[],tune=[],guilty=0,sel=-1,st='play',clue=null,loot='',playing=null,press0=null,doneT=0,t=0,gen=0,heard=0,wrongT=-9,star=[],bag=[];
+function level(){gen++;st='play';sel=-1;heard=0;press0=null;playing=null;const n=Math.min(6,3+Math.floor((no-1)/2)),len=no<6?4:5,hard=no<3?0:no<7?1:2;if(!bag.length)bag=LOOT.slice().sort(()=>R()-.5);loot=bag.pop();
+  const make=()=>{const a=[2+(R()*4|0)];while(a.length<len){const d=pick([-2,-1,1,2,0,1,-1]),v=a.at(-1)+d;if(v>=0&&v<=8&&!(d===0&&a.at(-1)===a.at(-2)))a.push(v);}return a;};
+  const key=a=>a.join();tune=make();const used=new Set([key(tune)]),alt=()=>{for(let i=0;i<200;i++){let a;if(hard===0)a=make();else{a=tune.slice();const m=hard===1?2:1;for(let j=0;j<m;j++){const q=(R()*len)|0;a[q]=PK.clamp(a[q]+pick([-2,-1,1,2]),0,8);}}const df=a.reduce((s,v,i)=>s+(v!==tune[i]),0);if(!used.has(key(a))&&df>=(hard===0?3:hard===1?2:1)){used.add(key(a));return a;}}return make();};
+  const cols=COL.slice().sort(()=>R()-.5),ears=EAR.concat(EAR).sort(()=>R()-.5);guilty=R()*n|0;clue=no>=4?pick(HAT):null;sus=Array.from({length:n},(_,i)=>({c:cols[i],e:ears[i],h:pick(HAT),a:i===guilty?tune.slice():null,sing:-9,sh:-9,out:0,g:.92+R()*.14}));
+  if(clue){sus[guilty].h=clue;const ot=sus.map((_,i)=>i).filter(i=>i!==guilty).sort(()=>R()-.5);sus[ot[0]].a=tune.slice();sus[ot[0]].h=pick(HAT.filter(h=>h!==clue));sus[ot[1]].h=clue;}      // 同じ旋律だが見た目がちがう子を1人、見た目は同じで旋律がちがう子を1人
+  sus.forEach(s=>{if(!s.a)s.a=alt();});
+  PK.hint('<b>'+loot+' is gone.</b> A neighbor heard someone whistling'+(clue?', and saw <b>'+HATN[clue]+'</b>':'')+'.');ui();const g=gen;setTimeout(()=>{if(g===gen&&st==='play'&&started)witness();},900);}
+let started=false;
+function sing(a,who){const now=performance.now()+60;PK.cut();a.forEach((d,i)=>{const at=now+i*STEP,last=i===a.length-1;PK.sound('soft',N(d),{at,dur:last?.55:.24,vel:.62});PK.sound('glass',N(d),{at,vel:.13});PK.hit((d*2+i)%16,who<0?'#ffe9a8':sus[who].c,{vel:.6,at});});playing={who,t:now,n:a.length};}
+function witness(){sing(tune,-1);}
+function ask(i){if(st!=='play'||!sus[i]||sus[i].out)return;sel=i;heard++;sus[i].sing=t;sing(sus[i].a,i);if(no===1&&heard===1)PK.hint('Same tune as the neighbor heard? Then <b>hold</b> to accuse. The window plays it again.');ui();}
+function accuse(i){if(st!=='play'||i<0||!sus[i]||sus[i].out)return;PK.cut();playing=null;const now=performance.now();if(i===guilty){st='won';doneT=now;tune.forEach((d,j)=>PK.note((j*5)%16,'mallet',N(d),{at:now+j*130,vel:.7,color:[255,225,140]}));[0,2,4].forEach(d=>PK.sound('glass',N(d+3),{at:now+tune.length*130+80,vel:.3}));for(let k=0;k<30;k++)star.push({x:pos(i)[0],y:pos(i)[1]-40,vx:(R()-.5)*280,vy:-R()*300,t,c:pick(COL)});PK.hint('<b>Case closed.</b> '+loot+' is back. Touch for the next one.');if(no>S.best){S.best=no;db.set(S);}}
+  else{miss++;wrongT=t;sus[i].out=1;sus[i].sh=t;PK.sound('buzz',46,{vel:.28});sel=-1;const same=sus[i].a.join()===tune.join();if(miss>=3){st='over';doneT=now;PK.hint('It was the one in the light. You closed <b>'+(no-1)+'</b> '+(no===2?'case':'cases')+'. Touch to start again.');sel=guilty;}else PK.hint(same?'Right tune, but look again. The neighbor saw <b>'+HATN[clue]+'</b>.':'Not this one. Listen to the window again.');}ui();}
+const rows=()=>sus.length<=3?1:2;
+function pos(i){const n=sus.length,r=rows(),top=r===1?n:Math.ceil(n/2),a=i<top?0:1,m=a?n-top:top,j=a?i-top:i;return[W/2+(j-(m-1)/2)*(m>2?122:142),r===1?452:a?500:352,r===1?1.12:.98];}
+const hitS=(x,y)=>{let b=-1,bd=1e9;sus.forEach((s,i)=>{const[px,py]=pos(i),d=Math.hypot(x-px,(y-(py-50))*.9);if(d<66&&d<bd){bd=d;b=i;}});return b;};
+function press(o){started=true;const now=performance.now();if(st==='won'){if(now-doneT>1100){no++;level();}return;}if(st==='over'){if(now-doneT>1500){no=1;miss=0;level();}return;}
+  if(o.k!=null){if(o.k<4){witness();return;}const i=(o.k-4)%4+((o.k-4)>>2)*4;const j=o.k<8?o.k-4:sus.length>4?4+(o.k%4):o.k%4;if(j<sus.length){press0={id:o.id,i:j,t};ask(j);}return;}
+  if(o.y<206){witness();return;}const i=hitS(o.x,o.y);if(i>=0){press0={id:o.id,i,t};ask(i);}}
+function release(o){if(press0&&press0.id===o.id)press0=null;}
+function step(dt){t+=dt;if(press0&&t-press0.t>1.35){const i=press0.i;press0=null;accuse(i);}}
+const G=PK.game({title:'WHISTLER',palette:['2a2140','4a3a68','1a1530','ffd98a','f6ecd8'],ink:'f6ecd8',hint:'',w:W,h:H,hintRoom:30,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="pill" id="go" style="background:#ffd98a;color:#2a2140">It was you</button></div>`,
+  press,release,step,back,draw,stop(){PK.cut();no=1;miss=0;level();},led:k=>k<4?[40,30,10]:PK.rgb(COL[k%6]).map(v=>v*.05)});
+$('go').onclick=()=>{PK.audio();if(sel>=0)accuse(sel);else PK.msg('Touch someone first, and let them whistle.');};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();press0=null;playing=null;}});
+function ui(){$('sc').textContent=st==='won'?no:no-1;$('b').textContent='solved, '+(3-miss)+(3-miss===1?' guess':' guesses')+' left, best '+S.best;$('go').style.opacity=sel>=0&&st==='play'?1:.4;$('go').style.visibility=st==='play'?'visible':'hidden';}
+function back(g,v,time){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#1d1836');s.addColorStop(.5,'#3b2f5c');s.addColorStop(1,'#241c3a');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);g.fillStyle='#fff';for(let i=0;i<46;i++){g.globalAlpha=.3+.3*Math.sin(time*1.3+i*2);g.fillRect((i*71.3)%v.W,(i*37.9)%(v.H*.42),1.6,1.6);}g.globalAlpha=1;}
+function noteBits(g,x,y,time,c){for(let j=0;j<3;j++){const e=((time*.9+j/3)%1);g.globalAlpha=Math.sin(e*3.14);g.fillStyle=c;const X=x+16+e*26+Math.sin(e*7+j)*5,Y=y-e*44;g.beginPath();g.ellipse(X,Y,5,3.8,-.4,0,7);g.fill();g.fillRect(X+3.4,Y-15,1.8,15);}g.globalAlpha=1;}
+function draw(g,v,time){
+  const now=performance.now();if(playing&&now>playing.t+playing.n*STEP+400)playing=null;const wit=playing&&playing.who<0;
+  // 屋根なみと、目撃者の窓
+  g.fillStyle='#2b2248';for(let i=0;i<9;i++){const x=-300+i*118,h=70+(i*53%60);g.fillRect(x,208-h,104,h+60);g.beginPath();g.moveTo(x-8,208-h);g.lineTo(x+52,176-h);g.lineTo(x+112,208-h);g.fill();}
+  g.fillStyle='#4a3a68';g.fillRect(96,40,198,180);g.fillStyle='#5d4a80';g.beginPath();g.moveTo(82,44);g.lineTo(195,-8);g.lineTo(308,44);g.fill();for(let y=58;y<200;y+=17)for(let x=102+(y/17%2|0)*13;x<286;x+=26){g.fillStyle='#54437466';g.fillRect(x,y,17,7);}
+  if(wit){const q=g.createRadialGradient(195,122,20,195,122,150);q.addColorStop(0,'#ffd98a88');q.addColorStop(1,'#ffd98a00');g.fillStyle=q;g.fillRect(30,-30,330,300);}
+  g.fillStyle='#33284f';g.beginPath();g.roundRect(145,66,100,112,[50,50,6,6]);g.fill();g.fillStyle=wit?'#ffe3a0':'#e8b765';g.beginPath();g.roundRect(152,73,86,99,[43,43,3,3]);g.fill();
+  const nb=wit?Math.sin(time*13)*2:0;g.fillStyle='#8a6fb0';g.beginPath();g.roundRect(168,136,54,40,[20,20,0,0]);g.fill();g.fillStyle='#f3cfae';g.beginPath();g.arc(195,120+nb,18,0,7);g.fill();g.fillStyle='#e9e4f2';g.beginPath();g.arc(195,110+nb,19,Math.PI,0);g.fill();g.beginPath();g.arc(195,92+nb,8,0,7);g.fill();g.fillStyle='#2a2140';for(const d of[-6.5,6.5]){g.beginPath();g.arc(195+d,120+nb,2,0,7);g.fill();}g.strokeStyle='#2a2140';g.lineWidth=1.4;for(const d of[-6.5,6.5]){g.beginPath();g.arc(195+d,120+nb,5.200,0,7);g.stroke();}g.beginPath();if(wit)g.arc(195,130+nb,2.4,0,7);else g.arc(195,126+nb,4,.4,2.7);g.stroke();
+  g.fillStyle='#2f8f7a';g.beginPath();g.roundRect(136,174,118,13,4);g.fill();for(let i=0;i<8;i++){g.fillStyle=['#ff8f78','#ffd98a','#f3b4d0'][i%3];g.beginPath();g.arc(146+i*14,172-(i%2)*3,5,0,7);g.fill();}
+  if(wit)noteBits(g,206,112,time,'#fff1c4');g.fillStyle='#f6ecd8';g.globalAlpha=.75;g.font='700 11px Arial';g.textAlign='center';g.fillText('Hear it again',195,203);g.globalAlpha=1;
+  // 石だたみ
+  g.fillStyle='#352a52';g.fillRect(-2000,220,4000,700);g.fillStyle='#42356299';for(let y=232,r=0;y<620;y+=26,r++)for(let x=-1030+(r%2)*22;x<990;x+=44){g.beginPath();g.ellipse(x,y,18,8,0,0,7);g.fill();}
+  sus.forEach((s,i)=>{const[x,y,k]=pos(i),on=playing&&playing.who===i,win=(st==='won'||st==='over')&&i===guilty,lit=on||win||sel===i&&st==='play';
+    if(lit){const q=g.createLinearGradient(0,220,0,y);q.addColorStop(0,'#ffe9a800');q.addColorStop(1,win?'#ffe9a8aa':'#ffe9a855');g.fillStyle=q;g.beginPath();g.moveTo(x-16,220);g.lineTo(x+16,220);g.lineTo(x+56,y);g.lineTo(x-56,y);g.fill();g.fillStyle='#ffe9a833';g.beginPath();g.ellipse(x,y,56,13,0,0,7);g.fill();}
+    const sh=t-s.sh<.6?Math.sin((t-s.sh)*40)*6*(1-(t-s.sh)/.6):0,jump=win&&st==='won'?Math.abs(Math.sin(time*6))*9:0;critter(g,x+sh,y-jump,k*s.g,s,on,time+i,s.out,win&&st==='won');if(on)noteBits(g,x+14,y-70*k,time,s.c);
+    if(press0&&press0.i===i&&t-press0.t>.3){const e=(t-press0.t-.3)/1.05;g.strokeStyle='#ffd98a';g.lineWidth=6;g.lineCap='round';g.beginPath();g.arc(x,y-46*k,58,-1.57,-1.57+6.283*e);g.stroke();}});
+  star=star.filter(p=>{const e=(t-p.t)/1.2;if(e>1)return false;const q=t-p.t;g.globalAlpha=1-e;g.fillStyle=p.c;g.beginPath();g.arc(p.x+p.vx*q,p.y+p.vy*q+280*q*q,4,0,7);g.fill();g.globalAlpha=1;return true;});
+  PK.grain(g,W,H,.05);
+}
+function critter(g,x,y,k,s,on,time,out,happy){
+  const c=out?PK.mix(s.c,'#4a3a68',.62):s.c,dk=PK.mix(c,'#1d1836',.3),br=Math.sin(time*2)*1.2,sq=on?1+Math.sin(time*13)*.02:1;g.save();g.translate(x,y);g.fillStyle='#1a153066';g.beginPath();g.ellipse(0,1,36*k,8*k,0,0,7);g.fill();g.scale(k/sq,k*sq);
+  g.fillStyle=dk;g.beginPath();g.ellipse(-14,-1,11,5,0,0,7);g.ellipse(14,-1,11,5,0,0,7);g.fill();
+  const T=-84+br;g.fillStyle=c;g.beginPath();for(const d of[-1,1]){if(s.e==='cat'){g.moveTo(d*8,T+8);g.lineTo(d*27,T-13);g.lineTo(d*31,T+22);}else if(s.e==='bear'){g.moveTo(d*22+10,T+8);g.arc(d*22,T+8,11,0,7);}else if(s.e==='rabbit'){g.moveTo(d*14+8,T-10);g.ellipse(d*14,T-10,7.5,25,d*.14,0,7);}}g.fill();
+  if(s.e==='horn'){g.fillStyle='#f6ecd8';g.beginPath();for(const d of[-1,1]){g.moveTo(d*12,T+7);g.quadraticCurveTo(d*20,T-4,d*17,T-17);g.quadraticCurveTo(d*32,T-3,d*25,T+12);}g.fill();}if(s.e==='rabbit'){g.fillStyle='#ffffff44';for(const d of[-1,1]){g.beginPath();g.ellipse(d*14,T-10,3.5,17,d*.14,0,7);g.fill();}}
+  g.fillStyle=c;g.beginPath();g.moveTo(-32,-6);g.bezierCurveTo(-38,-50,-34,T,0,T);g.bezierCurveTo(34,T,38,-50,32,-6);g.quadraticCurveTo(0,4,-32,-6);g.fill();g.fillStyle='#ffffff3a';g.beginPath();g.ellipse(0,-20,20,17,0,0,7);g.fill();
+  const ey=T+30;g.fillStyle='#fff';for(const d of[-11,11]){g.beginPath();g.arc(d,ey,7.5,0,7);g.fill();}g.fillStyle='#241c3a';const lk=on?0:Math.sin(time*.7)*2.5,bl=(time%4.1)<.12;for(const d of[-11,11]){g.beginPath();if(out||happy||bl){g.fillStyle=c;g.arc(d,ey,8,0,7);g.fill();g.strokeStyle='#241c3a';g.lineWidth=2;g.beginPath();g.arc(d,ey+(happy?2:-2),5,happy?3.4:.3,happy?6:2.84);g.stroke();g.fillStyle='#241c3a';}else{g.arc(d+lk,ey+(on?-1:0),3.6,0,7);g.fill();}}
+  g.fillStyle='#ff9d9d88';for(const d of[-21,21]){g.beginPath();g.ellipse(d,ey+11,5,3,0,0,7);g.fill();}g.strokeStyle='#241c3a';g.fillStyle='#241c3a';g.lineWidth=2;g.beginPath();if(on){g.arc(0,ey+14,3.8,0,7);g.fill();}else{g.arc(0,ey+(out?17:9),5,out?3.6:.4,out?5.8:2.74);g.stroke();}
+  if(s.h==='top'){g.fillStyle='#241c3a';g.beginPath();g.ellipse(0,T+7,25,5.500,0,0,7);g.fill();g.beginPath();g.roundRect(-15,T-28,30,35,3);g.fill();g.fillStyle='#e0564a';g.fillRect(-15,T-3,30,6);}
+  else if(s.h==='cap'){g.fillStyle='#e0564a';g.beginPath();g.arc(0,T+9,21,Math.PI,0);g.fill();g.beginPath();g.roundRect(-2,T+4,37,7,4);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(0,T-11,3,0,7);g.fill();}
+  else if(s.h==='bow'){g.fillStyle='#ff6fa0';g.beginPath();g.moveTo(0,T+3);g.quadraticCurveTo(-24,T-17,-23,T+4);g.quadraticCurveTo(-22,T+20,0,T+3);g.quadraticCurveTo(24,T-17,23,T+4);g.quadraticCurveTo(22,T+20,0,T+3);g.fill();g.fillStyle='#ffb3cd';g.beginPath();g.arc(0,T+3,5,0,7);g.fill();}
+  g.restore();
+}
+level();
+</script>
+</body>
+</html>

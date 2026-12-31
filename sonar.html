@@ -35,7 +35,7 @@ function press(o){
   if(o.x!=null&&(o.x<-14||o.x>W+14||o.y<-30||o.y>H+30))return;
   const x=o.x==null?W/8+(o.k%4)*W/4:PK.clamp(o.x,0,W),y=o.y==null?H/8+(o.k>>2)*H/4:PK.clamp(o.y,0,H);
   const w=wh.filter(w=>!w.f).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
-  if(w&&Math.hypot(w.x-x,w.y-y)<HIT){found(w);return;}
+  if(w&&Math.hypot(w.x-x,w.y-y)<(o.k!=null?88:HIT)){found(w);return;}
   if(pings.length&&t-pings.at(-1).t<.35)return;
   used++;const p={x,y,t,done:new Set()};pings.push(p);if(pings.length>5)pings.shift();PK.sound('glass',81,{vel:.34});PK.sound('soft',69,{vel:.2,dur:.12});PK.hit(o.k!=null?o.k:PK.clamp(x/W*4|0,0,3)+4*PK.clamp(y/H*4|0,0,3),'#bdf5ff',{vel:.6});ui();
   if(S.lv===1&&used===1)PK.hint('A ring turns to color when it reaches a whale. That is <b>how far</b>, not where.');
@@ -44,7 +44,7 @@ function press(o){
 function found(w){
   w.f=t||.001;marks=marks.filter(m=>m.i!==w.i);const now=performance.now();voice(w.i,now,1);PK.hit((w.i*5+2)%16,COL[w.i],{vel:.9});PK.sound('mallet',SING[w.i][2]+12,{at:now+640,vel:.4});for(let i=0;i<16;i++)bub.push({x:w.x+(Math.random()-.5)*60,y:w.y+(Math.random()-.5)*24,r:1+Math.random()*4,v:25+Math.random()*50,l:1});
   const left=wh.filter(q=>!q.f).length;if(left){PK.hint(left===1?'There. One more.':'There. '+left+' more.');}
-  else{st='done';overT=now;const par=wh.length*2+1,g=gen;S.tot+=wh.length;db.set(S);PK.hint('All found with <b>'+used+(used===1?' sound':' sounds')+'</b>. '+(used<=wh.length?'Remarkable ears.':used<=par?'Lovely.':'Touch for the next sea.'));wh.forEach((q,i)=>setTimeout(()=>{if(g===gen){voice(q.i,performance.now(),.45);q.sing=t;PK.hit((q.i*5+2)%16,COL[q.i],{vel:.6});}},1300+i*420));}
+  else{st='done';overT=now;const par=wh.length*2+1,g=gen;S.tot+=wh.length;db.set({...S,lv:S.lv+1});PK.hint('All found with <b>'+used+(used===1?' sound':' sounds')+'</b>. '+(used<=wh.length?'Remarkable ears.':used<=par?'Lovely.':'Touch for the next sea.'));wh.forEach((q,i)=>setTimeout(()=>{if(g===gen){voice(q.i,performance.now(),.45);q.sing=t;PK.hit((q.i*5+2)%16,COL[q.i],{vel:.6});}},1300+i*420));}
   ui();
 }
 function step(dt){

@@ -33,7 +33,7 @@ const GAP=15,HUE=['#e8503a','#f2a32c','#3fa66b','#2f7fd1','#8a5bd0','#e0588f','#
 let tiles=[],st='ready',si=0,pos=0,notes=0,total=0,next=0,drawing=null,dragId=null,gen=0,overT=0,W=390,H=700,TOP=100,BOT=640,bell=null,cups=[],finger=null,bonus=0,lap=0,wait=0,shake=0;
 const Q=()=>SONGS[si%SONGS.length],spd=()=>Math.max(78,Q().ms*Math.pow(.9,Math.floor(si/SONGS.length)));
 const colOf=p=>HUE[[0,0,1,1,2,3,3,4,4,5,5,6][p%12]],ks=()=>[...new Set(Q().m.filter(Boolean))].sort((a,b)=>a-b);
-function fresh(){gen++;tiles=[];st='ready';si=0;pos=0;notes=0;total=0;lap=0;drawing=null;dragId=null;finger=null;bell=null;cups=[];bonus=0;PK.hint('Draw a line anywhere. Dominoes follow your finger, so keep ahead of the fall.');ui();}
+function fresh(){PK.listen(false);gen++;tiles=[];st='ready';si=0;pos=0;notes=0;total=0;lap=0;drawing=null;dragId=null;finger=null;bell=null;cups=[];bonus=0;PK.hint('Draw a line anywhere. Dominoes follow your finger, so keep ahead of the fall.');ui();}
 function add(x,y,a){tiles.push({x,y,a,s:0,b:performance.now(),f:0,h:(Math.random()-.5)*.10});}
 function press(o){
   if(o.k!=null){if(st==='over'&&performance.now()-overT>900)fresh();else PK.note(o.k,'mallet',60+[0,2,4,5,7,9,11,12][o.k%8],{vel:.4});return;}
@@ -53,7 +53,7 @@ function lay(o){
     let c=-1;for(let j=0;j<tiles.length-5;j++)if(!tiles[j].f&&Math.hypot(tiles[j].x-nx,tiles[j].y-ny)<11){c=j;break;}
     if(c>=0){const lost=tiles.splice(c+1);lost.forEach(t=>{t.f=performance.now();t.lost=1;t.dir=Math.random()*6;gone.push(t);});PK.sound('wood',70,{vel:.5});PK.sound('wood',62,{vel:.4,at:performance.now()+50});shake=6;PK.hint('You crossed your own line. That loop is gone.');}
     add(nx,ny,a);drawing={x:nx,y:ny};if(tiles.length%4===0)PK.sound('wood',90,{vel:.06});
-    if(st==='ready'&&tiles.length>=LEAD){st='run';next=performance.now()+300;PK.hint('<b>'+Q().n+'</b>. Here it comes.');PK.awake(true);}}
+    if(st==='ready'&&tiles.length>=LEAD){st='run';next=performance.now()+300;PK.hint('<b>'+Q().n+'</b>. Here it comes.');PK.listen(true);}}
 }
 function release(o){if(o.id===dragId){dragId=null;finger=null;}}
 let gone=[];
@@ -74,7 +74,7 @@ function frame(){
 let ring2=null;
 function spot(r){for(let i=0;i<60;i++){const x=40+Math.random()*(W-80),y=TOP+30+Math.random()*(BOT-TOP-60);if(tiles.every(t=>Math.hypot(t.x-x,t.y-y)>r+22)&&!inCup(x,y,r+14))return{x,y,r,t:performance.now()};}return null;}
 function clear(){const c=spot(27);if(c&&cups.length<5)cups.push({...c,c:HUE[(si*3+3)%7]});si++;pos=0;next+=spd()*4;[72,76,79,84].forEach((p,i)=>PK.sound('glass',p,{at:performance.now()+i*70,vel:.3}));PK.hint('Keep going. Next: <b>'+Q().n+'</b>, a little faster.');shake=0;ui();}
-function lose(now){st='over';overT=now;dragId=null;PK.awake(false);PK.sound('buzz',45,{vel:.4});const rec=notes>S.best;if(rec){S.best=notes;db.set(S);}PK.hint('It caught you. <b>'+notes+' points</b>.'+(rec?' Your best yet.':'')+' Touch to draw again.');ui();}
+function lose(now){st='over';overT=now;dragId=null;PK.listen(false);PK.sound('buzz',45,{vel:.4});const rec=notes>S.best;if(rec){S.best=notes;db.set(S);}PK.hint('It caught you. <b>'+notes+' points</b>.'+(rec?' Your best yet.':'')+' Touch to draw again.');ui();}
 const G=PK.game({title:'DOMINO',palette:['f3e6cf','e9d5b4','fff7e6','d9bd94','3a2418'],ink:'3a2418',hint:'',
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><span id="sn" style="font-size:12px;font-weight:700;text-align:right"></span></div>`,
   press,move,release,frame,draw,stop(){PK.cut();fresh();},resize(v){W=v.w;H=v.h;TOP=v.top+16;BOT=v.bottom-10;}});

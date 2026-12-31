@@ -40,13 +40,13 @@ function load(){Q=SONG[S.s];const m=seq(Q.mel);E=[];m.e.forEach(n=>E.push({b:n.b
     if(Q.m===3){if(i===0)E.push({b,p:bar[0]-12,l:1,s:3,v:.62},{b,p:0,l:1,s:4,v:.32});else E.push({b,p:bar[1],l:.4,s:2,v:.26},{b,p:bar[2],l:.4,s:2,v:.26});}
     else{if(i%2===0)E.push({b,p:bar[0]-(i?5:12),l:1.8,s:3,v:.55});if(i===0)E.push({b,p:bar[1],l:3.6,s:0,v:.26},{b,p:bar[2],l:3.6,s:0,v:.26});if(S.s==='king')E.push({b,p:bar[1],l:.3,s:2,v:.22});if(b>=LEN*.5){E.push({b,p:0,l:1,s:4,v:i?.22:.42});}}}
   E.sort((a,b)=>a.b-b.b);}
-function reset(t){gen++;st='ready';beat=-1;taps=[];queue=[];applause=0;PK.hint(t||'Your finger is the baton. Swing <b>down and up</b>. Every bounce is one beat.');ui();}
+function reset(t){PK.listen(false);gen++;st='ready';beat=-1;taps=[];queue=[];applause=0;PK.hint(t||'Your finger is the baton. Swing <b>down and up</b>. Every bounce is one beat.');ui();}
 const TONE=[(p,o)=>PK.sound('soft',p,{...o,vel:o.vel*1.25}),(p,o)=>PK.sound('glass',p,{...o,vel:o.vel*.72}),(p,o)=>PK.sound('pluck',p,{...o,vel:o.vel*.8}),(p,o)=>PK.sound('bass',p,o),(p,o)=>PK.sound('kick',0,o)];
 function hit(vel){                              // 1拍すすめる
   const now=performance.now();if(st==='over'){if(now-overT<1500)return;reset();}
   if(now-lastBeat<150)return;
   if(st==='run'){const d=now-lastBeat;if(d<2200){ivl=ivl*.35+d*.65;taps.push(d);}}
-  else{st='run';beat=-1;PK.awake(true);PK.hint('<b>'+Q.n+'</b>. '+Q.by+'.');}
+  else{st='run';beat=-1;PK.listen(true);PK.hint('<b>'+Q.n+'</b>. '+Q.by+'.');}
   ivl=PK.clamp(ivl,190,1600);force=force*.4+vel*.6;lastBeat=now;beat++;bob=1;flash.push({x:tip.x,y:tip.y,t:now,v:vel});if(flash.length>6)flash.shift();
   // まだ鳴っていない前の拍の残りは、いま鳴らす (速くなった時に抜けないように)
   queue.forEach(q=>q.at=Math.min(q.at,now));
@@ -56,7 +56,7 @@ function hit(vel){                              // 1拍すすめる
 }
 function pump(){const now=performance.now();queue=queue.filter(q=>{if(q.at>now+12)return true;const n=q.n,v=PK.clamp(n.v*(.45+force*.85),.08,1),d=Math.min(3,n.l*ivl/1000*.92);TONE[n.s](n.p,{at:q.at,vel:v,dur:d});glow[n.s]=1;
   if(n.v>.6&&n.s<2)PK.sound('mallet',n.p,{at:q.at,vel:v*.45});if(n.s<2&&n.v>.6)PK.hit((n.p*5+3)%16,n.s?[255,205,120]:[255,120,90],{vel:v});else if(n.s===3)PK.hit((n.p*3)%16,[120,60,40],{vel:v*.7});return false;});}
-function finish(){st='over';overT=performance.now();PK.awake(false);applause=1;const m=taps.slice(2),a=m.reduce((x,y)=>x+y,0)/Math.max(1,m.length),sd=Math.sqrt(m.reduce((x,y)=>x+(y-a)**2,0)/Math.max(1,m.length))/a,g=gen;
+function finish(){st='over';overT=performance.now();PK.listen(false);applause=1;const m=taps.length>3?taps.slice(2):taps.length?taps:[ivl],a=m.reduce((x,y)=>x+y,0)/Math.max(1,m.length),sd=Math.sqrt(m.reduce((x,y)=>x+(y-a)**2,0)/Math.max(1,m.length))/a,g=gen;
   for(let i=0;i<46;i++)PK.sound(i%3?'snare':'hat',0,{at:performance.now()+500+i*52+Math.random()*50,vel:.10*Math.sin(i/46*Math.PI)+.02});
   setTimeout(()=>{if(g===gen)PK.hint('Bravo. You led it at <b>'+Math.round(60000/a)+' beats a minute</b>, '+(sd<.08?'as steady as a clock.':sd<.18?'with a gentle sway.':'wild and free.')+' Swing to play again.');},600);ui();}
 // 振りの検出: 下へ動いてから上へ返った点が拍
@@ -69,7 +69,7 @@ function move(o){
 }
 const G=PK.game({title:'MAESTRO',palette:['2a1218','5a1f26','e0a050','1a0c14','ffedd2'],ink:'ffedd2',hint:'',w:390,h:560,
   foot:`<div class="row"><div><span class="big" id="bpm" style="font-size:38px"></span><span style="font-size:12px"> bpm</span></div><select id="s" aria-label="Music">${Object.entries(SONG).map(([k,v])=>`<option value="${k}" style="color:#222">${v.n}</option>`).join('')}</select></div>`,
-  press,move,release(o){if(o.id===hold)hold=null;},frame(dt){pump();for(let i=0;i<5;i++)glow[i]*=Math.exp(-dt*3.4);bob*=Math.exp(-dt*5);applause*=Math.exp(-dt*.35);},back,draw,stop(){PK.cut();reset();}});
+  press,move,release(o){if(o.id===hold)hold=null;},frame(dt){pump();if(st==='run'&&beat>=LEN-2&&performance.now()-lastBeat>ivl*2.4)finish();for(let i=0;i<5;i++)glow[i]*=Math.exp(-dt*3.4);bob*=Math.exp(-dt*5);applause*=Math.exp(-dt*.35);},back,draw,stop(){PK.cut();reset();}});
 $('s').value=S.s;$('s').onchange=e=>{S.s=e.target.value;db.set(S);PK.cut();load();reset();e.target.blur();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();queue=[];hold=null;}});
 function ui(){$('bpm').textContent=st==='run'&&taps.length?Math.round(60000/ivl):'–';}

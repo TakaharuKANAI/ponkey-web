@@ -83,13 +83,14 @@ function drop(t){
 }
 let fall={x:0,y:0};
 function burst(b,good){for(let i=0;i<(good?12:5);i++)parts.push({x:b.b*Q.u+6,y:yOf(b.p),vx:(Math.random()-.35)*170,vy:-Math.random()*170-30,l:1,c:good?Q.lit:Q.cap,r:1.5+Math.random()*2.5});if(parts.length>90)parts.splice(0,30);}
+function keep(){if(score>(S.best[S.s]|0)){S.best[S.s]=score;db.set(S);}}
 function halt(){gen++;PK.cut();st='ready';cur=start;jump=null;ui();}
 const G=PK.game({title:'HOP',palette:['1d1838','3a2150','7a3340','241a42','fff3dd'],ink:'fff3dd',hint:'',
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span id="lf" style="font-size:12px"></span></div><select id="s" aria-label="Song">${Object.entries(SONG).map(([k,v])=>`<option value="${k}" style="color:#222">${v.n}</option>`).join('')}</select></div>`,
-  press,stop(){halt();},led(k){const n=pl[cur+1];return n&&st==='run'&&keyOf(n.p)===k?[60,40,14]:null;},
+  press,stop(){if(lives>0)halt();},led(k){const n=pl[cur+1];return n&&st==='run'&&keyOf(n.p)===k?[60,40,14]:null;},
   frame(){tick();},draw});
-$('s').value=S.s;$('s').onchange=e=>{S.s=e.target.value;db.set(S);Q=SONG[S.s];halt();ink();fresh();st='ready';cur=0;e.target.blur();ui();};
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&(st==='run'||st==='fall')){if(lives<1){lives=0;st='over';}else halt();if(st==='ready')PK.hint('Paused. Tap to go on.');}});
+$('s').value=S.s;$('s').onchange=e=>{keep();S.s=e.target.value;db.set(S);Q=SONG[S.s];halt();ink();fresh();st='ready';cur=0;e.target.blur();ui();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)keep();if(document.hidden&&(st==='run'||st==='fall')){if(lives<1){lives=0;st='over';}else halt();if(st==='ready')PK.hint('Paused. Tap to go on.');}});
 function ink(){const c=S.s==='ode'?'#26405a':'#fff3dd';document.documentElement.style.setProperty('--ink',c);}
 function ui(){$('sc').textContent=score;$('lf').textContent='●'.repeat(Math.max(0,lives))+'○'.repeat(3-Math.max(0,lives))+'  best '+(S.best[S.s]|0);}
 // ───────── 絵

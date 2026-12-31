@@ -25,11 +25,11 @@ const $=PK.$,db=PK.store('ponkey_hockey_v01'),S=db.get({m:'1'});if(!['1','2'].in
 const W=360,H=600,PR=17,MR=31,GW=86,WIN=5,PENT=[0,2,4,7,9],C=['#ff6b57','#2fc6b4'],nt=n=>57+PENT[((n%5)+5)%5]+12*Math.floor(n/5);
 let pk={x:180,y:300,vx:0,vy:0},m,score=[0,0],rally=0,st='ready',serveT=0,overT=0,trail=[],flash=[0,0],parts=[],shake=0,gen=0,own=new Map(),last=1,stuckT=0,aim=0,bot={x:180,y:90},ripple=[];
 const home=i=>({x:180,y:i?510:90,tx:180,ty:i?510:90,vx:0,vy:0,h:0});
-function fresh(){gen++;score=[0,0];m=[home(0),home(1)];own.clear();put(1);st='ready';PK.hint(S.m==='1'?'You are the <b>near</b> side. Drag to hit. First to five.':'One player at each end. Drag to hit. First to five.');ui();}
+function fresh(){PK.listen(false);gen++;score=[0,0];m=[home(0),home(1)];own.clear();put(1);st='ready';PK.hint(S.m==='1'?'You are the <b>near</b> side. Drag to hit. First to five.':'One player at each end. Drag to hit. First to five.');ui();}
 function put(to){pk={x:180,y:to?345:255,vx:0,vy:0};rally=0;trail=[];serveT=performance.now();}
 function side(o){return o.k!=null?(o.k<8?0:1):S.m==='1'?1:o.y<H/2?0:1;}
 function place(i,x,y){const q=m[i];q.tx=PK.clamp(x,MR,W-MR);q.ty=i?PK.clamp(y,H/2+MR*.7,H-MR):PK.clamp(y,MR,H/2-MR*.7);}
-function press(o){if(st==='over'){if(performance.now()-overT>1100)fresh();return;}if(st==='ready'){st='play';PK.awake(true);}const i=side(o);if(S.m==='1'&&i===0)return;own.set(o.id,i);move(o);if(o.k!=null)place(i,45+(o.k%4)*90,(i?300:0)+(o.k%8<4?80:220));}
+function press(o){if(st==='over'){if(performance.now()-overT>1100)fresh();return;}if(st==='ready'){st='play';PK.listen(true);}const i=side(o);if(S.m==='1'&&i===0)return;own.set(o.id,i);move(o);if(o.k!=null)place(i,45+(o.k%4)*90,(i?300:0)+(o.k%8<4?80:220));}
 function move(o){const i=own.get(o.id);if(i==null||o.x==null)return;place(i,o.x,i?o.y-26:o.y+(S.m==='2'?26:0));}
 function hitWall(v,x,y){if(v<40)return;PK.sound('wood',74+rally%5,{vel:Math.min(.5,v/900)});ripple.push({x,y,t:performance.now(),c:'#fff'});}
 function step(dt){
@@ -45,20 +45,20 @@ function step(dt){
   m.forEach((q,i)=>{const dx=pk.x-q.x,dy=pk.y-q.y,d=Math.hypot(dx,dy)||1,r=PR+MR;if(d<r){const nx=dx/d,ny=dy/d;pk.x=q.x+nx*r;pk.y=q.y+ny*r;pk.x=PK.clamp(pk.x,PR,W-PR);if(!inG)pk.y=PK.clamp(pk.y,PR,H-PR);const vx=PK.clamp(q.vx,-900,900),vy=PK.clamp(q.vy,-900,900),rv=(pk.vx-vx)*nx+(pk.vy-vy)*ny;if(rv<0){pk.vx-=1.86*rv*nx;pk.vy-=1.86*rv*ny;const v=-rv;const s0=Math.hypot(pk.vx,pk.vy),need=Math.min(860,330+rally*32);if(v>50&&s0<need&&s0>1){pk.vx*=need/s0;pk.vy*=need/s0;}      // 打ち合うほど速くなる
       if(v>50&&now-(q.t||0)>90){q.t=now;q.h=1;if(last!==i)rally++;last=i;if(i)aim=(Math.random()-.5)*(150-16*score[1]);tone(i,v);}}}});
   // 真ん中で止まったら、そっと動かす
-  const mid=Math.abs(pk.y-H/2)<MR*1.1,edge=pk.x<PR+14||pk.x>W-PR-14||pk.y<PR+14||pk.y>H-PR-14;stuckT=Math.hypot(pk.vx,pk.vy)<14&&(mid||edge)?stuckT+dt:0;if(stuckT>1.2){const cy=pk.y<H/2?1:-1;pk.vx=(180-pk.x)*2.2;pk.vy=mid?(last?-1:1)*120:cy*330;stuckT=0;m.forEach(q=>{if(Math.hypot(q.x-pk.x,q.y-pk.y)<PR+MR+6)q.t=now;});}
+  const mid=Math.abs(pk.y-H/2)<MR*1.1,edge=pk.x<PR+14||pk.x>W-PR-14||pk.y<PR+14||pk.y>H-PR-14;stuckT=Math.hypot(pk.vx,pk.vy)<14&&(mid||edge||S.m==='1'&&pk.y<100)?stuckT+dt:0;if(stuckT>1.2){const cy=pk.y<H/2?1:-1;pk.vx=(180-pk.x)*2.2;pk.vy=mid?(last?-1:1)*120:cy*330;stuckT=0;m.forEach(q=>{if(Math.hypot(q.x-pk.x,q.y-pk.y)<PR+MR+6)q.t=now;});}
 }
 function tone(i,v){const now=performance.now(),n=5+Math.min(14,rally),vel=PK.clamp(v/900,.35,1);PK.note((i?8:0)+((n*3)%8),i?'mallet':'pluck',nt(n-(i?0:2)),{vel,color:PK.rgb(C[i])});if(rally>=3)PK.sound('bass',[45,41,48,43][(rally>>1)%4],{vel:.5});if(rally>=5)PK.sound('kick',0,{vel:.4});if(rally>=8)PK.sound('glass',nt(n+2),{vel:.25,at:now+80});shake=Math.min(6,v/220);ripple.push({x:pk.x,y:pk.y,t:now,c:C[i]});if(ripple.length>10)ripple.shift();}
 function goal(i){                              // i = 点を取った側
   score[i]++;flash[i]=1;const now=performance.now();for(let k=0;k<40;k++){const a=Math.random()*3.14+(i?0:3.14),v=80+Math.random()*320;parts.push({x:180+(Math.random()-.5)*90,y:i?0:H,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1.2,c:k%3?C[i]:'#fff'});}
   [0,4,7,12].forEach((x,k)=>PK.sound('glass',(i?67:64)+x,{at:now+k*70,vel:.35}));PK.sound('kick',0,{vel:.7});for(let k=0;k<4;k++)PK.note((i?8:0)+k*2,'mallet',nt(5+k),{at:now+k*90,vel:.5,color:PK.rgb(C[i])});shake=8;
-  if(score[i]>=WIN){st='over';overT=now;PK.awake(false);pk={x:180,y:-200,vx:0,vy:0};PK.hint((S.m==='1'?(i?'<b>You win</b>':'It wins'):'<b>'+(i?'Green':'Red')+' wins</b>')+', '+score[i]+' to '+score[1-i]+'. Touch to play again.');}else put(i?0:1);ui();
+  if(score[i]>=WIN){st='over';overT=now;PK.listen(false);pk={x:180,y:-200,vx:0,vy:0};PK.hint((S.m==='1'?(i?'<b>You win</b>':'It wins'):'<b>'+(i?'Green':'Red')+' wins</b>')+', '+score[i]+' to '+score[1-i]+'. Touch to play again.');}else put(i?0:1);ui();
 }
 const G=PK.game({title:'HOCKEY',palette:['2b3a8c','3f56b8','1d2660','151b48','f2f4ff'],ink:'f2f4ff',hint:'',w:W,h:H,hintRoom:52,
   foot:`<div class="row"><div class="seg" id="m" role="group" aria-label="Players"><button data-v="1">1 player</button><button data-v="2">2 players</button></div><button class="txt" id="re">Start over</button></div>`,
   press,move,release(o){own.delete(o.id);},step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#27337c');s.addColorStop(1,'#171e50');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},
   led:k=>PK.rgb(C[k<8?0:1]).map(v=>v*.05)});
 PK.seg('m',S.m,v=>{S.m=v;db.set(S);fresh();});$('re').onclick=()=>fresh();function ui(){}
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='play'){st='ready';PK.awake(false);own.clear();put(last);PK.hint('Paused. Drag to go on.');}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='play'){st='ready';PK.listen(false);own.clear();put(last);PK.hint('Paused. Drag to go on.');}});
 function draw(g,v,time){
   const now=performance.now();shake*=.86;g.save();g.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
   g.fillStyle='#10153c';g.beginPath();g.roundRect(-8,-8,W+16,H+16,30);g.fill();g.save();g.beginPath();g.roundRect(0,0,W,H,24);g.clip();

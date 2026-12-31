@@ -25,7 +25,7 @@ const $=PK.$,db=PK.store('ponkey_cake_v01'),S=db.get({best:0});if(!Number.isInte
 const FL=[['#ff9fb0','#fff3ee','#e8637a'],['#8a5a44','#f7e3c8','#5f3a2b'],['#ffe08a','#fffbe8','#e9b13c'],['#a8dcb8','#f6fff4','#5fae7d'],['#c9a7ec','#fbf4ff','#8d63c4'],['#ffb27a','#fff4e6','#e07a35']],TH=30,PERFECT=5,W=390,H=600;
 const PENT=[0,2,4,7,9],sc=n=>55+PENT[((n%5)+5)%5]+12*Math.floor(n/5);
 let lay,mv,st='ready',run=0,best=0,cam=0,bits=[],mice=[],overT=0,wob=0,pop=[],shake=0,parts=[],cand=0,sq=0;
-function fresh(){lay=[{x:195,w:214,f:1}];st='ready';run=0;cam=0;bits=[];pop=[];parts=[];wob=0;cand=0;mice=[{x:46,d:1,e:0},{x:344,d:-1,e:0}];next();PK.hint('Tap to drop each layer. Line it up, or the edges fall off.');ui();}
+function fresh(){PK.listen(false);lay=[{x:195,w:214,f:1}];st='ready';run=0;cam=0;bits=[];pop=[];parts=[];wob=0;cand=0;mice=[{x:46,d:1,e:0},{x:344,d:-1,e:0}];next();PK.hint('Tap to drop each layer. Line it up, or the edges fall off.');ui();}
 const topY=i=>520-i*TH;
 function next(){const i=lay.length,p=lay.at(-1);mv={w:p.w,f:i%6,t:0,d:i%2?1:-1,v:Math.min(2.7,1.25+i*.035),y:topY(i)-46,x:0,fall:0};}
 const mx=()=>195+mv.d*Math.cos(mv.t*mv.v+Math.PI)*Math.min(150,W/2-mv.w/2+92);
@@ -54,6 +54,7 @@ function step(dt){
 const G=PK.game({title:'CAKE',palette:['ffd9dc','ffeede','ffc2c8','f4a8b4','5a2436'],ink:'5a2436',hint:'',w:W,h:H,hintRoom:30,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div></div>`,
   press,step,back,draw,stop(){fresh();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&lay.length-1>S.best){S.best=lay.length-1;db.set(S);}});
 function ui(){const n=lay.length-1;$('sc').textContent=n;$('b').textContent=(n===1?'layer':'layers')+'  best '+S.best;}
 function back(g,v,time){const u=PK.clamp(cam/2400,0,1),s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,PK.mix('#ffc9cf','#5a4fa8',u));s.addColorStop(1,PK.mix('#fff1e0','#ffb7c8',u));g.fillStyle=s;g.fillRect(0,0,v.W,v.H);
   // 壁紙と窓

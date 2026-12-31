@@ -5,6 +5,7 @@
 (function(){
 'use strict';
 const PK=window.PK,$=PK.$;
+{const C=CanvasRenderingContext2D.prototype;if(!C.roundRect)C.roundRect=function(x,y,w,h,r){const a=(Array.isArray(r)?r:[r||0]),q=a.length===4?a:[a[0],a[1]??a[0],a[0],a[1]??a[0]],m=Math.min(w,h)/2,[p,b,c,d]=q.map(v=>Math.min(v,m));this.moveTo(x+p,y);this.arcTo(x+w,y,x+w,y+h,b);this.arcTo(x+w,y+h,x,y+h,c);this.arcTo(x,y+h,x,y,d);this.arcTo(x,y,x+w,y,p);this.closePath();};}      // iOS 15 以前
 PK.game=function(app){
   const src=new Map();let view={s:1,x:0,y:0,w:390,h:700,top:0,bottom:700,land:false};
   const fromKey=(k,s)=>({k,x:null,y:null,side:(k&3)<2?-1:1,id:s});
@@ -14,8 +15,8 @@ PK.game=function(app){
   const ui=e=>e.target.closest('button,a,input,select,label');
   ph.addEventListener('pointerdown',e=>{if(e.button||ui(e))return;e.preventDefault();if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();PK.audio();try{ph.setPointerCapture(e.pointerId);}catch(_){}const o=at(e);src.set(o.id,o);app.press&&app.press(o);});
   ph.addEventListener('pointermove',e=>{if(src.has('p'+e.pointerId)&&app.move)app.move(at(e));});
-  for(const t of ['pointerup','pointercancel','lostpointercapture'])ph.addEventListener(t,e=>{const id='p'+e.pointerId;if(!src.has(id))return;src.delete(id);app.release&&app.release(at(e));});
-  addEventListener('blur',()=>{for(const [id,o] of [...src])if(id[0]==='p'){src.delete(id);app.release&&app.release(o);}});
+  for(const t of ['pointerup','pointercancel','lostpointercapture'])ph.addEventListener(t,e=>{const id='p'+e.pointerId;const o0=src.get(id);if(!o0)return;src.delete(id);app.release&&app.release({...at(e),side:o0.side});});
+  addEventListener('blur',()=>{for(const [id,o] of [...src])if(id[0]==='p'||id==='space'){src.delete(id);app.release&&app.release(o);}});
   addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat||/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target.tagName))return;e.preventDefault();PK.audio();const o=fromKey(0,'space');src.set('space',o);app.press&&app.press(o);});
   addEventListener('keyup',e=>{if(e.code==='Space'&&src.delete('space'))app.release&&app.release(fromKey(0,'space'));});
   ph.oncontextmenu=e=>e.preventDefault();

@@ -25,11 +25,11 @@ const $=PK.$,db=PK.store('ponkey_comet_v01'),S=db.get({best:0});if(!Number.isInt
 const PAL=['#ff8f6b','#ffd166','#7ee0c6','#7db4ff','#d79bff','#ff8fb8'],CH=[[57,60,64,67,72],[53,57,60,64,69],[48,55,60,64,67],[55,59,62,67,71]],MEL=[4,2,3,1,4,3,2,3];
 let pl=[],ship,st='ready',score=0,n=0,combo=0,camY=0,overT=0,trail=[],parts=[],shake=0,R=Math.random,pop=[],gen=0;
 function planet(i,p){const r=PK.clamp(34-i*.35+R()*10,17,44),d=132+R()*34+Math.min(40,i*1.3),a=(R()-.5)*1.9;let x=p.x+Math.sin(a)*d;if(x<60||x>330)x=p.x-Math.sin(a)*d;x=PK.clamp(x,58,332);const y=p.y-Math.sqrt(Math.max(90*90,d*d-(x-p.x)**2));return{x,y,r,c:PAL[i%6],k:R(),i,mv:i>12&&R()<.35?18+R()*18:0,x0:x,hit:-9};}
-function fresh(){gen++;pl=[{x:195,y:470,r:38,c:PAL[1],k:.3,i:0,mv:0,x0:195,hit:-9}];while(pl.length<7)pl.push(planet(pl.length,pl.at(-1)));ship={o:pl[0],a:1.6,d:1,rad:66,x:0,y:0,vx:0,vy:0,turn:0};score=0;n=0;combo=0;camY=0;trail=[];st='ready';PK.hint('It circles. <b>Tap</b> to let go, and fly to the next star.');ui();}
+function fresh(){PK.listen(false);gen++;pl=[{x:195,y:470,r:38,c:PAL[1],k:.3,i:0,mv:0,x0:195,hit:-9}];while(pl.length<7)pl.push(planet(pl.length,pl.at(-1)));ship={o:pl[0],a:1.6,d:1,rad:66,x:0,y:0,vx:0,vy:0,turn:0};score=0;n=0;combo=0;camY=0;trail=[];st='ready';PK.hint('It circles. <b>Tap</b> to let go, and fly to the next star.');ui();}
 const om=()=>2.7+Math.min(1.7,n*.035);
 function press(){
   if(st==='over'){if(performance.now()-overT>800)fresh();return;}
-  if(st==='ready'){st='run';PK.awake(true);}
+  if(st==='ready'){st='run';PK.listen(true);}
   if(!ship.o)return;const o=ship.o,v=300+Math.min(130,n*3);ship.vx=-Math.sin(ship.a)*ship.d*v;ship.vy=Math.cos(ship.a)*ship.d*v;ship.from=o;ship.o=null;ship.fl=0;PK.sound('wood',84,{vel:.3});PK.sound('hat',0,{vel:.25});
 }
 let t=0;
@@ -57,12 +57,12 @@ function catchIt(p,d){
   while(pl.length<p.i+8-(pl[0].i))pl.push(planet(pl.at(-1).i+1,pl.at(-1)));while(pl[0].y>camY+760&&pl[0]!==p)pl.shift();
   if(n===1)PK.hint('Do not stay too long. The star pulls you in.');else if(n===6)PK.hint('Leave within one lap to keep the <b>beat</b> going.');else if(n===12)PK.hint('');ui();
 }
-function die(m){st='over';overT=performance.now();shake=9;PK.awake(false);PK.sound('buzz',43,{vel:.45});PK.sound('glass',50,{vel:.3});for(let i=0;i<26;i++){const a=R()*6.3,v=60+R()*200;parts.push({x:ship.x,y:ship.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1.3,c:i%2?'#fff3c4':'#ff8f6b'});}const rec=score>S.best;if(rec){S.best=score;db.set(S);}PK.hint(m+' <b>'+score+'</b>'+(rec?', your best yet.':'.')+' Tap to try again.');ui();}
+function die(m){st='over';overT=performance.now();shake=9;PK.listen(false);PK.sound('buzz',43,{vel:.45});PK.sound('glass',50,{vel:.3});for(let i=0;i<26;i++){const a=R()*6.3,v=60+R()*200;parts.push({x:ship.x,y:ship.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1.3,c:i%2?'#fff3c4':'#ff8f6b'});}const rec=score>S.best;if(rec){S.best=score;db.set(S);}PK.hint(m+' <b>'+score+'</b>'+(rec?', your best yet.':'.')+' Tap to try again.');ui();}
 function ui(){$('sc').textContent=score;$('b').textContent='best '+S.best;$('co').textContent=combo>=2?'Beat ×'+combo:'';}
 const G=PK.game({title:'COMET',palette:['0d1030','1d1a4a','3a2160','12305a','f4efff'],ink:'f4efff',hint:'',w:390,h:600,hintRoom:40,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><span id="co" style="font-size:13px;font-weight:700"></span></div>`,
   press,step,back,draw,stop(){fresh();}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){st='over';overT=0;PK.awake(false);if(score>S.best){S.best=score;db.set(S);}PK.hint('Paused at <b>'+score+'</b>. Tap to start over.');ui();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){st='over';overT=0;PK.listen(false);if(score>S.best){S.best=score;db.set(S);}PK.hint('Paused at <b>'+score+'</b>. Tap to start over.');ui();}});
 const r1=PK.rnd(5),stars=Array.from({length:130},()=>({x:r1(),y:r1(),z:.15+r1()*.6,s:.5+r1()*1.3,p:r1()*6}));
 function back(g,v,time){const W=v.W,H=v.H,u=PK.clamp(-camY/9000,0,1),s=g.createLinearGradient(0,0,W*.4,H);s.addColorStop(0,PK.mix('#0a0d2a','#1a0a2e',u));s.addColorStop(.55,PK.mix('#1c1a4c','#3d1444',u));s.addColorStop(1,PK.mix('#452a63','#7a2f4a',u));g.fillStyle=s;g.fillRect(0,0,W,H);
   for(const[x,y,r,c]of[[.2,.3,.6,'#5a4bd6'],[.85,.65,.7,'#c2457e'],[.4,.95,.5,'#1f8a9a']]){const Y=((y*H-camY*.05)%(H*1.6)+H*1.6)%(H*1.6)-H*.3,q=g.createRadialGradient(x*W,Y,0,x*W,Y,r*H*.6);q.addColorStop(0,c+'44');q.addColorStop(1,c+'00');g.fillStyle=q;g.fillRect(0,0,W,H);}
