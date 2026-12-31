@@ -21,7 +21,7 @@
 <script>
 // TUTTI — オーケストラの前を飛ぶハエ。楽器が鳴らした音が、そのまま弾になって飛んでくる。よけながら角砂糖を集める。
 //   曲は4小節で1周りし、くり返す。だから「太鼓は1拍目と3拍目」のように、聴いて覚えればよけられる。8小節ごとに楽器が1つ入る (PL)。
-//   8小節目の後半は全員が休む (息つぎ)。6つ全部がそろった後は、少しずつ弾が速くなる。3回当たると終わり。角砂糖8個ごとに命が1つ戻る。
+//   8小節目の後半は全員が休む (息つぎ)。6つ全部がそろった後は、少しずつ弾が速くなる。3回当たると終わり。角砂糖8個で命が1つ戻り、取るほど間が 8→24個 と広がる。
 //   画面: 指を動かしたぶんだけハエが動く (指はどこに置いてもよい)。鍵 = 4×4 の向き (まん中から見た方向) へ飛ぶ。← → で横、Space を押す間は上、離すと下へ。
 const $=PK.$,db=PK.store('ponkey_tutti_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,R=Math.random,now=()=>performance.now(),BPM=104,ST=60/BPM/4,CH=[[48,55,60,64],[45,57,60,64],[53,57,60,65],[43,55,59,62]],
@@ -30,9 +30,11 @@ PL=[['drum',195,112,'#ff7a5a',13],['bell',300,84,'#ffd85a',3],['trumpet',74,104,
 ME=[72,74,76,79,76,74,72,69,72,76,74,72,71,69,71,74];
 let st='ready',B=[],p={x:195,y:430},tg=null,hold={},t=0,T=0,sp=0,bar=0,sc=0,hp=3,inv=0,sq=[0,0,0,0,0,0],sug=null,fx=[],lt=now(),overT=0,b0=0,n=0,sn=0,vx=0,shk=0,got=0;
 const nPl=()=>Math.min(6,1+Math.floor(bar/8)),spd=()=>Math.min(1,.72+bar*.009)+Math.max(0,bar-44)*.012;
-function fresh(){PK.cut();PK.listen(false);B=[];p={x:195,y:430};tg=null;hold={};T=sp=bar=sc=n=sn=got=0;hp=3;inv=0;fx=[];b0=S.best;st='ready';sug={x:120,y:360,t:0};PK.hint('Every note they play <b>flies at you</b>. Drag to dodge, and grab the sugar.');ui();}
-function press(o){lt=now();if(st==='over'){if(now()-overT>1500)fresh();return;}if(st==='ready'||st==='hold'){if(st==='hold')PK.hint('');st='run';PK.listen(true);}if(o.x!=null){if(!tg)tg={id:o.id,x:o.x,y:o.y};}else hold[o.id]=/^(space|left|right)$/.test(o.id)?1:{k:o.k};}
-function move(o){if(!tg||tg.id!==o.id||o.x==null||st!=='run')return;lt=now();p.x=PK.clamp(p.x+(o.x-tg.x)*1.25,14,W-14);p.y=PK.clamp(p.y+(o.y-tg.y)*1.25,190,H-14);tg.x=o.x;tg.y=o.y;}
+const HOW='Every note they play <b>flies at you</b>. Drag to dodge, and grab the sugar.';let nl=8;      // nl: 次に命が戻る数
+function fresh(){nl=8;PK.cut();PK.listen(false);B=[];p={x:195,y:430};tg=null;hold={};T=sp=bar=sc=n=sn=got=0;hp=3;inv=0;fx=[];b0=S.best;st='ready';sug={x:120,y:360,t:0};PK.hint(HOW);ui();}
+function press(o){lt=now();if(st==='over'){if(now()-overT>1500)fresh();return;}if(st==='ready'||st==='hold'){if(st==='hold')PK.hint(T<5.5?HOW:'');st='run';PK.listen(true);}if(o.x!=null){if(!tg)tg={id:o.id,x:o.x,y:o.y};}else hold[o.id]=/^(space|left|right)$/.test(o.id)?1:{k:o.k};}
+function move(o){if(!tg&&o.x!=null)tg={id:o.id,x:o.x,y:o.y};      // 先の指が離れたら、残っている指が引きつぐ
+  if(!tg||tg.id!==o.id||o.x==null||st!=='run')return;lt=now();p.x=PK.clamp(p.x+(o.x-tg.x)*1.25,14,W-14);p.y=PK.clamp(p.y+(o.y-tg.y)*1.25,212,H-14);tg.x=o.x;tg.y=o.y;}
 function release(o){delete hold[o.id];if(tg&&tg.id===o.id)tg=null;}
 function shot(i,a,v,r=6,o={}){const q=PL[i];v*=spd();B.push({x:q[1],y:q[2]+16,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r,i,t:0,...o});}
 const aim=i=>Math.atan2(p.y-PL[i][2]-16,p.x-PL[i][1]);
@@ -53,12 +55,12 @@ function step16(s){const b=bar&3,c=CH[b],m=nPl(),rest=(bar&7)===7&&s>=8;if(s===0
 function step(dt){t+=dt;shk*=Math.exp(-dt*7);for(let i=0;i<6;i++)sq[i]*=Math.exp(-dt*7);for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;}fx=fx.filter(f=>f.l>0);if(st!=='run')return;if(now()-lt>40000&&!tg&&!Object.keys(hold).length){halt('Resting. Touch to go on.');return;}
   T+=dt;if(T>5.500&&T<5.500+dt*2)PK.hint('');while(T>=sp*ST){bar=sp>>4;step16(sp&15);sp++;if(!(sp&15))ui();}
   // 鍵と矢印
-  let wx=0,wy=0,g=0;for(const i in hold){const h=hold[i];if(h.k!=null){wx+=(h.k&3)-1.5;wy+=(h.k>>2)-1.5;g=1;}}const ar=hold.left||hold.right||hold.space;if(g){const d=Math.hypot(wx,wy)||1;wx/=d;wy/=d;}else if(ar||kb){kb=1;wx=(hold.right?1:0)-(hold.left?1:0);wy=hold.space?-1:.55;}if(tg||g)kb=0;const ox=p.x;p.x=PK.clamp(p.x+wx*235*dt,14,W-14);p.y=PK.clamp(p.y+wy*235*dt,190,H-14);vx+=((p.x-ox)/dt/235-vx)*Math.min(1,dt*10);inv=Math.max(0,inv-dt);
+  let wx=0,wy=0,g=0;for(const i in hold){const h=hold[i];if(h.k!=null){wx+=(h.k&3)-1.5;wy+=(h.k>>2)-1.5;g=1;}}const ar=hold.left||hold.right||hold.space;if(g){const d=Math.hypot(wx,wy)||1;wx/=d;wy/=d;}else if(ar||kb){kb=1;wx=(hold.right?1:0)-(hold.left?1:0);wy=hold.space?-1:.55;}if(tg||g)kb=0;const ox=p.x;p.x=PK.clamp(p.x+wx*235*dt,14,W-14);p.y=PK.clamp(p.y+wy*235*dt,212,H-14);vx+=((p.x-ox)/dt/235-vx)*Math.min(1,dt*10);inv=Math.max(0,inv-dt);
   for(const b of B){b.t+=dt;b.x+=(b.vx+(b.w?Math.sin(b.t*3.2)*70*b.w:0))*dt;b.y+=b.vy*dt;}B=B.filter(b=>b.y<H+30&&b.y>-40&&b.x>-40&&b.x<W+40);
   if(inv<=0)for(const b of B)if(Math.hypot(b.x-p.x,b.y-p.y)<b.r+4.5){hit(b);break;}
   if(sug){sug.t+=dt;if(Math.hypot(sug.x-p.x,sug.y-p.y)<25)grab();}else if((sn-=dt)<=0){let x,y,z=0;do{x=36+R()*318;y=235+R()*290;}while(Math.hypot(x-p.x,y-p.y)<105&&z++<20);sug={x,y,t:0};}}
 let kb=0;
-function grab(){sc++;got++;const q=[0,2,4,7,9,12,14,16][(sc-1)&7];PK.note([12,9,6,3,2,5,8,15][(sc-1)&7],'glass',72+q,{vel:.24,color:[255,255,255]});for(let i=0;i<8;i++)fx.push({x:sug.x,y:sug.y,vx:(R()-.5)*120,vy:(R()-.5)*120,l:.5,c:'#fff'});if(sc%8===0&&hp<3){hp++;fx.push({x:p.x,y:p.y-26,vy:-22,l:1.4,s:'+1'});}sug=null;sn=.75;if(sc>S.best){S.best=sc;db.set(S);}ui();}
+function grab(){sc++;got++;const q=[0,2,4,7,9,12,14,16][(sc-1)&7];PK.note([12,9,6,3,2,5,8,15][(sc-1)&7],'glass',72+q,{vel:.24,color:[255,255,255]});for(let i=0;i<8;i++)fx.push({x:sug.x,y:sug.y,vx:(R()-.5)*120,vy:(R()-.5)*120,l:.5,c:'#fff'});if(hp<3&&sc>=nl){hp++;nl=sc+Math.min(24,8+(sc/16|0)*4);fx.push({x:p.x,y:p.y-26,vy:-22,l:1.4,s:'+1'});}sug=null;sn=.75;if(sc>S.best){S.best=sc;db.set(S);}ui();}
 function hit(b){hp--;inv=2;shk=1;PK.sound('box',45,{vel:.26});PK.sound('buzz',52,{vel:.1,dur:.2});for(const q of B)if(Math.hypot(q.x-p.x,q.y-p.y)<95){q.gone=1;fx.push({x:q.x,y:q.y,l:.4,c:PL[q.i][3]});}B=B.filter(q=>!q.gone);ui();if(hp<=0){st='over';overT=now();hold={};tg=null;PK.listen(false);[72,67,64,60].forEach((k,i)=>PK.note([3,6,9,12][i],'mallet',k,{vel:.2,at:now()+350+i*150,color:[255,170,120],strike:i%2===0}));PK.hint('<b>'+sc+(sc===1?' lump':' lumps')+'</b> of sugar'+(sc>b0&&b0?', your best yet':'')+'. '+(nPl()<6?'Next to join was the <b>'+PL[nPl()][0]+'</b>.':'You met the whole band!')+' Touch to play again.');ui();}}
 function halt(s){PK.cut();PK.listen(false);hold={};tg=null;if(st==='run'){st='hold';PK.hint(s);}}
 const G=PK.game({title:'TUTTI',palette:['5a2a3a','ffd8a0','2a1220','ff7a5a','fff0e0'],ink:'fff0e0',hint:'',w:W,h:H,hintRoom:0,
