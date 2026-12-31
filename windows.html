@@ -45,15 +45,16 @@ const clk=PK.clock(()=>60000/84/4,(n,at)=>{
 PK.mount({title:'WINDOWS',palette:['141a33','2a2550','1a2f52','3b2a4a','0b0f22'],ink:'f6e6c4',hint:' ',
   foot:`<div class="row"><span class="big" id="mv"></span><span id="lv"></span></div>
   <div class="row"><button class="txt" id="hint2">Give me a hint</button><button class="txt" id="re">Start over</button><button class="pill" id="go" style="color:#141a33">Next</button></div>`,
-  down(k){if(!clk.on)clk.start(400);if(done){PK.sound('box',note(k%8),{vel:.3});return;}
+  down(k){if(!done)PK.listen(true);if(!clk.on)clk.start(400);if(done){PK.sound('box',note(k%8),{vel:.3});return;}
     st^=MASK[k];moves++;tip=-1;PK.sound('wood',lit(k)?88:76,{vel:.4});
     NB[k].forEach((x,i)=>{if(lit(x))PK.note(x,'box',note(PK.degOf(x)%11),{at:performance.now()+i*22,vel:.4,color:COL[x&7],strike:i===0});else if(i===0)PK.hit(x,[90,90,130],{glow:.3});});
     if(!st)night();ui();},
-  stop(){clk.stop();},led:k=>lit(k)?COL[k&7].map(v=>v*(k===tip?.5:.16)):k===tip?[30,40,90]:null});
-function night(){done=true;const g=gen,b=moves<=par;[0,2,4,7].forEach((d,i)=>setTimeout(()=>{if(g===gen)PK.sound('box',note(d),{vel:.4-.07*i});},500+i*420));
+  stop(){clk.stop();PK.listen(false);},led:k=>lit(k)?COL[k&7].map(v=>v*(k===tip?.5:.16)):k===tip?[30,40,90]:null});
+function night(){done=true;PK.listen(false);const g=gen,b=moves<=par;[0,2,4,7].forEach((d,i)=>setTimeout(()=>{if(g===gen)PK.sound('box',note(d),{vel:.4-.07*i});},500+i*420));
   if(S.lv<999)S.lv++;db.set(S);say(b?`Good night. ${moves} ${moves===1?'switch':'switches'}, as few as possible.`:`Good night. ${moves} switches; it can be done in ${par}.`);}
 function ui(){$('mv').textContent=moves;$('lv').textContent=`House ${shown}`;$('go').style.visibility=done?'visible':'hidden';$('hint2').style.visibility=$('re').style.visibility=done?'hidden':'visible';}
-$('go').onclick=()=>{PK.audio();level();if(!clk.on)clk.start(400);};$('re').onclick=()=>{st=first;moves=0;tip=-1;say();ui();};
+let paused=false;document.addEventListener('visibilitychange',()=>{if(document.hidden){paused=clk.on;clk.stop();PK.cut();}else if(paused){paused=false;clk.start(400);}});
+$('go').onclick=()=>{PK.audio();PK.listen(true);level();if(!clk.on)clk.start(400);};$('re').onclick=()=>{st=first;moves=0;tip=-1;say();ui();};
 $('hint2').onclick=()=>{const h=HOW[st];tip=[...Array(16).keys()].find(k=>h>>k&1);say('Try the switch with the blue frame.');};
 const on=new Float32Array(16),bl=new Float32Array(16);PK.fall=.35;
 PK.art(`

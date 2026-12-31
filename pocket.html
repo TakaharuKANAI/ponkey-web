@@ -52,10 +52,10 @@ PK.mount({title:'POCKET',palette:['ffd7b0','ffb3a0','a8d8e8','f7e08a','241b16'],
   hint:'Rows are instruments, columns get busier. Tap one record per row. Hold for a fill.',
   foot:`<div class="row"><div class="seg" id="sty" role="group" aria-label="Style">${Object.entries(STY).map(([k,v])=>`<button data-v="${k}">${v.n}</button>`).join('')}</div><button class="pill" id="go">Play</button></div>
   <div class="tempo"><span class="big" id="bv"></span><div><label for="bpm">Tempo</label><input type="range" id="bpm" min="70" max="150"></div></div>`,
-  down(k){const r=k>>2,c=k&3;downT[k]=performance.now();
+  down(k){const r=k>>2,c=k&3;if(over[r]?.k===k)return;downT[k]=performance.now();
     if(!clk.on){S.on=S.on.some(v=>v>=0)&&started?S.on:[-1,-1,-1,-1];S.on[r]=c;play();db.set(S);downT[k]=0;return;}      // 止まっているときは、その1枚から始まる
     over[r]={k,c,prev:S.on[r]};},
-  up(k){const r=k>>2,c=k&3,o=over[r];if(!o||o.k!==k)return;over[r]=null;
+  up(k){if(PK.isHeld(k))return;const r=k>>2,c=k&3,o=over[r];if(!o||o.k!==k)return;over[r]=null;
     if(performance.now()-downT[k]<300){S.on[r]=o.prev===c?-1:c;db.set(S);}},      // 短い = 選ぶ / 長い = 元へ戻る
   stop(){halt();},led:k=>act(k>>2)===(k&3)?ROW[k>>2].c.map(v=>v*.13):null});
 const walk=[0,0,0,0];                        // 本体で動く鍵は、段の中を1打ごとに右へ回す (1つの鍵だけを連打し続けない)
@@ -67,8 +67,8 @@ const clk=PK.clock(s16,(n,at0)=>{
     const k=r*4+c,R=ROW[r],weak=x==='-',tone=r===0&&s%8===6&&c>1?'open':R.t;
     PK.note(k,tone,r===3?bassN(+x):0,{at,vel:r===3?.8:weak?.34:(s%4===0?.85:.72),color:R.c,glow:weak?.45:1,strike:!weak,move:r*4+(walk[r]++&3)});}
 });
-function play(){started=true;PK.audio();clk.start();$('go').textContent='Stop';}
-function halt(){clk.stop();over.fill(null);$('go').textContent='Play';}
+function play(){started=true;PK.audio();clk.start();$('go').textContent='Stop';PK.listen(true);}
+function halt(){clk.stop();PK.listen(false);over.fill(null);$('go').textContent='Play';}
 const $=PK.$;
 $('go').onclick=()=>{if(clk.on)halt();else{if(!S.on.some(v=>v>=0))S.on=[1,1,1,1];play();}};
 const paint=()=>{$('bv').textContent=bpm();$('bpm').value=bpm();};

@@ -88,16 +88,16 @@ PK.mount({title:'NAMESONG',palette:['d3ecf0','ffe6a6','a9c8ff','f7c7dd','1c2140'
   <div id="sung" aria-hidden="true"></div>
   <div class="row" style="margin-top:6px"><span id="info" style="font-size:11px"></span><div style="display:flex;gap:22px"><button class="txt" id="link">Copy link</button><button class="pill" id="play">Play</button></div></div>`,
   down(k){if(song)PK.note(k,song.tone,pitch(PK.degOf(k)),{vel:.7,color:col(PK.degOf(k))});},
-  stop(){halt();},led:k=>song&&song.crest[k]>.5?hsl(song.hue,.9,.5).map(v=>v*.09):null});
+  stop(){PK.cut();halt();},led:k=>song&&song.crest[k]>.5?hsl(song.hue,.9,.5).map(v=>v*.09):null});
 function halt(){playing=false;$('sung').classList.remove('go');$('play').textContent='Play';[...$('sung').children].forEach(e=>e.classList.remove('on'));}
 function set(word,quiet){
-  halt();word=word.trim();if(!word){song=null;$('sung').textContent='';$('info').textContent='';return;}
+  if(playing)PK.cut();halt();word=word.trim();if(!word){song=null;$('sung').textContent='';$('info').textContent='';return;}
   song=duet(word);const s=$('sung');s.textContent='';song.chars.forEach(c=>{const i=document.createElement('i');i.textContent=c===' '?'\u00a0':c;s.append(i);});
   $('info').textContent=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][song.root%12]+' '+song.mode.n+' · '+song.bpm;
   if(!quiet)db.set({w:word});
 }
 function play(){
-  if(!song)return;PK.audio();if(playing){halt();return;}
+  if(!song)return;PK.audio();if(playing){PK.cut();halt();return;}
   const e8=60000/song.bpm/2;ev=[];
   song.mel.forEach(n=>ev.push({t:n.t*e8,f:at=>{PK.note(PK.keyOf(n.d),n.v?song.tone2:song.tone,pitch(n.d),{at,vel:n.t%8===0?.82:.68,color:n.v?hsl(song.hue2,.95,.62):song.tone2?hsl(song.hue,.95,.62):col(n.d),dur:n.l*e8/1000});
     setTimeout(()=>{if(playing)[...$('sung').children].forEach((e,i)=>e.classList.toggle('on',i===n.i));},Math.max(0,at-performance.now()));}}));
@@ -113,7 +113,7 @@ function play(){
 setInterval(()=>{if(!playing)return;const now=performance.now(),to=now+(document.hidden?1500:70);if(ix<ev.length&&now-t0-ev[ix].t>500)t0=now-ev[ix].t;while(ix<ev.length&&t0+ev[ix].t<=to){ev[ix].f(t0+ev[ix].t);ix++;}},16);
 let typeT;$('w').oninput=e=>{if(e.isComposing)return;set(e.target.value);clearTimeout(typeT);};
 $('w').addEventListener('compositionend',e=>set(e.target.value));
-$('w').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.target.blur();if(playing)halt();play();}};
+$('w').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.target.blur();if(playing){PK.cut();halt();}play();}};
 $('play').onclick=play;
 $('link').onclick=async()=>{if(!song)return;const u=location.origin+location.pathname+'#'+encodeURIComponent(song.word);try{await navigator.clipboard.writeText(u);PK.msg('Link copied. Whoever opens it hears this song.');}catch(_){PK.msg(u);}};
 function fromHash(){try{return decodeURIComponent(location.hash.slice(1)).slice(0,24);}catch(_){return'';}}

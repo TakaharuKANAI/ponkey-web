@@ -42,8 +42,8 @@ PK.mount({title:'LOOM',palette:['efe4d2','e6d3b8','dfe2d6','f0dcc8','2b2230'],hi
   <div class="tempo"><span class="big" id="bv"></span><div class="row"><input type="range" id="bpm" min="60" max="140" aria-label="Tempo"><button class="pill" id="go">Weave</button></div></div>`,
   down(k){S.d[k]^=1;db.set(S);name();const c=k&3;if(S.d[k])PK.note(k,'pluck',CH[0][c]+((k>>2)===2?12:0),{vel:.6,color:YARN[S.c][0]});else PK.sound('wood',70,{vel:.3});if(!clk.on)go();},
   stop(){halt();},led:k=>S.d[k]?YARN[S.c][0].map(v=>v*.13):YARN[S.c][1].map(v=>v*.06)});
-function go(){PK.audio();clk.start(80);$('go').textContent='Rest';}
-function halt(){clk.stop();$('go').textContent='Weave';}
+function go(){PK.audio();clk.start(80);$('go').textContent='Rest';PK.listen(true);}
+function halt(){clk.stop();PK.cut();PK.listen(false);$('go').textContent='Weave';}
 $('go').onclick=()=>clk.on?halt():go();
 const name=()=>{const j=S.d.join('');$('pre').value=(Object.entries(PRE_).find(([,v])=>v.join('')===j)||[''])[0];};
 $('pre').onchange=e=>{const v=PRE_[e.target.value];if(v){S.d=[...v];db.set(S);if(!clk.on)go();}};

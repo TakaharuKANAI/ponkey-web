@@ -38,7 +38,7 @@ PK.mount({title:'ORBIT',palette:['c9d8f2','ffd9a8','9fc4ff','f0c4d8','141a33'],
   down(k){on[k]=!on[k];if(on[k]&&!count(k))t0=performance.now();changed(k);PK.hit(k,COL(PK.degOf(k)),{strike:false,glow:.5});},
   stop(){on.fill(false);changed();},
   led:k=>on[k]?COL(PK.degOf(k)).map(v=>v*.1):null});
-function changed(only){S.on=on.flatMap((v,k)=>v?[k]:[]);db.set(S);const t=performance.now();for(let k=0;k<16;k++)if(only==null||k===only)done[k]=Math.floor(turns(PK.degOf(k),t));}      // 触った鍵だけ数え直す (ほかの衛星の予約に触らない)
+function changed(only){PK.listen(on.some(Boolean));S.on=on.flatMap((v,k)=>v?[k]:[]);db.set(S);const t=performance.now();for(let k=0;k<16;k++)if(only==null||k===only)done[k]=Math.floor(turns(PK.degOf(k),t));}      // 触った鍵だけ数え直す (ほかの衛星の予約に触らない)
 PK.seg('len',S.len,v=>{S.len=+v;t0=performance.now();changed();});
 PK.$('all').onclick=()=>{PK.audio();on.fill(true);t0=performance.now()+600;changed();done.fill(-1);};
 PK.$('clear').onclick=()=>{on.fill(false);changed();};

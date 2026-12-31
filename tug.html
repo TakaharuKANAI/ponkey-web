@@ -64,6 +64,7 @@ PK.mount({title:'TUG',palette:['3f7fe0','ff8a3c','6fc3ff','ffc46a','1f2340'],ink
   <div class="row"><span class="big" id="sc"></span><span id="sub">Blue – Orange</span><button class="pill" id="go" style="color:#1f2340"></button></div>`,
   down(k){if(S.m!=='2'&&side(k)===0&&on)return;press(k);},
   stop(){halt();},led:k=>cue&&cue.k.includes(k)?(cue.trap?[60,60,66]:C2[side(k)]):on?C2[side(k)].map(v=>v*.05):null});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(on||clk.on)){halt();PK.cut();}});      // 裏に回ったら試合をやめる (ロボットだけが押し続けないように)
 function halt(){on=false;cue=null;front=0;clk.stop();PK.hint(rule);ui();}
 function ui(){$('sc').textContent=`${wins[0]} – ${wins[1]}`;$('go').textContent=on?'Stop':'Start';}
 $('go').onclick=()=>on?halt():start();

@@ -70,17 +70,17 @@ PK.mount({title:'SLIDE',palette:['f2dcc0','f5bfae','bfe0dc','f7e8a8','23202b'],h
     PK.sound('wood',79,{vel:.35});sing(beats[board[g]],g,performance.now(),200,.7);
     if(!clk.on&&loop)clk.start(500);
     if(solved())win();ui();},
-  stop(){clk.stop();loop=false;ui();},
+  stop(){clk.stop();PK.cut();loop=false;ui();},
   led:k=>board[k]===15?null:COL[CI[beats[board[k]].replace('-','')[0]]||0].map(v=>beats[board[k]]==='_'?12:v*(good(k)?.2:.07))});
 let loop=true,wonMsg='';
 function win(){won=true;S.done[S.song]=1;db.set(S);listen=-1;loop=true;clk.start(500);
   [0,4,7,12,16].forEach((s,i)=>PK.sound('glass',72+s,{at:performance.now()+i*60,vel:.35}));wonMsg=`That’s it! <b>${SONG[S.song].n}</b> in ${moves} moves.`;say(wonMsg);}
-function ui(){$('mv').textContent=moves;$('loop').textContent=clk.on||(loop&&!clk.on&&moves===0&&false)?'Pause':'Play';
+function ui(){PK.listen(clk.on);$('mv').textContent=moves;$('loop').textContent=clk.on||(loop&&!clk.on&&moves===0&&false)?'Pause':'Play';
   [...$('song').options].forEach(o=>o.textContent=SONG[o.value].n+(S.done[o.value]?' ✓':''));}
-$('song').value=S.song;$('song').onchange=e=>{S.song=e.target.value;db.set(S);clk.stop();deal();};
+$('song').value=S.song;$('song').onchange=e=>{S.song=e.target.value;db.set(S);clk.stop();PK.cut();deal();};
 PK.seg('lv',S.lv,v=>{S.lv=v;db.set(S);deal();});
 $('new').onclick=()=>{PK.audio();deal();loop=true;if(!clk.on)clk.start(300);ui();};
-$('loop').onclick=()=>{PK.audio();if(clk.on){clk.stop();loop=false;}else{loop=true;clk.start(100);}listen=-1;ui();};
+$('loop').onclick=()=>{PK.audio();if(clk.on){clk.stop();PK.cut();loop=false;}else{loop=true;clk.start(100);}listen=-1;ui();};
 $('hear').onclick=()=>{PK.audio();listen=0;clk.start(250);loop=true;say('This is how it should sound. Follow the lights.');ui();};
 PK.fall=.17;deal();for(let k=0;k<16;k++){px[board[k]]=k&3;py[board[k]]=k>>2;}
 PK.art(`

@@ -43,9 +43,9 @@ PK.mount({title:'GARDEN',palette:['dfe9c6','ffe39a','b9dcea','f6c9cc','20301f'],
     else if(st<4){p.a=Math.floor(p.a)+1;PK.note(k,'mallet',tune(d)+12,{vel:.4,color:[150,220,255],glow:.7});}
     else{[0,2,4].forEach((x,i)=>PK.note(i?null:k,'glass',tune(Math.min(15,d+x)),{at:performance.now()+i*90,vel:.6,color:COL[p.s]}));spread(k,2);p.a=99;}
     save();},
-  stop(){g.fill(null);save();},
+  stop(){PK.cut();g.fill(null);save();},
   led:k=>{const st=stage(g[k]);return st?COL[g[k].s].map(v=>v*[0,.03,.06,.1,.2,.05][st]):null;}});
-const save=()=>db.set({g:g.map(p=>p&&[Math.min(p.a,9),p.L,p.s])});
+const save=()=>{PK.listen(g.some(Boolean));db.set({g:g.map(p=>p&&[Math.min(p.a,9),p.L,p.s])});};
 const old=db.get({}).g;
 if(Array.isArray(old)&&old.length===16&&old.some(Boolean))old.forEach((p,k)=>{if(Array.isArray(p)&&p.every(Number.isFinite))g[k]={a:p[0],L:p[1],s:p[2]&7};});
 else [[5,3],[6,0],[9,2]].forEach(([k,s],i)=>{sow(k,s);g[k].a=2+i*.5;});
@@ -68,7 +68,7 @@ const clk=PK.clock(()=>E8,(n,at)=>{
 });
 clk.start();
 PK.$('scatter').onclick=()=>{PK.audio();const e=[...Array(16).keys()].filter(k=>!g[k]);for(let i=0;i<4&&e.length;i++)sow(e.splice(Math.random()*e.length|0,1)[0]);PK.sound('wood',76,{vel:.4});save();};
-PK.$('clear').onclick=()=>{g.fill(null);save();};
+PK.$('clear').onclick=()=>{PK.cut();g.fill(null);save();};
 const sz=new Float32Array(16),dayP=['dfe9c6','ffe39a','b9dcea','f6c9cc'].map(PK.rgb),nightP=['232c52','4b3f7e','1d3f5c','5a3a68'].map(PK.rgb);
 PK.fall=.3;
 PK.art(`

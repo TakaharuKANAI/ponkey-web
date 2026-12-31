@@ -120,6 +120,11 @@ PK.awake=async function(v){
   asking=true;try{const w=await navigator.wakeLock.request('screen');if(wake)wlk=w;else w.release().catch(()=>{});}catch(_){}asking=false;
 };
 document.addEventListener('visibilitychange',()=>{if(wake&&!document.hidden)PK.awake(true);});
+// 触らずに聴く間だけ画面を消さない。置き忘れても電池が減り続けないよう、最後に触ってから10分で解く
+let lis=false,lisT=0,touched=false;
+const arm=()=>{if(!lis||!touched)return;clearTimeout(lisT);PK.awake(true);lisT=setTimeout(()=>PK.awake(false),600000);};
+PK.listen=v=>{v=!!v;if(v===lis)return;lis=v;clearTimeout(lisT);if(v)arm();else PK.awake(false);};
+for(const t of ['pointerdown','keydown'])addEventListener(t,()=>{touched=true;arm();},true);
 function emit(tone,pitch,dur,vel,at){
   const o=chan();
   const t=ac.currentTime+Math.max(0,(at||0)-performance.now())/1000+.003;

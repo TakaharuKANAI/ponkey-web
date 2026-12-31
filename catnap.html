@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>CATNAP</title>
+<meta name="theme-color" content="#e9b7b0">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CATNAP">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// CATNAP — 16個のクッションのどれか1つの下で、猫が寝ている。順番に1つずつ押して、起こした人の負け。
+//   押すたびに子守歌 (ブラームス) が1音すすむ。よく見ると、猫のいるクッションだけ、ときどき息をしている。
+const $=PK.$,db=PK.store('ponkey_catnap_v01'),S=db.get({n:2});if(![2,3,4].includes(S.n))S.n=2;
+const SONG=[64,64,67,64,64,67,64,67,72,71,69,69,67,62,64],PC=['#c8374a','#2a62c4','#1f8a56','#8a4fc0'],PR=[[230,60,80],[60,110,240],[40,190,110],[170,90,240]];
+PK.TONES.meow=function(c,t,p,d,v,o){                             // 声の高さが上がって下がる。口の開きを共鳴の移動で
+  const s=c.createOscillator(),b=c.createBiquadFilter(),b2=c.createBiquadFilter(),g=c.createGain();s.type='sawtooth';
+  s.frequency.setValueAtTime(p*.8,t);s.frequency.linearRampToValueAtTime(p*1.35,t+d*.28);s.frequency.linearRampToValueAtTime(p*1.2,t+d*.55);s.frequency.linearRampToValueAtTime(p*.72,t+d);
+  b.type=b2.type='bandpass';b.Q.value=3.2;b2.Q.value=5;b.frequency.setValueAtTime(700,t);b.frequency.linearRampToValueAtTime(1500,t+d*.35);b.frequency.linearRampToValueAtTime(650,t+d);b2.frequency.setValueAtTime(2500,t);b2.frequency.linearRampToValueAtTime(3100,t+d*.35);b2.frequency.linearRampToValueAtTime(2100,t+d);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*1.5,t+.05);g.gain.setValueAtTime(v*1.5,t+d*.6);g.gain.linearRampToValueAtTime(0,t+d);const g2=c.createGain();g2.gain.value=.5;
+  s.connect(b);s.connect(b2);b.connect(g);b2.connect(g2);g2.connect(g);o(g,.25);s.start(t);s.stop(t+d+.05);
+};
+let cat=-1,open=0,cnt=0,turn=0,over=false,won=false,gen=0,first=0,busy=0;
+const dn=new Float32Array(16),up=new Float32Array(16),sq=new Float32Array(16);let breath=0,nextB=4,shake=0;
+function deal(){gen++;PK.cut();cat=Math.random()*16|0;open=0;cnt=0;turn=first%S.n;over=won=false;shake=0;nextB=3+Math.random()*3;PK.hint('A cat is asleep under one of these. Take turns, and do not wake it.');ui();}
+function press(k){
+  const now=performance.now();if(now<busy)return;
+  if(over){busy=now+500;deal();return;}
+  if(open>>k&1){sq[k]=.5;return;}
+  sq[k]=1;
+  if(k===cat){wake(k);return;}
+  open|=1<<k;busy=now+260;                                       // 同時に押しても、1人1回
+  PK.note(k,'box',SONG[cnt]+12,{vel:.7,color:PR[turn]});PK.sound('soft',SONG[cnt],{vel:.18,dur:.7});cnt++;
+  if(cnt>=8)for(let i=0;i<2;i++)PK.sound('kick',0,{at:now+420+i*230,vel:.10+.02*(cnt-8)});                     // 残りが減ると、心臓の音
+  if(cnt===15){over=won=true;busy=now+900;const g=gen;PK.hint('Fifteen down, and the cat <b>never woke</b>. Everybody wins.');setTimeout(()=>{if(g===gen)[0,4,7,12].forEach((s,i)=>PK.sound('glass',76+s,{at:performance.now()+i*110,vel:.25}));},600);ui();return;}
+  turn=(turn+1)%S.n;const left=16-cnt;PK.hint(left===2?'Two left. One of them is <b>warm</b>.':left<6?left+' left. Shhh.':left===12?'Look closely. Cats breathe.':left+' left.');ui();
+}
+function wake(k){
+  over=true;gen++;const g=gen,t=performance.now();busy=t+1100;first=turn;shake=1;PK.awake(false);
+  PK.sound('snare',0,{vel:.35});PK.sound('meow',430,{at:t+60,dur:.62,vel:.8});PK.sound('meow',520,{at:t+800,dur:.34,vel:.5});PK.hit(k,[255,70,60],{vel:1});
+  const near=[k-4,k+4,k%4?k-1:-1,k%4<3?k+1:-1].filter(j=>j>=0&&j<16);near.forEach((j,i)=>setTimeout(()=>{if(g===gen)PK.hit(j,[255,140,60],{vel:.6});},130+i*70));
+  PK.hint('<b>Player '+(turn+1)+'</b> woke the cat.');ui();
+}
+PK.mount({title:'CATNAP',palette:['eabbb2','dda399','f3d2c6','cf9088','4a2230'],ink:'3e1c28',hint:'',
+  foot:`<style>#who{font:900 30px/1 Arial,sans-serif;letter-spacing:-1.2px;transition:color .2s}</style>
+  <div class="row"><div><div id="who"></div><div id="lb" style="font-size:11px;margin-top:5px"></div></div><button class="pill" id="go" style="background:#3e1c28;color:#ffeae2">New game</button></div>
+  <div class="row" style="margin-top:6px"><div class="seg" id="n" role="group" aria-label="Players"><button data-v="2">2 players</button><button data-v="3">3</button><button data-v="4">4</button></div></div>`,
+  down:press,stop(){deal();},led(k){if(over&&up[k]>.3)return[120,20,10];if(open>>k&1)return[0,0,0];const b=k===cat?breath*10:0;return PR[turn].map(v=>v/11+b|0);}});
+PK.seg('n',S.n,v=>{S.n=+v;db.set(S);first=0;deal();});
+$('go').onclick=()=>{PK.audio();deal();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)PK.cut();});
+function ui(){$('who').textContent=won?'Everybody':'Player '+(turn+1);$('who').style.color=won?'':PC[turn];$('lb').textContent=(won?'wins. Touch to play again':over?'loses. Touch to play again':'your turn. Press one cushion');}
+PK.fall=.35;
+PK.art(`
+// X = (押した 0-1, 猫 0-1, へこみ 1→0, 息 0-1)  G.x = 驚き
+vec3 cu(float i){float m=mod(i*5.+floor(i/4.)*2.,4.);return m<.5?vec3(.96,.86,.62):m<1.5?vec3(.52,.70,.74):m<2.5?vec3(.93,.93,.88):vec3(.80,.40,.44);}
+vec3 paint(vec2 uv,vec2 p){
+ p.x+=.03*G.x*sin(T*60.);
+ vec3 col=mix(C[0],C[1],.5+.5*vn(p*.6));col=mix(col,C[2],.6*exp(-dot(p-vec2(.8,-.4),p-vec2(.8,-.4))*.14));col=mix(col,C[3],.5*smoothstep(3.4,7.6,p.y));
+ float wv=sin(p.x*88.)*sin(p.y*88.);col*=.985+.030*wv+.03*vn(p*18.);                                                                           // じゅうたん
+ float fr=rbox(p-2.,2.24,.16);col=mix(col,C[2]*1.02,.7*exp(-sq(fr*30.)));col=mix(col,C[3],.6*exp(-sq((fr+.10)*46.)));
+ for(int i=0;i<16;i++){vec4 x=X[i];vec2 q=p-cell(i);if(dot(q,q)>.95)continue;float f=float(i),e=E[i].w;
+  float dn=x.x,s=.385*(1.+.030*x.w)*(1.+.05*x.z),lift=x.y;
+  // 猫が下から出る
+  vec2 qc=q-vec2(0.,.10*lift);float an=(hash(vec2(f,1.))-.5)*.22+lift*.30;vec2 z=rot(an)*(qc-vec2(.16,.20)*lift);
+  vec2 a=abs(z);float pin=.055*(1.-.4*dn);float d=max(a.x+pin*sq(a.y/s)*-1.,a.y+pin*sq(a.x/s)*-1.)-s+pin*.9;d=max(d,length(a)-s*1.32);
+  float hi=(.13-.095*dn)*(1.-.5*x.z);                                                                                                    // 厚み
+  col*=1.-.36*smoothstep(.13,-.06,d+.02-hi*.2+length(vec2(.0))-0.)*smoothstep(.0,.03,hi)*step(-.02,d);
+  vec2 sh=z-vec2(.04,.05+.25*hi);vec2 as=abs(sh);float ds=max(as.x-pin*sq(as.y/s),as.y-pin*sq(as.x/s))-s+pin*.9;col*=1.-.30*smoothstep(.05+hi*.4,-.04,ds);
+  if(d<.02){vec3 c=cu(f);float h=clamp(-d/s,0.,1.);
+   float m=mod(f*5.+floor(f/4.)*2.,4.);float pt=m<.5?smoothstep(.02,-.02,abs(fract(z.x*7.)-.5)-.18):m<1.5?smoothstep(.02,-.02,length(fract(z*6.)-.5)-.16):m<2.5?smoothstep(.03,-.03,min(abs(fract(z.x*4.5+.25)-.5),abs(fract(z.y*4.5+.25)-.5))-.05):0.;
+   c=mix(c,m<1.5&&m>.5?vec3(.95,.93,.86):m<.5?vec3(.90,.70,.40):vec3(.82,.50,.44),pt*.75);
+   float r=length(z);vec2 n=z/s;float pf=mix(1.,.25,dn);float li=.86+.24*pf*(-n.x*.45-n.y*.65)+.10*pf*(1.-dot(n,n));
+   float fo=vn(vec2(atan(z.y,z.x)*4.5+f,r*3.));li-=.13*smoothstep(.55,.85,fo)*smoothstep(.02,.18,r)*(1.-smoothstep(.22,.36,r));                                      // ボタンから出るしわ
+   li-=(.12+.20*dn)*exp(-sq(r*(7.-2.5*dn)));c*=li;c*=1.-.24*smoothstep(-.05,.0,d);c=mix(c,vec3(dot(c,vec3(.33)))*vec3(1.04,.96,.94),.42*dn);c*=1.-.16*dn;
+   c=mix(c,vec3(1.,.96,.88)*.9,.8*exp(-sq((d+.028)*85.))*step(.45,fract((z.x+z.y)*17.)));                                                    // ステッチ
+   float bt=r-.034;c=mix(c,cu(f+2.)*(.95-.9*z.y*4.*.2),smoothstep(.007,-.007,bt));c+=E[i].rgb*e*.16*(1.-r);
+   col=mix(col,c,smoothstep(.010,-.010,d));}
+  if(lift>.01){float u=lift;vec2 k=q-vec2(-.04,.02+.34*(1.-u));k/=mix(.7,1.12,u);
+   float bd=length((k-vec2(0.,.0))*vec2(.92,1.08))-.30;vec2 ea=vec2(abs(k.x)-.18,k.y+.27);ea.x+=.32*ea.y;float er=max(abs(ea.x)*.89-.46*(ea.y+.15),ea.y-.12);
+   float hd=min(bd,er);col*=1.-.30*smoothstep(.10,-.03,hd)*u;
+   vec3 fu=mix(vec3(.96,.62,.30),vec3(.80,.42,.18),smoothstep(-.3,.35,k.y));float st=smoothstep(.02,-.02,abs(k.x)-.022)*step(k.y,-.12)+smoothstep(.02,-.02,abs(abs(k.x)-.075)-.018)*step(k.y,-.15);fu=mix(fu,vec3(.62,.28,.12),.7*min(st,1.));
+   fu=mix(fu,vec3(.70,.32,.14),.6*smoothstep(.02,-.02,abs(abs(k.y-.05+abs(k.x)*.15)-.035)-.012)*step(.20,abs(k.x)));fu=mix(fu,vec3(1.,.72,.68),smoothstep(.012,-.012,er+.034)*step(0.,bd));
+   fu=mix(fu,vec3(1.,.95,.88),smoothstep(.02,-.02,length((k-vec2(0.,.115))*vec2(.85,1.15))-.105));
+   vec2 y=vec2(abs(k.x)-.115,k.y+.025);float ed=length(y)-.064;fu=mix(fu,vec3(.98,.95,.55),smoothstep(.008,-.008,ed));fu=mix(fu,vec3(.10,.06,.09),smoothstep(.007,-.007,length(y*vec2(1.6,1.))-.040));fu+=.9*smoothstep(.014,.006,length(vec2(k.x-.115*sign(k.x)+.016,k.y+.046)));
+   float no=max(abs(k.x)*1.1+(k.y-.075)*1.,-(k.y-.062))-.026;fu=mix(fu,vec3(.92,.42,.46),smoothstep(.007,-.007,no));
+   float mo=length((k-vec2(0.,.155))*vec2(1.,.82))-.044*(.6+.4*G.x);fu=mix(fu,vec3(.45,.10,.14),smoothstep(.008,-.008,mo));
+   float wh=min(abs(k.y-.10-(abs(k.x)-.12)*.16),abs(k.y-.13-(abs(k.x)-.12)*.38));col=mix(col,vec3(1.),.75*u*smoothstep(.009,.003,wh)*step(.16,abs(k.x))*step(abs(k.x),.42));
+   col=mix(col,fu,smoothstep(.010,-.010,hd)*smoothstep(0.,.25,u));
+   col=mix(col,vec3(1.,.97,.90),.75*u*smoothstep(.009,.003,wh)*step(.18,abs(k.x))*step(abs(k.x),.40));}
+ }
+ return col;
+}`,(dt,t)=>{
+  if(!over&&cat>=0){nextB-=dt;if(nextB<-2.6)nextB=2.5+Math.random()*4;breath=nextB<0?Math.sin(-nextB/2.6*Math.PI)**2:0;}else breath=0;shake=over?Math.max(shake>0?.001:0,shake-dt*1.1):0;PK.g[0]=shake;
+  for(let k=0;k<16;k++){dn[k]=PK.ease(dn[k],open>>k&1,dt,.07,.14);up[k]=PK.ease(up[k],over&&k===cat&&shake>0?1:0,dt,.06,.16);sq[k]*=Math.exp(-dt*7);PK.x[k*4]=dn[k];PK.x[k*4+1]=up[k];PK.x[k*4+2]=sq[k];PK.x[k*4+3]=k===cat?breath:0;}});
+deal();
+</script>
+</body>
+</html>

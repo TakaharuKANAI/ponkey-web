@@ -35,11 +35,13 @@ function ring(q,hour,vel=.6){
   const g=++gen,b=520;let t=performance.now()+200;const jobs=[];
   Q[q].forEach((p,n)=>{PH[p].forEach((i,j)=>jobs.push([t+j*b,at=>bell(i,(n&3)*4+i,at,vel)]));t+=5.2*b;});
   if(q===0){t+=500;const n=hour%12||12;for(let j=0;j<n;j++)jobs.push([t+j*1500,at=>{PK.sound('glass',52,{at,vel:vel*.9});PK.sound('glass',40,{at,vel:vel*.8});PK.note([12,13,14,15][j&3],'soft',40,{at,vel:vel*.4,dur:.8,color:[255,170,90]});}]);t+=n*1500;}
-  ringing=t;bells=jobs.map(([at,f])=>({at,f,g}));
+  ringing=t;bells=jobs.map(([at,f])=>({at,f,g}));pump();
 }
 let bells=[];                                  // これから鳴る鐘。裏に回っても間隔が崩れないよう、少し先まで予約する
-setInterval(()=>{if(!bells.length)return;const now=performance.now(),to=now+(document.hidden?1500:60);
-  bells=bells.filter(b=>{if(b.g!==gen)return false;if(b.at>to)return true;if(b.at>now-1000)b.f(b.at);return false;});},25);
+// 裏のページは1分に1度しか動けないことがあるので、裏では最後の鐘まで一度に予約する
+function pump(){if(!bells.length)return;const now=performance.now(),to=now+(document.hidden?40000:60);
+  bells=bells.filter(b=>{if(b.g!==gen)return false;if(b.at>to)return true;if(b.at>now-1000)b.f(b.at);return false;});}
+setInterval(pump,25);
 const night=()=>{const h=now().getHours();return h>=22||h<7;};
 let started=false,lastQ=-1,wl=null;
 function check(){
@@ -58,12 +60,12 @@ PK.mount({title:'CHIME',palette:['cfe3f5','f7e3c8','d8eef0','f3d9e4','1c2436'],h
   down(k){started||begin();const c=k&3,v=8>>(k>>2),n=['ten-hour','hour','ten-minute','minute'][c],d=digits()[c];
     PK.note(k,'glass',BELL[c]+(3-(k>>2))*12-12,{vel:.45,color:COL[c]});
     PK.hint(`This lamp is worth ${v}. The ${n} column adds up to <b>${d}</b>.`);clearTimeout(ht);ht=setTimeout(()=>PK.hint('Each column is one digit. Add up the lit lamps: 8, 4, 2, 1.'),5000);},
-  stop(){gen++;ringing=0;},led:k=>on(k)?COL[k&3].map(v=>v*(night()?.05:.14)):null});
+  stop(){gen++;ringing=0;PK.cut();},led:k=>on(k)?COL[k&3].map(v=>v*(night()?.05:.14)):null});
 let ht=0;
 function begin(){PK.audio();started=true;lock();ui();}
-$('go').onclick=()=>{if(!started){begin();return;}if(performance.now()<ringing){gen++;ringing=0;ui();return;}const d=now();ring(d.getMinutes()/15|0,d.getHours());ui();};
+$('go').onclick=()=>{if(!started){begin();return;}if(performance.now()<ringing){gen++;ringing=0;PK.cut();ui();return;}const d=now();ring(d.getMinutes()/15|0,d.getHours());ui();};
 $('qt').onclick=()=>{S.quiet=!S.quiet;db.set(S);ui();};$('num').onclick=()=>{S.num=!S.num;db.set(S);ui();};
-PK.seg('ch',S.ch,v=>{S.ch=v;db.set(S);if(v==='off'){gen++;ringing=0;}});
+PK.seg('ch',S.ch,v=>{S.ch=v;db.set(S);if(v==='off'){gen++;ringing=0;PK.cut();}});
 function set(id,t){if($(id).textContent!==t)$(id).textContent=t;}
 function ui(){
   const d=now(),h=d.getHours(),m=String(d.getMinutes()).padStart(2,'0');
