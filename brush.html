@@ -45,7 +45,7 @@ const clk=PK.clock(()=>s16,(n,at)=>{
   if(i>=8&&q%4===2)c.forEach(x=>PK.sound('pluck',x,{at,vel:.22}));
   const m=MEL[(i+(i>>2))%3].find(x=>x[1]===n%32);
   if(PK.live()&&s===per()-8)setTimeout(()=>{if(clk.on)PK.shiver(850,52+i%4*4);},Math.max(0,at-performance.now()));
-  if(m){const who=i?ORDER[(n*5+m[0])%i]:ORDER[0];PK.note(who,'mallet',note(m[0]),{at,vel:.6,color:COL[i>>2],strike:!PK.live()||i>0&&who!==ORDER[i]&&n%8===0&&!zn});if(i>=12)PK.sound('glass',note(m[0])+12,{at,vel:.25});}
+  if(m){const who=i?ORDER[(n*5+m[0])%i]:ORDER[0];PK.note(who,'mallet',note(m[0]),{at,vel:.6,color:COL[i>>2],strike:!PK.live()||i>0&&who!==ORDER[i]&&n%8===0&&!(zn&&performance.now()<zn.end)});if(i>=12)PK.sound('glass',note(m[0])+12,{at,vel:.25});}
 });
 const base='Two minutes, sixteen teeth. Press Start, then just follow the foam.';
 function zone(){const z=ZONE[idx>>2];PK.hint(`<b>${z}</b>. ${['Small circles, slowly.','Now the insides.','Along the gums.','Last ones, the very back!'][idx%4]}`);}

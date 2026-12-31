@@ -25,7 +25,7 @@
 //   どちらかの6つが空になったら終わり。残りはその側の人のもの。多い方の勝ち。
 //   指を置くと、最後の1粒がどこへ行くか見える。そのまま離すと配る、ずらして離すとやめる。ひとり = 5匹に順に挑戦、2 players = 左右で対戦。
 //   本体: 外まわりの12鍵 = 盤の輪 (右半分 = 自分の6つを下から上へ、左半分 = 相手の6つを上から下へ)、まんなかの右上 = 自分のかご・左下 = 相手のかご。画面と同じ回り方で、配る道すじを鍵が順に跳ねる。
-//     自分の番には、得な手 (もう1回・もらえる) のくぼみが浮く (無ければ配れるくぼみが浮く)。押している間は、最後の1粒が落ちる先だけが浮いて震え、離すと配る。やめる時は、押したまま別の自分のくぼみを押す。
+//     自分の番には、得な手 (もう1回・もらえる) のくぼみが浮く (無ければ配れるくぼみが浮く)。押している間は、その鍵がどんぐりの重みのように押し返し、最後の1粒が落ちる先の鍵も浮く。得な手なら震える。離すと配る。やめる時は、押したまま別の自分のくぼみを押す。
 //     相手は、打つ手の鍵を先に浮かせて見せる。2人なら本体の左右に向かい合い、番の人の側だけが浮く。
 //   PC の鍵: 下2段 = 自分 (右の列、下から順に 6つ)、上2段 = 左の人 (2人の時。上から順)。矢印で選んで Space。光る鍵 = 配れるくぼみ、明るいのは「もう1回」か「もらえる」所。
 const $=PK.$,db=PK.store('ponkey_acorns_v01'),S=db.get({w:0,i:0,two:0,g:0});for(const k of['w','i'])if(!Number.isInteger(S[k])||S[k]<0||S[k]>5)S[k]=0;S.i=Math.min(S.i,S.w,4);S.two=S.two?1:0;
@@ -49,11 +49,11 @@ const mine=()=>S.two?tn:0;
 function hit(o){if(o.x!=null){let b=-1,m=37;for(let i=0;i<13;i++)if(i!==6){const d=Math.hypot(PX(i)-o.x,PY(i)-o.y);if(d<m){m=d;b=i;}}return b;}const c=o.k&3,r=o.k>>2;return r===3?(c<4?c:-1):r===2?(c<2?4+c:-1):r===0?7+c:c<2?11+c:-1;}
 const RK=[14,15,11,7,3,2,6,1,0,4,8,12,13,9],PIT=k=>{const i=RK.indexOf(k);return i===6||i===13?-1:i;};let pick=-1;
 const good=i=>{const r=sow(B,tn,i);return r.c||r.nx===tn&&!r.end;};
-function lift(k){if(st!=='play'||stp||hand||plan)return 0;const i=RK.indexOf(k);if(i<0)return 0;if(!S.two&&tn)return i===pick?1:0;if(down&&down.dev)return i===sow(B,tn,down.i).q?3:0;const L=legal(B,tn);if(!L.includes(i))return 0;const q=L.filter(good);return q.length?q.includes(i)?1:0:1;}
+function lift(k){if(st!=='play'||stp||hand||plan)return 0;const i=RK.indexOf(k);if(i<0)return 0;if(!S.two&&tn)return i===pick?1:0;if(down&&down.dev)return i===sow(B,tn,down.i).q?3:i===down.i?2:0;const L=legal(B,tn);if(!L.includes(i))return 0;const q=L.filter(good);return q.length?q.includes(i)?1:0:1;}
 function press(o){lt=now();if(st==='over'){if(now()-overT>1700)fresh();return;}PK.listen(true);stp=0;if(hand||plan||(!S.two&&tn))return;const L=legal(B,tn);if(o.id==='left'||o.id==='right'){const i=L.indexOf(cu);cu=L[i<0?0:(i+(o.id==='right'?1:L.length-1))%L.length];PK.sound('wood',PT[cu]+12,{vel:.06});return;}
   if(o.id==='space'){if(!L.includes(cu)){cu=L[0];return;}go(cu);return;}const dv=o.id[0]==='d',i=dv?PIT(o.k):hit(o);if(i<0)return;if(!own(tn,i)){tell(S.two?(tn?'It is <b>left</b>\'s turn.':'It is <b>right</b>\'s turn.'):'Those are '+FO[op][0]+"'s. Yours are on the <b>right</b>.");return;}if(!B[i])return;if(dv&&down&&down.dev){down.id=o.id;down.i=i;PK.sound('wood',PT[i],{vel:.06});setTimeout(tremble,170);return;}if(!down){if(dv)setTimeout(tremble,170);down={id:o.id,i,x:o.x,on:1,dev:dv};PK.sound('wood',PT[i],{vel:.06});}}
 function move(o){if(down&&down.id===o.id&&o.x!=null)down.on=hit(o)===down.i;}
-const tremble=()=>{if(down&&down.dev)PK.shiver(300,B[down.i]&&good(down.i)?66:52);};
+const tremble=()=>{if(down&&down.dev&&B[down.i]&&good(down.i))PK.shiver(400,62);};
 function release(o){if(!down||down.id!==o.id)return;const d=down;down=null;if(d.on&&!o.cancel&&st==='play'&&!hand&&!plan&&own(tn,d.i)&&(S.two||!tn)&&B[d.i])go(d.i);}
 function go(i){plan=sow(B,tn,i);hand=B[i];B[i]=0;at=i;last=i;wt=.12;cu=-1;pop[i]=1;tell('');PK.note(KY(i),'box',45,{vel:.15,color:tn?[120,170,220]:[230,170,90]});ui();}
 const KY=i=>PK.live()?RK[i]:i===6?[7,6][tn]:i===13?[14,15][tn]:i<6?(i<4?12+i:4+i):i<11?i-7:i-7;

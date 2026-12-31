@@ -40,7 +40,7 @@ const save=()=>{S.t=Date.now();db.set(S);},gain=v=>{S.c+=v;S.e+=v;};
 const CX=i=>i&1?292:98,CY=i=>347+(i>>1)*56;
 function wake(){lt=now();if(slp){slp=0;PK.hint('');PK.listen(true);}if(st!=='run'){st='run';PK.listen(true);PK.hint('');}}
 // 本体の見せ場: so = {i 仲間, t0 始まる時刻 T, h 押した鍵の id, ok 押した時のずれが小さい}
-const SEAT=[4,6,7,5,0,1,2,3],seatOf=i=>SEAT.indexOf(i);const sk=new Float64Array(16);let so=null,sn=0,sl=-1;
+const SEAT=[4,6,7,5,0,2,3,1],seatOf=i=>SEAT.indexOf(i);const sk=new Float64Array(16);let so=null,sn=0,sl=-1;
 function call(){const b=ST*16,n=Math.floor((T+ST*4)/(b*2));if(n===sn)return;sn=n;const L=[0,1,2,3,4,5,6,7].filter(i=>S.n[i]>0);if(!L.length)return;sl=(sl+1)%L.length;so={i:L[sl],t0:n*b*2,h:null,ok:0,u:0};}
 function solo(){if(!PK.live()||slp){so=null;return;}call();const s=so;if(!s)return;const d=T-s.t0;if(s.h==null){if(d>.28)so=null;return;}
   if(d>ST*6&&!s.u){s.u=1;PK.shiver(250,62);}if(d>=ST*8){const v=(1+S.s+rate()*.12)*(s.ok?12:6);gain(v);bob[s.i]=1;PK.note(seatOf(s.i),'glass',CH[(sp>>4)&3][2]+24,{vel:.16,color:PK.rgb(MB[s.i][4])});fx.push({x:XY[s.i][0],y:XY[s.i][1]-30,vy:-40,l:1.2,s:'+'+fmt(v),c:'#ffe27a'});for(let j=0;j<6;j++)coin(XY[s.i][0]+(R()-.5)*80,318);so=null;ui();}}

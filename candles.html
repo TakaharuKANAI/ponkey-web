@@ -23,7 +23,7 @@
 // CANDLES — 誕生日のケーキ。名前と年を入れると、年の数だけろうそくが灯る (16本まで。それより上は16本ぜんぶ)。
 //   Sing で歌が流れ、歌い終わったら1本ずつ押して吹き消す。最後の1本で紙吹雪。
 //   本体: 灯ったろうそくの鍵が光る。どれか押すと歌が始まり、次の音のろうそくの鍵が浮く (低い音 = 左下)。押すと1音すすむので、歌は待ってくれる。だれも押さなければ、鍵がひとりで打たれて歌う。
-//     歌い終わると、4本ずつ浮く。押し続けると指を押し返しながら炎が小さくなり、落ちたら消えた印 (早く離すとまた灯る)。何本でも同時に。最後の1本は震える。消したあと、もう一度押すと灯し直す。
+//     歌い終わると、4本ずつ浮く。押し続けると指を押し返しながら炎が小さくなり、落ちたら消えた印 (早く離すとまた灯る)。何本でも同時に。最後の1本は3回震えて、あとは静かに待つ (何か押すとまた震える)。消したあと、もう一度押すと灯し直す。
 //   Copy link で、名前と年の入ったケーキをそのまま贈れる (# のうしろに入るだけで、どこにも送られない)。
 const $=PK.$,db=PK.store('ponkey_candles_v01'),S=db.get({n:'',a:6});
 const esc=t=>t.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -40,7 +40,7 @@ const hint=()=>{const w=name?` for <b>${esc(name)}</b>`:'';PK.hint(phase==='wait
 function light(){gen++;const g=gen;party=0;phase='wait';lit=Array(16).fill(false);SEAT.slice(0,count()).forEach((k,i)=>setTimeout(()=>{if(g===gen){lit[k]=true;if(heard)PK.sound('wood',80+i,{vel:.15});}},120+i*90));hint();ui();}
 let heard=false;
 // 本体での歌と吹き消し
-const PS=[60,62,64,65,67,69,70,72],BEAT=60000/104,bl={},HOLD=800;let gs=null,partyT=0,shT=0;
+const PS=[60,62,64,65,67,69,70,72],BEAT=60000/104,bl={},HOLD=800;let gs=null,partyT=0,shT=0,shN=0;
 const songKey=i=>{const on=SEAT.slice(0,count()).sort((a,b)=>PK.degOf(a)-PK.degOf(b));return on[Math.round(PS.indexOf(SONG[i][1])/7*(on.length-1))];};
 function guide(){phase='sing';gs={g:gen,i:0,due:performance.now()+900,t:performance.now(),join:0};hint();ui();}
 function sung(mine){const s=gs,[t,p]=SONG[s.i],k=songKey(s.i),now=performance.now(),nx=SONG[s.i+1];PK.note(k,'mallet',p,{vel:mine?.8:.6,color:COL[s.i&3],strike:!mine});PK.sound('glass',p+12,{vel:mine?.26:.16});
@@ -48,8 +48,8 @@ function sung(mine){const s=gs,[t,p]=SONG[s.i],k=songKey(s.i),now=performance.no
   s.join=mine?4:Math.max(0,s.join-1);s.t=now;s.i++;if(nx)s.due=now+(nx[0]-t)*BEAT;else{gs=null;const g=gen;setTimeout(()=>{if(g===gen){phase='wish';hint();ui();}},1500);}}
 function lift(k){if(phase==='sing')return gs&&performance.now()-gs.t>170&&songKey(gs.i)===k?1:0;if(phase!=='wish'||!lit[k])return 0;return bl[k]?2:1.9-SEAT.indexOf(k)/20;}
 setInterval(()=>{const now=performance.now();if(gs&&gs.g!==gen)gs=null;if(gs&&now>gs.due+(gs.join?1700:0))sung(0);
-  if(phase==='wish'){for(const k in bl)if(now-bl[k]>HOLD){delete bl[k];if(lit[k])out(+k);}if(left()===1&&now>shT&&PK.live()){shT=now+1300;PK.shiver(300,52);}}},40);
-function dev(k){const now=performance.now();if(phase==='wait'){sing();return;}if(phase==='party'){if(party&&now-partyT>2500)light();return;}
+  if(phase==='wish'){for(const k in bl)if(now-bl[k]>HOLD){delete bl[k];if(lit[k])out(+k);}if(left()!==1)shN=0;else if(shN<3&&now>shT&&PK.live()){shT=now+1300;shN++;PK.shiver(300,52);}}},40);
+function dev(k){const now=performance.now();shN=0;shT=now+900;if(phase==='wait'){sing();return;}if(phase==='party'){if(party&&now-partyT>2500)light();return;}
   if(gs&&songKey(gs.i)===k&&now-gs.t>90){sung(1);return;}if(phase==='wish'&&lit[k]){bl[k]=now;PK.sound('hush',0,{vel:.35,dur:HOLD/1000});return;}PK.sound('wood',72,{vel:.1});}
 function sing(){
   heard=true;PK.audio();gen++;const g=gen;party=0;lit=Array(16).fill(false);SEAT.slice(0,count()).forEach(k=>lit[k]=true);phase='sing';hint();ui();if(PK.live()){guide();return;}

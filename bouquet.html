@@ -21,6 +21,7 @@
 // BOUQUET — 弾いた曲が花束になる。1音で1輪、同じ鍵をくり返すほど大きく咲く。ひとことを添えて、リンクで贈れる。
 //   本体: 贈られた花束は、つぼみの鍵が浮いて届く。次の音の鍵が順に浮き、押すと1輪ずつ開く (同時に弾かれた音は一緒に浮く)。贈った人の指の運びを、自分の指でたどって曲を開ける。
 //     自分で作る時は、好きに弾いて4秒休むと最初の鍵が浮く。浮いた鍵を押していくと、いまの曲をたどり直せる。ほかの鍵を押せば、続きの1輪になる。
+//     弾いて少しすると、なだらかにつながる次の音が上と下に1つずつ浮く (選ばなくてもよい)。鍵を押さえている間は、きれいに重なる音の鍵が浮くので、もう片方の手で押すと和音の花になる。
 //   曲もことばも、リンクの # の後ろに入っているだけで、どこにも送られない。形式: #1.<音: 2文字ずつ>.<ことば>
 //   1音 = 12ビット (鍵4 + 前の音からの間8, 20ms きざみ) を base64url の2文字に。**この形式を変えると、贈ったリンクが開けなくなる。**
 const $=PK.$,db=PK.store('ponkey_bouquet_v01'),MAX=64,B='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
@@ -37,13 +38,15 @@ let fo=null,foT=0;
 const group=()=>{const f=fo;f.g=[];for(let j=f.i;j<f.l.length&&f.g.length<4;j++){if(j>f.i&&(f.l[j][1]>2||f.g.includes(f.l[j][0])))break;f.g.push(f.l[j][0]);}f.n=f.g.length;};
 function offer(){const now=performance.now(),l=gift?gift.n:notes;if(!PK.live()||playing||!l.length){if(!playing||!fo)fo=null;return;}if(!fo&&now-foT>(gift?1200:4000)&&(gift||now-last>4000)&&(gift||l.length>2)){fo={l:l.slice(),i:0,g:[],on:0};group();if(!gift)PK.hint('Play on, or follow the <b>raised key</b> to hear it again.');}}
 setInterval(offer,100);
-function lift(k){return fo&&!playing&&performance.now()-foT>170&&fo.g.includes(k)?1:0;}
+// 作っている時のさそい: 押さえている間 = 重なる音 (五度・三度)、離したあと = となりの音 (上と下)
+let lk=-1,lh=0;const partner=k=>{const d=PK.degOf(k);let b=-1,m=9;for(const j of[3,2,-3,-2]){const e=d+j;if(e<0||e>15)continue;const i=Math.abs(N(e)-N(d)),q={7:0,4:1,3:2,5:3,9:4,8:4}[i]??8;if(q<m){m=q;b=e;}}return b<0?-1:PK.keyOf(b);};
+function lift(k){if(playing)return 0;const n=performance.now();if(fo)return n-foT>170&&fo.g.includes(k)?1:0;if(gift||!notes.length||notes.length>=MAX||lk<0)return 0;if(PK.isHeld(lk))return n-lh>250&&k===partner(lk)?1:0;const d=PK.degOf(k)-PK.degOf(lk);return n-lh>500&&n-lh<4200&&Math.abs(d)===1?1:0;}
 function follow(k){const j=fo?fo.g.indexOf(k):-1;if(j<0)return 0;if(!fo.on){fo.on=1;cnt.fill(0);if(gift){opened=true;card();}PK.listen(true);}
   fo.g.splice(j,1);bloom(k);if(fo.g.length)return 1;foT=performance.now();fo.i+=fo.n;if(fo.i<fo.l.length){group();return 1;}
   fo=null;last=foT=performance.now()+2500;[0,2,4,7,9].forEach((s,i)=>PK.sound('glass',N(5+i)+12,{at:performance.now()+400+i*80,vel:.2}));PK.listen(false);ui();return 1;}
 function drop(){if(!fo)return;if(fo.on){const l=gift?gift.n:notes;cnt.fill(0);l.forEach(([k])=>cnt[k]++);}fo=null;foT=performance.now();}
 function press(k,src){
-  if(src&&src[0]==='d'&&!playing){if(follow(k))return;if(gift)foT=performance.now()-1500;else drop();}else if(src)drop();
+  if(src&&src[0]==='d'&&!playing){if(follow(k))return;if(gift)foT=performance.now()-1500;else drop();const p=performance.now();if(!gift&&notes.length<MAX){if(lk>=0&&k!==lk&&PK.isHeld(lk)&&k===partner(lk)){pop[lk]=1;PK.sound('glass',N(PK.degOf(k))+12,{vel:.14});}else{lk=k;lh=p;}}}else if(src)drop();
   $('say').blur();
   if(gift){if(!playing)PK.note(k,'box',N(PK.degOf(k))+12,{vel:.5,color:COL[PK.degOf(k)%5]});return;}
   if(playing)halt();
@@ -62,7 +65,7 @@ PK.mount({title:'BOUQUET',palette:['cfe2ea','bcd4e2','e6eef0','f2dcd8','2a3550']
   foot:`<style>#hint{overflow-wrap:anywhere}@media (max-height:660px) and (orientation:portrait){.foot{margin:auto -26px -30px;padding:22px 26px 30px;background:linear-gradient(#d8e2e800,#d8e2e8f2 20px)}}#say{width:100%;height:40px;border:0;border-bottom:2px solid #24304a;background:none;font-size:16px;font-family:var(--mono);border-radius:0;outline-offset:4px}#say::placeholder{color:#24304a;opacity:.62}</style>
   <div id="mine"><input id="say" maxlength="60" placeholder="Write a line to go with it" aria-label="Message" autocomplete="off"><div class="row" style="margin-top:10px"><div style="display:flex;gap:18px"><button class="txt" id="again">Play</button><button class="txt" id="clr">Start over</button><button class="txt" id="ex">Example</button></div><button class="pill" id="send" style="background:#24304a;color:#fff">Send</button></div></div>
   <div class="row" id="theirs"><button class="txt" id="own">Make your own</button><button class="pill" id="open" style="background:#24304a;color:#fff"></button></div>`,
-  pony:'The <b>raised key</b> is the next flower. Follow it, or play your own.',lift,
+  pony:'<b>Raised keys</b> fit the note you played. Hold one key for a chord.',lift,
   down:press,stop(){halt();},led:k=>fo&&fo.g.includes(k)?COL[PK.degOf(k)%5].map(v=>v*.6):cnt[k]?COL[PK.degOf(k)%5].map(v=>v/7*Math.min(2,.7+cnt[k]*.3)|0):[2,7,3]});
 $('say').value=text;$('say').oninput=()=>{text=$('say').value;save();};$('say').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('say').blur();};
 $('again').onclick=()=>playing?halt():play(notes);
