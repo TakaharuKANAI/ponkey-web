@@ -21,32 +21,35 @@
 <script>
 // DUNES — 砂丘すべり。お盆に乗ったフェネックが、夜に追いつかれる前にどこまで行けるか。ボタンは1つ。
 //   押している間は重くなり、離すと軽い。下り坂で押して勢いをつけ、谷底で離すと、次の丘から飛び出す。上りで押すと遅くなる。
-//   谷と丘のてっぺんを通るたびに曲 (自作 ME、32音) が1音すすむ = 速さがテンポ。上手にすべり続けるほど (run) 伴奏がふえる。
+//   谷と丘のてっぺんを通るたびに曲 (自作 ME、32音) が1音すすむ = 速さがテンポ。飛んで下り坂へうまく降り続けるほど (run) 速くなり、伴奏もふえる。上り坂へ落ちると止まりかける。
 //   夜 (nx) は後ろから少しずつ速くなって来る。追いつかれたら丸くなって眠る。前の最高の所に旗が立つ。
 //   鍵・Space・画面、どこでも同じ。鍵の光: 下り坂 (押す所) で暖かく光り、上りでは消える。
 const $=PK.$,db=PK.store('ponkey_dunes_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,R=Math.random,now=()=>performance.now(),
 ME=[60,64,67,69,67,64,62,64,65,69,72,74,72,69,67,65,64,67,72,76,74,72,69,67,65,64,62,65,64,62,59,60],BS=[48,48,53,53,48,45,43,48],
 SKY=[['#ffb070','#ffe4b0','#f0a050','#d8743a','#b8563a'],['#ff8a8a','#ffd0b0','#e88860','#c85a5a','#983e58'],['#8ac0d8','#fff0c8','#f0c070','#d89850','#a86a48'],['#c890d8','#ffd0d0','#d88ab0','#a85a98','#703a7a'],['#7ad0b8','#f4ffd8','#e8d080','#c0a058','#807048']];
-let st='ready',C=[],x=0,y=0,vx=0,vy=0,on=1,T=0,t=0,nx=0,run=0,bestRun=0,ni=0,ci=0,hold={},fx=[],lt=now(),overT=0,b0=0,cam={x:0,y:0,z:1},ang=0,air=0,kx=0,rs=1,whee=0,slow=0,hT=4;
+let st='ready',C=[],x=0,y=0,vx=0,vy=0,on=1,T=0,t=0,nx=0,run=0,bestRun=0,ni=0,ci=0,hold={},fx=[],lt=now(),overT=0,b0=0,cam={x:0,y:0,z:1},ang=0,air=0,kx=0,rs=1,whee=0,slow=0,mxa=0,hT=4;
 const down=()=>Object.keys(hold).length>0,M=v=>Math.max(0,Math.round(v/20)),rnd=()=>{rs=(rs*16807)%2147483647;return rs/2147483647;};
 // 地形: C = 谷と丘の点を交互に。間は cos でつなぐ
-function grow(){while(C[C.length-1][0]<x+1700){const n=C.length,l=C[n-1],pk=n%2,d=125+rnd()*85+Math.min(50,n*.5),h=pk?-(52+rnd()*62+Math.min(34,n*.4)):40+rnd()*34;C.push([l[0]+d,h]);}while(C.length>4&&C[2][0]<x-900){C.shift();C.shift();ci-=2;}}
+function grow(){while(C[C.length-1][0]<x+1700){const n=C.length,l=C[n-1],pk=n%2,d=125+rnd()*85+Math.min(50,n*.5),h=pk?-(52+rnd()*62+Math.min(34,n*.4)):40+rnd()*34;C.push([l[0]+d,h]);}while(C.length>4&&C[2][0]<x-2100){C.shift();C.shift();ci-=2;}}
 function gy(X){let i=0,j=C.length-2;while(i<j){const m=i+j+1>>1;if(C[m][0]<=X)i=m;else j=m-1;}const a=C[i],b=C[i+1],u=PK.clamp((X-a[0])/(b[0]-a[0]),0,1),w=Math.PI/(b[0]-a[0]);return[a[1]+(b[1]-a[1])*(1-Math.cos(u*Math.PI))/2,(b[1]-a[1])*Math.sin(u*Math.PI)*w/2];}
-function fresh(){PK.cut();PK.listen(false);rs=1+(R()*2e9|0);C=[[-700,40],[-520,-60],[-340,45],[-170,-80],[60,60]];x=-140;ci=4;grow();y=gy(x)[0];vx=120;vy=0;on=1;T=0;nx=-1300;run=bestRun=ni=0;hold={};fx=[];air=0;whee=0;slow=0;hT=4;b0=S.best;st='ready';cam={x:x,y:0,z:1};ang=0;PK.hint('Hold on the way <b>down</b>, let go on the way <b>up</b>.');ui();}
+function fresh(){PK.cut();PK.listen(false);rs=1+(R()*2e9|0);C=[[-2300,40],[-2120,-60],[-1930,45],[-1740,-70],[-1560,40],[-1390,-55],[-1210,45],[-1040,-65],[-870,40],[-790,-20],[-700,40],[-520,-60],[-340,45],[-170,-80],[60,60]];x=-140;ci=14;grow();y=gy(x)[0];vx=120;vy=0;on=1;T=0;nx=-1300;run=bestRun=ni=0;hold={};fx=[];air=0;whee=0;slow=0;hT=4;b0=S.best;st='ready';cam={x:x,y:0,z:1};ang=0;PK.hint('Hold on the way <b>down</b>, let go on the way <b>up</b>.');ui();}
 function press(o){lt=now();if(st==='over'){if(now()-overT>1500)fresh();return;}if(st==='ready'||st==='hold'){if(st==='hold')PK.hint('');st='run';PK.listen(true);}hold[o.id]=1;}
 function release(o){lt=now();delete hold[o.id];}
-function pass(i){const v=Math.hypot(vx,vy),val=C[i][0]&&i>=0&&C[i][1]>0,n=ME[ni%32],k=[0,5,10,15,11,6,1,4,9,14,13,8,3,2,7,12][ni&15];ni++;const pw=PK.clamp(v/520,.25,1);PK.note(k,'mallet',n,{vel:.13+pw*.15,color:[255,190,90]});if(val){PK.sound('soft',BS[(ni>>2)&7],{vel:.13+pw*.06,dur:.5});if(on){if(v>335){run++;bestRun=Math.max(bestRun,run);whee=1;if(run<4||run%5===0)fx.push({x:x,y:y-34,vx:vx*.75,vy:-50,l:.9,s:run>1?'x'+run:'nice'});}else if(v<240)run=0;}}
-  if(run>1)PK.sound('glass',n+12,{vel:.05+pw*.03});if(run>3)PK.sound('hat',0,{vel:.07,at:now()+60});if(run>5&&val)PK.sound('kick',0,{vel:.16});if(run>5&&!val)PK.sound('snare',0,{vel:.07});if(run>8)PK.sound('pluck',n+7,{vel:.07,at:now()+90});}
+function pass(i){const v=Math.hypot(vx,vy),val=C[i][0]&&i>=0&&C[i][1]>0,n=ME[ni%32],k=[0,5,10,15,11,6,1,4,9,14,13,8,3,2,7,12][ni&15];ni++;const pw=PK.clamp(v/520,.25,1);PK.note(k,'mallet',n,{vel:.13+pw*.15,color:[255,190,90]});if(val){PK.sound('soft',BS[(ni>>2)&7],{vel:.13+pw*.06,dur:.5});if(v<200)run=0;}
+  if(run>0)PK.sound('glass',n+12,{vel:.05+pw*.03});if(run>1)PK.sound('hat',0,{vel:.07,at:now()+60});if(run>2&&val)PK.sound('kick',0,{vel:.16});if(run>2&&!val)PK.sound('snare',0,{vel:.07});if(run>4)PK.sound('pluck',n+7,{vel:.07,at:now()+90});}
 function step(dt){t+=dt;for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;if(f.g)f.vy+=f.g*dt;}fx=fx.filter(f=>f.l>0);whee*=Math.exp(-dt*4);
   if(st==='run'){if(now()-lt>40000){halt('Resting. Touch to go on.');return;}if(down())lt=now();T+=dt;for(let q=0;q<2;q++)phys(dt/2);if(T>hT+3&&hT>0){hT=-1;PK.hint('');}
     const nv=120+T*3;nx=Math.max(nx+nv*dt,x-1500);if(nx>x)sleep();else if(((x/20)|0)!==(((x-vx*dt)/20)|0))ui();}
+  if(st==='over'){const h=gy(x)[0];vy=y<h?Math.max(40,vy+700*dt):0;y=Math.min(h,y+vy*dt);}
   // 画面: 高く飛ぶほど引く
   const g=gy(x+60)[0],hi=Math.max(0,g-y-30),z=PK.clamp(1-hi/620-Math.max(0,Math.hypot(vx,vy)-330)/1700,.5,1);cam.z+=(z-cam.z)*Math.min(1,dt*3);cam.x=x;cam.y+=((y*.55+g*.2)-cam.y)*Math.min(1,dt*5);}
-function phys(dt){const G=down()?on&&vx<115&&gy(x)[1]<-.1?700:1650:470;slow=down()&&on&&vx<115?slow+dt:0;if(slow>.8){slow=-3;PK.hint('Too heavy to climb. <b>Let go</b> on the way up.');hT=T;}vy+=G*dt;x+=vx*dt;y+=vy*dt;let[h,s]=gy(x);const was=on;if(y>=h-1){const L=Math.hypot(1,s),tx=1/L,ty=s/L;let v=vx*tx+vy*ty;const im=Math.abs(-vx*ty+vy*tx);y=h;if(!was&&air>.25){PK.sound('hush',0,{vel:Math.min(.16,.04+im/2600),dur:.08});if(im>250){run=0;PK.sound('box',43,{vel:Math.min(.24,im/1500)});}for(let i=0;i<Math.min(16,4+im/30);i++)fx.push({x,y:h,vx:v*.4+(R()-.5)*160,vy:-30-R()*110,g:420,l:.6,c:1});}
-    v-=v*.045*dt+ (v>620?(v-620)*.8*dt:0);if(v<135)v+=(135-v)*Math.min(1,dt*9);vx=v*tx;vy=v*ty;on=1;air=0;if(down()&&s>.15&&R()<dt*50)fx.push({x:x-14,y:h,vx:vx*.2,vy:-20-R()*50,g:300,l:.45,c:1});}
-  else{if(was&&y<h-3)on=0;else if(was)on=y>h-3?1:0;air+=dt;vx=Math.max(60,vx);}
-  const a=on?Math.atan(s):Math.atan2(vy,vx)*.7;ang+=(a-ang)*Math.min(1,dt*14);while(C[ci]&&x>=C[ci][0]){pass(ci);ci++;}grow();}
+function phys(dt){const G=down()?on&&vx<85&&gy(x)[1]<-.1?600:1650:470+Math.max(0,gy(x)[0]-y-190)*3;slow=down()&&on&&vx<85&&gy(x)[1]<0?slow+dt:0;if(slow>.8){slow=-3;PK.hint('Too heavy to climb. <b>Let go</b> on the way up.');hT=T;}vy+=G*dt;x+=vx*dt;y+=vy*dt;let[h,s]=gy(x);const was=on,air0=air;if(y>=h){const L=Math.hypot(1,s),tx=1/L,ty=s/L;let v=vx*tx+vy*ty;const im=Math.abs(-vx*ty+vy*tx);y=h;if(!was&&air>.25){PK.sound('hush',0,{vel:Math.min(.16,.04+im/2600),dur:.08});if(im>420&&s<-.05){run=0;PK.sound('box',43,{vel:Math.min(.24,im/1900)});}for(let i=0;i<Math.min(16,4+im/30);i++)fx.push({x,y:h,vx:v*.4+(R()-.5)*160,vy:-30-R()*110,g:420,l:.6,c:1});}
+    // 着地: 下り坂へ降りれば勢いを残し、長く飛んだ後ならさらに加速 (ナイス)。上り坂へ落ちると大きく失う
+    if(!was){v+=Math.max(0,Math.hypot(vx,vy)-v)*(s>.05?.85:.4);if(s>.1&&air0>.3){v+=55;run++;bestRun=Math.max(bestRun,run);whee=1;fx.push({x:x,y:h-34,vx:vx*.75,vy:-50,l:.9,s:run>1?'x'+run:'nice!'});PK.sound('glass',84,{vel:.09});}}
+    v-=v*.045*dt+ (v>620?(v-620)*.8*dt:0);const lo=down()?95:135;if(v<lo)v+=(lo-v)*Math.min(1,dt*9);vx=v*tx;vy=v*ty;on=1;air=0;if(down()&&s>.15&&R()<dt*50)fx.push({x:x-14,y:h,vx:vx*.2,vy:-20-R()*50,g:300,l:.45,c:1});}
+  else{on=0;air+=dt;mxa=Math.max(mxa,h-y);vx=Math.max(60,vx);}
+  const a=on||h-y<5?Math.atan(s):Math.atan2(vy,vx)*.7;ang+=(a-ang)*Math.min(1,dt*14);while(C[ci]&&x>=C[ci][0]){pass(ci);ci++;}grow();}
 function sleep(){st='over';overT=now();hold={};PK.listen(false);const m=M(x);if(m>S.best){S.best=m;db.set(S);}[72,67,64,60].forEach((n,i)=>PK.note([3,6,9,12][i],'soft',n,{vel:.2,dur:.6,at:now()+200+i*230,color:[90,110,200],strike:i%2===0}));PK.hint('The night caught up. <b>'+m+' m</b>'+(m>b0&&b0?', your farthest yet':'')+'. Touch to slide again.');ui();}
 function halt(s){PK.cut();PK.listen(false);hold={};if(st==='run'){st='hold';PK.hint(s);}}
 const G=PK.game({title:'DUNES',palette:['e8834a','ffe4b0','3a2038','c85a5a','fff4e0'],ink:'3a2038',hint:'',w:W,h:H,hintRoom:0,
