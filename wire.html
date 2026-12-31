@@ -26,7 +26,7 @@ const $=PK.$,db=PK.store('ponkey_wire_v01'),S=db.get({best:0});if(!Number.isInte
 const W=390,H=560,PF=40,LIM=.92,now=()=>performance.now(),R=Math.random;
 // 自作のワルツ。1行 = 1小節 (3拍)、和音は小節ごと
 const MEL=[7,12,16, 14,12,11, 9,14,17, 16,14,12, 11,12,14, 17,16,14, 12,16,19, 19,-1,-1, 7,12,16, 14,12,11, 9,14,17, 21,19,17, 16,19,16, 14,17,11, 12,16,12, 12,-1,-1],CH=[[0,4,7],[0,4,7],[5,9,14],[5,9,14],[7,11,14],[7,11,14],[0,4,7],[0,4,7],[0,4,7],[0,4,7],[5,9,14],[5,9,14],[0,7,16],[7,11,14],[0,4,7],[0,4,7]];
-let st='ready',a=0,w=0,n=0,sp=0,base=0,lives=3,wind=0,wt=6,ws=0,bird=[],bt=9,t=0,fx=[],fall=0,b0=0,overT=0,lt=now(),swayT=0,gleam=0,good=0,drops=0;
+let st='ready',a=0,w=0,n=0,sp=0,base=0,lives=3,wind=0,wt=6,ws=0,bird=[],bt=9,t=0,fx=[],fall=0,b0=0,overT=0,lt=now(),swayT=0,gleam=0,good=0,drops=0,ez=1;      // ez = すぐ落ちた人ほど小さくして、倒れにくくする
 function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;a=w=0;n=base=0;sp=0;lives=3;wind=0;wt=7;bird=[];bt=10;fx=[];fall=0;good=0;st='ready';PK.hint('Lean with <b>left</b> and <b>right</b>. Touch to step out.');ui();}
 function keep(){if(n>S.best){S.best=n;db.set(S);}}
 const lvl=()=>Math.min(1,n/320);
@@ -45,10 +45,10 @@ function step(dt){
   wind=ws&&wt<1.3?ws*(.5+L*1):0;if(ws&&R()<dt*26)fx.push({x:ws>0?-20:410,y:90+R()*380,vx:ws*(330+R()*160),vy:R()*50-10,l:1.3,leaf:1,c:R()<.5?'#ffd08a':'#c8e0a0'});
   bt-=dt;if(bt<=0&&n>45){bt=9-L*3+R()*6;const s=R()<.5?-1:1;if(bird.length<2){bird.push({s,l:4.5+R()*2.5,in:1,p:R()<.5?0:4});if(n<120)PK.hint('A <b>bird</b> on your pole. Lean the other way.');}}
   for(const b of bird){b.in=Math.max(0,b.in-dt*1.4);const l0=b.l;b.l-=dt;if(Math.floor(l0/1.1)!==Math.floor(b.l/1.1)&&!b.in&&b.l>0)PK.sound('glass',84+b.p,{vel:.1});}const bb=bird.length;bird=bird.filter(b=>b.l>-.7);if(bb&&!bird.length&&n<130)PK.hint('');
-  const load=bird.reduce((s,b)=>s+(b.in<=0&&b.l>0?b.s:0),0)*(.3+L*.37),k=1.35+L*3.2;
-  w+=(k*Math.sin(a)+wind+load+side*(2.1+L*1.9)+Math.sin(t*1.1)*.16)*dt;w*=Math.exp(-dt*(.55));a+=w*dt;
-  if(Math.abs(a)>LIM){st='fall';fall=0;drops=0;lives--;w=Math.sign(a)*1.6;keep();ws=0;PK.listen(lives>0);PK.sound('buzz',48,{vel:.13});[12,9,5,0].forEach((d,i)=>PK.sound('pluck',55+d,{vel:.16,at:now()+i*100}));PK.hint('');ui();return;}
-  sp+=dt*(1.7+L*.9)*(1.25-Math.min(.75,Math.abs(a)*1.1));if(sp>=1){sp-=1;n++;tone();good=Math.abs(a)<.13?good+1:0;if(good&&good%12===0){gleam=1;PK.sound('glass',84,{vel:.14});}if(n%PF===0){base=n;gleam=1;a*=.3;w=0;[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{vel:.2,at:now()+60+i*70}));for(let i=0;i<24;i++)fx.push({x:195+(R()-.5)*180,y:400,vx:(R()-.5)*160,vy:-90-R()*150,g:260,l:1.1,c:['#ffe08a','#ff9fb0','#8fe0d0','#fff'][i%4]});PK.hint('<b>'+n+' steps.</b> Safe up to here.');}else if(n%PF===6)PK.hint('');keep();ui();}
+  const load=bird.reduce((s,b)=>s+(b.in<=0&&b.l>0?b.s:0),0)*(.3+L*.37),k=(1.35+L*3.2)*ez;
+  w+=(k*Math.sin(a)+(wind+load)*ez+side*(2.1+L*1.9)+Math.sin(t*1.1)*.16)*dt;w*=Math.exp(-dt*(.55));a+=w*dt;
+  if(Math.abs(a)>LIM){st='fall';fall=0;drops=0;lives--;if(n-base<16)ez=Math.max(.3,ez*.68);else if(n-base>60)ez=Math.min(1,ez*1.2);w=Math.sign(a)*1.6;keep();ws=0;PK.listen(lives>0);PK.sound('buzz',48,{vel:.13});[12,9,5,0].forEach((d,i)=>PK.sound('pluck',55+d,{vel:.16,at:now()+i*100}));PK.hint('');ui();return;}
+  sp+=dt*(1.7+L*.9)*(1.25-Math.min(.75,Math.abs(a)*1.1));if(sp>=1){sp-=1;n++;tone();good=Math.abs(a)<.13?good+1:0;if(good&&good%12===0){gleam=1;PK.sound('glass',84,{vel:.14});}if(n%PF===0){base=n;ez=Math.min(1,ez*1.15);gleam=1;a*=.3;w=0;[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{vel:.2,at:now()+60+i*70}));for(let i=0;i<24;i++)fx.push({x:195+(R()-.5)*180,y:400,vx:(R()-.5)*160,vy:-90-R()*150,g:260,l:1.1,c:['#ffe08a','#ff9fb0','#8fe0d0','#fff'][i%4]});PK.hint('<b>'+n+' steps.</b> Safe up to here.');}else if(n%PF===6)PK.hint('');keep();ui();}
 }
 function end(){st='over';overT=now();keep();PK.listen(false);PK.hint('<b>'+n+' steps</b> along the wire.'+(n>b0?' Your longest walk yet.':'')+' Touch to try again.');ui();}
 const G=PK.game({title:'WIRE',palette:['4a6ad8','ffe0b0','1c2458','ff8a6a','fff6e4'],ink:'fff6e4',hint:'',w:W,h:H,hintRoom:0,
