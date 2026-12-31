@@ -65,7 +65,7 @@ PK.mount({title:'BOUQUET',palette:['cfe2ea','bcd4e2','e6eef0','f2dcd8','2a3550']
   foot:`<style>#hint{overflow-wrap:anywhere}@media (max-height:660px) and (orientation:portrait){.foot{margin:auto -26px -30px;padding:22px 26px 30px;background:linear-gradient(#d8e2e800,#d8e2e8f2 20px)}}#say{width:100%;height:40px;border:0;border-bottom:2px solid #24304a;background:none;font-size:16px;font-family:var(--mono);border-radius:0;outline-offset:4px}#say::placeholder{color:#24304a;opacity:.62}</style>
   <div id="mine"><input id="say" maxlength="60" placeholder="Write a line to go with it" aria-label="Message" autocomplete="off"><div class="row" style="margin-top:10px"><div style="display:flex;gap:18px"><button class="txt" id="again">Play</button><button class="txt" id="clr">Start over</button><button class="txt" id="ex">Example</button></div><button class="pill" id="send" style="background:#24304a;color:#fff">Send</button></div></div>
   <div class="row" id="theirs"><button class="txt" id="own">Make your own</button><button class="pill" id="open" style="background:#24304a;color:#fff"></button></div>`,
-  pony:'<b>Raised keys</b> fit the note you played. Hold one key for a chord.',lift,
+  get pony(){return gift?'<b>The raised key</b> is the next flower. Press it to open the song.':'<b>Raised keys</b> fit the note you played. Hold one key for a chord.';},lift,
   down:press,stop(){halt();},led:k=>fo&&fo.g.includes(k)?COL[PK.degOf(k)%5].map(v=>v*.6):cnt[k]?COL[PK.degOf(k)%5].map(v=>v/7*Math.min(2,.7+cnt[k]*.3)|0):[2,7,3]});
 $('say').value=text;$('say').oninput=()=>{text=$('say').value;save();};$('say').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('say').blur();};
 $('again').onclick=()=>playing?halt():play(notes);
