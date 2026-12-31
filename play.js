@@ -109,7 +109,8 @@ PK.sound=function(tone,pitch,{dur=.3,vel=.8,at=0}={}){
 };
 let ch=null;                                  // いま鳴らしている音の出口。PK.cut() でまとめて静かに切れる
 const chan=()=>{if(!ch){ch={d:ac.createGain(),w:ac.createGain()};ch.d.connect(bus);ch.w.connect(wet);}return ch;};
-PK.cut=function(){early=[];if(!ch)return;const c=ch,t=ac.currentTime;ch=null;for(const g of [c.d.gain,c.w.gain]){g.setValueAtTime(1,t);g.linearRampToValueAtTime(0,t+.12);}setTimeout(()=>{c.d.disconnect();c.w.disconnect();},400);};
+let cuts=0;                                   // PK.cut() の回数。止める前に予約した鍵の動きも、これで取り消す
+PK.cut=function(){cuts++;early=[];if(!ch)return;const c=ch,t=ac.currentTime;ch=null;for(const g of [c.d.gain,c.w.gain]){g.setValueAtTime(1,t);g.linearRampToValueAtTime(0,t+.12);}setTimeout(()=>{c.d.disconnect();c.w.disconnect();},400);};
 // 触らずに聴く・待つあいだ、画面を消さない
 let wake=false,wlk=null,asking=false;
 PK.awake=async function(v){
@@ -131,7 +132,7 @@ PK.measure=async function(list,sec){const c=new OfflineAudioContext(2,44100*sec,
 // 音 + 鍵の動き + 光 + 画面の光。k = 鍵 (null なら音だけ)
 PK.note=function(k,tone,pitch,o={}){
   PK.sound(tone,pitch,o);if(k==null)return;
-  const go=()=>PK.hit(k,o.color,o),w=(o.at||0)-performance.now();w>4?setTimeout(go,w):go();
+  const c=cuts,go=()=>{if(c===cuts)PK.hit(k,o.color,o);},w=(o.at||0)-performance.now();w>4?setTimeout(go,w):go();
 };
 PK.hit=function(k,color,{vel=.8,strike=true,glow=1,move=k}={}){   // move = 動かす鍵 (光る鍵と別にしたいとき)
   if(color)PK.col[k]=typeof color==='string'?rgb(color):color;
@@ -154,6 +155,7 @@ function fire(k,vel){
   const r=recent[k];while(r.length&&now-r[0]>4000)r.shift();if(r.length>=8)return;
   while(PK.strikes.length&&now-PK.strikes[0]>2000)PK.strikes.shift();
   if(PK.strikes.length>=26)return;
+  if(PK.strikes.length>=4&&now-PK.strikes[PK.strikes.length-4]<30)return;     // 同時に打つのは4鍵まで (電源の負担)
   lastHit[k]=now;r.push(now);PK.strikes.push(now);
   if(!pk||quiet)return;                       // quiet = 本体がふだんの演奏へ戻った → もう鍵を動かさない
   if(pk.hasFeature('SOL_API'))tx(()=>pk.solFire(k,clamp(Math.round(40+vel*80),40,120)));else tx(()=>pk.noteOn(0,k,100));

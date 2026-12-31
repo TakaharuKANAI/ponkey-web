@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>CHOIR</title>
+<meta name="theme-color" content="#f0c24a">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="CHOIR">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// CHOIR — パックに入った16個の卵の合唱団。押しているあいだだけ歌う。息は8秒、切れると赤くなってひと休み。
+//   Solo = 触った卵だけ / Trio = 3度と5度の卵もいっしょに / 声は のこぎり波を3つの共鳴 (フォルマント) に通した合成。
+const $=PK.$,db=PK.store('ponkey_choir_v01'),S=Object.assign({v:'aah',m:'solo'},db.get({}));if(!['ooh','aah','eee'].includes(S.v))S.v='aah';if(S.m!=='trio')S.m='solo';
+const N=PK.scale(48,[0,2,4,5,7,9,11]),BREATH=8000,REST=1300;
+const FM={ooh:[[330,1,9],[700,.32,9],[2500,.03,10]],aah:[[780,1,8],[1180,.62,9],[2850,.16,11]],eee:[[340,1,9],[2050,.34,12],[2900,.22,12]]};
+const V=new Map(),on=new Set(),breath=new Float32Array(16),rest=new Float64Array(16);let auto=null,gen=0;
+PK.TONES.sing=function(c,t,p,d,v,o){                             // 長く伸ばす声。V に止め方を残す (鍵の番号で引く)
+  const k=PK.keyOf(DEG.get(p)),f=440*2**((p-69)/12),g=c.createGain(),src=[],hi=(p-48)/26;
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.07);
+  const lfo=c.createOscillator(),lg=c.createGain();lfo.frequency.value=5+.6*((k*7)%5)/5;lg.gain.setValueAtTime(0,t);lg.gain.linearRampToValueAtTime(f*.007,t+.7);lfo.connect(lg);src.push(lfo);
+  const mx=c.createGain();for(const [dt,a] of [[-4,.5],[5,.5]]){const s=c.createOscillator();s.type='sawtooth';s.frequency.setValueAtTime(f*.965,t);s.frequency.exponentialRampToValueAtTime(f,t+.09);s.detune.value=dt;lg.connect(s.frequency);const q=c.createGain();q.gain.value=a;s.connect(q);q.connect(mx);src.push(s);}
+  for(const [fr,a,q] of FM[S.v]){const b=c.createBiquadFilter();b.type='bandpass';b.frequency.value=Math.max(fr*(1+.16*hi),f*1.02);b.Q.value=q*.55;const ag=c.createGain();ag.gain.value=a*2.7;mx.connect(b);b.connect(ag);ag.connect(g);}
+  o(g,.42);src.forEach(s=>{s.start(t);s.stop(t+d+.4);});
+  const stop=(x=c.currentTime)=>{x=Math.max(x,t+.10);g.gain.cancelScheduledValues(x);g.gain.setValueAtTime(v,x);g.gain.linearRampToValueAtTime(0,x+.16);src.forEach(s=>{try{s.stop(x+.2);}catch(_){}});};
+  if(window.OfflineAudioContext&&c instanceof OfflineAudioContext)return stop(t+d);      // 音量の確認用
+  if(V.has(k))V.get(k)();V.set(k,stop);if(!on.has(k)){stop();V.delete(k);}
+};
+const DEG=new Map(Array.from({length:16},(_,d)=>[N(d),d]));
+const SHELL=k=>[[255,240,220],[240,196,150],[214,232,226],[250,214,206]][(k*7+(k>>2)*3)%4];
+function chord(k){const d=PK.degOf(k);if(S.m==='solo')return[k];const r=[d,d+2,d+4].map(x=>x>15?x-7:x);return r.map(x=>PK.keyOf(x));}
+const held=new Map();                                            // 触っている鍵 → いっしょに歌う卵
+function refresh(lead=-1){
+  const want=new Set(auto||[]);held.forEach(l=>l.forEach(k=>want.add(k)));const now=performance.now();
+  on.forEach(k=>{if(!want.has(k)||rest[k]>now){on.delete(k);if(V.has(k)){V.get(k)();V.delete(k);}}});
+  want.forEach(k=>{if(on.has(k)||rest[k]>now)return;on.add(k);PK.sound('sing',N(PK.degOf(k)),{dur:BREATH/1000+1,vel:want.size>2?.34:.44});PK.hit(k,SHELL(k),{vel:.6,glow:.5,strike:lead<0||k===lead});});
+}
+function down(k){if(auto)halt();held.set(k,chord(k));on.delete(k);refresh(k);if(rest[k]>performance.now())PK.hint('That one is catching its breath.');}
+function up(k){held.delete(k);refresh();}
+const ODE=[[9,7,0],[9,7,0],[10,8,4],[11,9,0],[11,9,0],[10,8,4],[9,7,0],[8,6,4],[7,4,0],[7,4,0],[8,6,4],[9,7,0],[8,6,4,1.5],[7,4,0,.5],[7,4,0,2]];   // ベートーヴェン「歓喜の歌」
+function ode(){PK.audio();PK.awake(true);gen++;held.clear();rest.fill(0);breath.fill(0);const g=gen;let i=0;PK.hint('Beethoven, by request.');
+  const nx=()=>{if(g!==gen)return;auto=[];refresh();if(i>=ODE.length){halt();PK.hint('Thank you, thank you.');return;}const c=ODE[i++];setTimeout(()=>{if(g!==gen)return;auto=c.slice(0,3).map(d=>PK.keyOf(d));refresh(auto[0]);},45);setTimeout(nx,(c[3]||1)*520);};nx();ui();}
+function halt(){PK.awake(false);gen++;auto=null;held.clear();refresh();ui();}
+PK.mount({title:'CHOIR',palette:['f3c94f','eab63a','f9dc80','dca12c','5a3a12'],ink:'3b2508',hint:'Press and hold. They sing for as long as they have breath.',slide:true,
+  foot:`<div class="row"><div class="seg" id="v" role="group" aria-label="Vowel"><button data-v="ooh">Ooh</button><button data-v="aah">Aah</button><button data-v="eee">Eee</button></div><div class="seg" id="m" role="group" aria-label="Voices"><button data-v="solo">Solo</button><button data-v="trio">Trio</button></div></div>
+  <div class="row" style="margin-top:6px"><span></span><button class="pill" id="go" style="background:#3b2508;color:#ffeeb8"></button></div>`,
+  down,up,stop(){halt();},led:k=>on.has(k)?SHELL(k).map(v=>v*.8|0):rest[k]>performance.now()?[40,2,2]:[10,7,3]});
+PK.seg('v',S.v,v=>{S.v=v;db.set(S);on.forEach(k=>{if(V.has(k)){V.get(k)();V.delete(k);}PK.sound('sing',N(PK.degOf(k)),{dur:9,vel:.4});});});
+PK.seg('m',S.m,v=>{S.m=v;db.set(S);held.forEach((_,k)=>held.set(k,chord(k)));refresh();});
+$('go').onclick=()=>auto?halt():ode();
+document.addEventListener('visibilitychange',()=>{if(document.hidden){halt();PK.cut();}});
+function ui(){$('go').textContent=auto?'Stop':'Ode to Joy';}
+PK.fall=.3;
+const mouth=new Float32Array(16),vow=new Float32Array(1);
+PK.art(`
+// X = (口 0-1, 赤み 0-1, まばたき 0/1, ゆれ)  G.x = 母音 (0 ooh, 1 aah, 2 eee)
+vec3 shell(float i){float m=mod(i*7.+floor(i/4.)*3.,4.);return m<.5?vec3(1.,.96,.89):m<1.5?vec3(.90,.70,.52):m<2.5?vec3(.83,.91,.88):vec3(.98,.84,.80);}
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=mix(C[0],C[1],.5+.5*vn(p*.5));col=mix(col,C[2],.7*exp(-dot(p-vec2(.8,-.4),p-vec2(.8,-.4))*.16));col=mix(col,C[3],.5*smoothstep(3.5,8.,p.y));col*=.98+.035*vn(p*40.);
+ // 紙のパック
+ float tr=rbox(p-2.,2.10,.30);col*=1.-.30*smoothstep(.22,-.05,rbox(p-2.-vec2(.05,.13),2.10,.30));
+ vec3 pulp=mix(vec3(.60,.62,.68),vec3(.47,.48,.56),smoothstep(-.5,4.5,p.y));pulp*=.92+.10*vn(p*22.)+.08*vn(p*60.);
+ vec2 g=abs(fract(p+.5)-.5);vec2 gi=floor(p+.5);float pk=length(p-gi);if(gi.x>.5&&gi.x<3.5&&gi.y>.5&&gi.y<3.5){pulp*=1.+.26*smoothstep(.20,.02,pk);pulp*=1.-.20*exp(-sq((pk-.22)*16.));}
+ col=mix(col,pulp,smoothstep(.012,-.012,tr));col+=vec3(.10)*exp(-sq((tr+.03)*45.))*step(p.y,2.);
+ for(int i=0;i<16;i++){vec4 x=X[i];vec2 q=p-cell(i);if(dot(q,q)>.60)continue;float cd=length(q-vec2(0.,.05));
+  col=mix(col,col*.52,smoothstep(.46,.36,cd));                                         // くぼみ
+  float sg=x.x;vec2 z=q-vec2(x.w*.02,-.02-.035*sg);z=rot(x.w*.07)*z;z.y/=1.+.07*sg;z.x*=1.+.03*sg;
+  float eg=length(vec2(z.x*(1.10+.42*max(-z.y,0.)),z.y*.90))-.345;
+  col*=1.-.35*smoothstep(.09,-.04,length((q-vec2(.05,.10))*vec2(1.08,.95))-.33);
+  if(eg<.02){float h=clamp(-eg/.345,0.,1.);vec3 n=normalize(vec3(z*2.6,sqrt(h)+.18));float df=clamp(dot(n,normalize(vec3(-.45,-.6,.72))),0.,1.);
+   vec3 c=shell(float(i))*(.56+.52*df);c+=.22*pow(df,18.);float sp=vn(z*17.+float(i)*9.);c*=1.-.10*smoothstep(.70,.86,sp);c=mix(c,vec3(.95,.34,.26)*(.55+.55*df),x.y*.72);c+=E[i].rgb*E[i].w*.10;
+   // 顔
+   vec2 ey=vec2(abs(z.x)-.092,z.y+.055+.02*sg);float cl=max(x.z,step(.25,sg));float ed=cl<.5?length(ey*vec2(1.,.86))-.026:max(abs(length(ey-vec2(0.,.022))-.032)-.009,ey.y-.012);
+   c=mix(c,vec3(.17,.10,.10),smoothstep(.007,-.007,ed));if(cl<.5)c=mix(c,vec3(1.),smoothstep(.011,.004,length(vec2(z.x-.092*sign(z.x)+.009,z.y+.066))));
+   c=mix(c,vec3(.96,.50,.46),.42*smoothstep(.055,.015,length(vec2(abs(z.x)-.165,z.y-.015))));
+   float vo=G.x;vec2 ms=vo<1.?mix(vec2(.038,.046),vec2(.070,.085),vo):mix(vec2(.070,.085),vec2(.098,.036),vo-1.);
+   vec2 mp=z-vec2(0.,.085);if(sg<.12){float sm=max(abs(length(mp+vec2(0.,.030))-.042)-.008,-(mp.y+.006));c=mix(c,vec3(.30,.14,.13),smoothstep(.007,-.007,sm));}
+   else{vec2 mr=max(ms*sg*(1.+.06*sin(T*32.)*x.y),vec2(.012));float md=(length(mp/mr)-1.)*min(mr.x,mr.y);c=mix(c,vec3(.36,.09,.11),smoothstep(.008,-.008,md));float tg=length((mp-vec2(0.,mr.y*.62))/vec2(mr.x*.7,mr.y*.55))-1.;c=mix(c,vec3(.90,.42,.42),smoothstep(.10,-.10,tg)*smoothstep(.0,-.010,md));}
+   col=mix(col,c,smoothstep(.009,-.009,eg));}
+ }
+ return col;
+}`,dt=>{const n=performance.now(),t=n/1000;let ch=false;
+  for(let k=0;k<16;k++){if(rest[k]&&rest[k]<=n){rest[k]=0;ch=true;}const a=on.has(k);if(a){breath[k]+=dt*1000;if(breath[k]>=BREATH&&!auto){breath[k]=BREATH;rest[k]=n+REST;ch=true;PK.sound('hush',0,{dur:.7,vel:.22});}}else breath[k]=Math.max(0,breath[k]-dt*(rest[k]>n?BREATH/REST*1000:5200));
+    mouth[k]=PK.ease(mouth[k],a?1:0,dt,.035,.07);PK.x[k*4]=mouth[k];PK.x[k*4+1]=Math.max(0,(breath[k]/BREATH-.45)/.55);PK.x[k*4+2]=(t*.31+k*.29)%1<.035?1:0;PK.x[k*4+3]=Math.sin(t*(a?4.2:.9)+k*1.7)*(a?1:.35);}
+  if(ch)refresh();vow[0]=PK.ease(vow[0],{ooh:0,aah:1,eee:2}[S.v],dt,.06);PK.g[0]=vow[0];});
+ui();
+</script>
+</body>
+</html>
