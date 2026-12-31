@@ -21,13 +21,18 @@
 <script>
 // FROGS — カエルの早取り。ハエの羽音が止まった瞬間に舌を出す。早すぎると空ぶりで、相手がゆっくり食べる。ハチ (低い羽音) は食べてはいけない。
 //   1人は相手のカエルと、2人は左右で。先に5匹。
+//   本体: 飛んでいる虫のいる鍵が浮いて、鍵から鍵へ渡る。とまった瞬間、左右の端の鍵 (= 自分の舌) が2本ずつせり上がるので、先に押し下げた方の勝ち。
+//         蜂は飛んでいる間も、とまった後も鍵が震える → 押さずにがまん。左右で色が違い、向かい合わせでも並んでも遊べる。
 const $=PK.$,db=PK.store('ponkey_frogs_v01'),S=db.get({m:'1',lv:1,ms:0});if(!['1','2'].includes(S.m))S.m='1';if(!Number.isInteger(S.lv)||S.lv<1)S.lv=1;if(!Number.isFinite(S.ms)||S.ms<0)S.ms=0;
 const W=390,H=560,GOAL=5,LX=195,LY=282,COL=['#ffcf4a','#ff8fa8'],FR=[[74,424],[316,424]];
 let ease=0,st='ready',      // ease = 負けるたび相手が少しゆっくりになる
   t=0,pt=[0,0],fly,ph='wait',pt0=0,dur=2,out=[0,0],tong=[0,0],tgt=[null,null],cpuT=0,overT=0,res='',eat=[0,0],bz=0,yum=[0,0],rnd=0;
 const two=()=>S.m==='2';
-function fresh(){PK.listen(false);pt=[0,0];st='ready';rnd=0;ph='wait';fly={x:LX,y:170,bee:false};out=[0,0];tong=[0,0];eat=[0,0];res='';PK.hint(two()?'When the buzzing <b>stops</b>, touch your side first.':'When the buzzing <b>stops</b>, touch. Too early and you miss.');ui();}
+function fresh(){PK.listen(false);pt=[0,0];st='ready';rnd=0;ph='wait';fly={x:LX,y:170,bee:false};out=[0,0];tong=[0,0];eat=[0,0];res='';PK.hint(PK.live()?(two()?'When your edge keys <b>jump up</b>, press yours first. Leave a trembling bee.':'When the edge keys <b>jump up</b>, press. Leave a trembling bee.'):two()?'When the buzzing <b>stops</b>, touch your side first.':'When the buzzing <b>stops</b>, touch. Too early and you miss.');ui();}
 function next(){rnd++;ph='fly';pt0=t;dur=1.5+Math.random()*3.2;const bee=rnd>2&&Math.random()<.24;fly={x:LX,y:-30,bee,s:Math.random()*9,gone:0,by:-1};out=[0,0];tgt=[null,null];cpuT=0;bz=0;res='';}
+const cell=()=>PK.clamp(fly.y/140|0,0,3)*4+PK.clamp(fly.x/97.5|0,0,3),mine=k=>k>7&&((k&3)===0||(k&3)===3);let bs=0;
+function lift(k){if(st!=='run')return 0;if(ph==='fly')return fly.y>0&&cell()===k?1:0;return ph==='land'&&mine(k)&&!out[two()&&(k&3)===3?1:0]?3:0;}
+function led(k){const i=(k&3)>1?1:0,c=PK.rgb(COL[i]);if(st==='run'){if(ph==='fly'&&fly.y>0&&cell()===k)return fly.bee?[230,60,0]:[120,150,140];if(ph==='land')return mine(k)?(fly.bee?[230,60,0]:c):c.map(v=>v*.04);if(ph==='done'&&fly.by>=0&&(two()||fly.by===0||i))return c.map(v=>v*(fly.by===i?.4:.03));}const n=[3,7,11,15].indexOf(k),m=[0,4,8,12].indexOf(k),r=n>=0?n:m;return c.map(v=>v*(ph==='done'&&r>=0&&pt[i]>4-r?.5:.08));}
 const cpu=()=>(Math.max(.25,.53-S.lv*.022)+ease*.035)*(.85+Math.random()*.4);
 function press(o){
   if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);next();return;}
@@ -41,8 +46,9 @@ function lick(i){
   else{pt[i]++;eat[i]=1.2;PK.note(i?11:8,'pluck',i?71:67,{vel:.6,color:PK.rgb(COL[i])});PK.sound('kick',0,{vel:.4});[0,4].forEach((d,k)=>PK.sound('mallet',(i?71:67)+d+5,{at:now+130+k*90,vel:.4}));if(!i&&!two()&&ms>60&&(!S.ms||ms<S.ms)){S.ms=ms;db.set(S);}PK.hint(who+', in '+(ms/1000).toFixed(2)+' seconds.');}
   pt0=t;ui();if(pt[i]>=GOAL)win(i);
 }
-function win(i){st='over';overT=performance.now();PK.listen(false);[0,4,7,12].forEach((d,k)=>PK.note((k*5+i)%16,'mallet',(i?64:60)+d,{at:overT+420+k*110,vel:.5,color:PK.rgb(COL[i])}));PK.sound('bass',36,{at:overT+860,vel:.5});if(two())PK.hint('<b>'+(i?'Pink':'Yellow')+' wins.</b> Touch to play again.');else if(!i){S.lv++;ease=0;db.set(S);PK.hint('<b>You win.</b> Touch to meet frog '+S.lv+', a quicker one.');}else{ease=Math.min(5,ease+1);PK.hint('Frog '+S.lv+' was quicker. Touch to try again.');}ui();}
+function win(i){st='over';overT=performance.now();PK.listen(false);[0,4,7,12].forEach((d,k)=>PK.note((3-k)*4+(i?3:0),'mallet',(i?64:60)+d,{at:overT+420+k*110,vel:.5,color:PK.rgb(COL[i])}));PK.sound('bass',36,{at:overT+860,vel:.5});if(two())PK.hint('<b>'+(i?'Pink':'Yellow')+' wins.</b> Touch to play again.');else if(!i){S.lv++;ease=0;db.set(S);PK.hint('<b>You win.</b> Touch to meet frog '+S.lv+', a quicker one.');}else{ease=Math.min(5,ease+1);PK.hint('Frog '+S.lv+' was quicker. Touch to try again.');}ui();}
 function step(dt){
+  if(st==='run'&&fly.bee&&(ph==='fly'||ph==='land')&&(bs-=dt)<=0){bs=ph==='fly'?.42:.2;PK.shiver(ph==='fly'?170:220,ph==='fly'?50:68);}
   t+=dt;for(const i of[0,1]){tong[i]=Math.max(0,tong[i]-dt*3.4);eat[i]=eat[i]>0?Math.max(0,eat[i]-dt):Math.min(0,eat[i]+dt);}if(st!=='run')return;const e=t-pt0;
   if(ph==='fly'){const u=e/dur,w=1-Math.max(0,(u-.72)/.28);fly.x=LX+Math.sin(t*3.1+fly.s)*92*w;fly.y=e<.5?-30+e*2*(150+Math.cos(fly.s)*30+30):LY-16-(1-Math.max(0,(u-.72)/.28))*(95+Math.cos(t*4.3+fly.s)*46);if(e<.5)fly.y=PK.clamp(fly.y,-30,LY-60);
     bz-=dt;if(bz<=0){bz=.075;PK.sound('buzz',(fly.bee?50:69)+Math.sin(t*5)*1.5,{vel:fly.bee?.95:.85});}
@@ -54,7 +60,8 @@ function step(dt){
 }
 const G=PK.game({title:'FROGS',palette:['3f8f7a','7fc4a0','235a55','ffcf4a','f4f6e4'],ink:'f4f6e4',hint:'',w:W,h:H,hintRoom:40,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" style="white-space:nowrap" id="sc"></span><span style="font-size:12px" id="b"></span></div><div class="seg" id="m" role="group" aria-label="Players"><button data-v="1">1 player</button><button data-v="2">2 players</button></div></div>`,
-  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#2f7a72');s.addColorStop(1,'#1f5a5c');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();fresh();},led:k=>PK.rgb(COL[(k&3)>1?1:0]).map(v=>v*.08)});
+  pony:'The fly hops from key to key. When your <b>edge keys jump up</b>, press first. Trembling = bee!',lift,
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#2f7a72');s.addColorStop(1,'#1f5a5c');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();fresh();},led});
 PK.seg('m',S.m,v=>{S.m=v;db.set(S);PK.cut();fresh();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){st='ready';PK.cut();PK.listen(false);PK.hint('Paused. Touch to go on.');}});
 function ui(){$('sc').textContent=pt.join(':');$('b').textContent=two()?'first to '+GOAL:(S.ms?'best '+(S.ms/1000).toFixed(2)+'s':'frog '+S.lv);}

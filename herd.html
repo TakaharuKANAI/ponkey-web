@@ -21,33 +21,48 @@
 <script>
 // HERD — 指が牧羊犬。羊は犬から逃げ、仲間と群れる。日が暮れるまえに全員を囲いへ。
 //   囲いに入った羊は1匹ずつ合唱に加わり、群れがそのまま伴奏になる。4つめの野から黒い羊 (すぐはぐれる) がまじる。
+//   本体: 16鍵 = 牧場の16の場所。外の羊が多い鍵が浮き (3つまで)、囲いのある鍵は金色に光る。浮いた鍵を押さえると犬が羊の後ろへ回り、羊のいる間は鍵が押し返す。
+//         羊が次の鍵へ逃げるとストンと落ち、次の鍵が浮くので、金色の鍵まで追っていく。2つ押さえると犬が2匹 (両手で2つの群れ)。空いた鍵は道をふさぐ犬。門の前では震える。
 const $=PK.$,db=PK.store('ponkey_herd_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=600,N=PK.scale(60,[0,2,4,7,9]),R=Math.random,CHD=[0,3,5,4];
 let dark=null,lv=1,sh=[],dog,pen,pond=[],left=60,full=60,st='ready',t=0,gen=0,hold=null,tgt=null,overT=0,note=[],bark=-9,grass=[],turn=0;
 for(let i=0;i<120;i++)grass.push([R()*W,R()*H,R()]);
-function level(){gen++;hold=null;tgt=null;st='ready';full=left=Math.max(38,58-lv);const cx=[195,95,295,195,110,280][(lv-1)%6];pen={x:cx-58,y:34,w:116,h:92,g:64-Math.min(16,lv*2)};pond=[];if(lv>1)pond.push({x:lv%2?265:125,y:290,r:34+Math.min(16,lv*2)});if(lv>4)pond.push({x:lv%2?110:285,y:410,r:36});
+function level(){hk=[];d2=null;gen++;hold=null;tgt=null;st='ready';full=left=Math.max(38,58-lv);const cx=[195,95,295,195,110,280][(lv-1)%6];pen={x:cx-58,y:34,w:116,h:92,g:64-Math.min(16,lv*2)};pond=[];if(lv>1)pond.push({x:lv%2?265:125,y:290,r:34+Math.min(16,lv*2)});if(lv>4)pond.push({x:lv%2?110:285,y:410,r:36});
   const n=Math.min(14,3+lv),cy=430;sh=[];for(let i=0;i<n;i++){let x,y,k=0;do{x=60+R()*270;y=250+R()*280;}while(k++<60&&(pond.some(p=>Math.hypot(p.x-x,p.y-y)<p.r+22)||sh.some(s=>Math.hypot(s.x-x,s.y-y)<34)));sh.push({x,y,vx:0,vy:0,in:0,a:R()*6,d:R()<.5?1:-1,bk:lv>3&&i<1+(lv>8),n:i,h:0,sc:.92+R()*.16,hop:R()*6});}
-  dog={x:195,y:cy+140,vx:0,vy:0,d:1};PK.hint(lv===1?'Your finger is the <b>dog</b>. Sheep run from it. Bring them all into the pen.':'Field '+lv+'. '+n+' sheep'+(lv===4?', and one that never listens.':'.'));ui();}
-function press(o){if(st==='won'||st==='over'){if(performance.now()-overT>1300){lv=st==='won'?lv+1:1;level();}return;}if(st==='ready'){st='run';PK.listen(true);clk.start(60);}hold=o.id;move(o);woof();}
-function woof(){if(t-bark<.5)return;bark=t;PK.sound('wood',58,{vel:.4});PK.sound('buzz',62,{vel:.10,dur:.06});for(const s of sh)if(!s.in){const d=Math.hypot(s.x-dog.x,s.y-dog.y);if(d<130){s.h=1;s.vx+=(s.x-dog.x)/d*70;s.vy+=(s.y-dog.y)/d*70;}}}
+  dog={x:195,y:cy+140,vx:0,vy:0,d:1};PK.hint(lv===1&&PK.live()?'<b>Raised keys</b> are sheep. Hold one, and the dog drives them on. Gold is home.':lv===1?'Your finger is the <b>dog</b>. Sheep run from it. Bring them all into the pen.':'Field '+lv+'. '+n+' sheep'+(lv===4?', and one that never listens.':'.'));ui();}
+// ── 本体の鍵
+let hk=[],d2=null,wt=0;const rl=new Float32Array(16).fill(-9);const key=o=>o.k!=null&&/^[dc]\d/.test(o.id),cell=(x,y)=>PK.clamp(y/150|0,0,3)*4+PK.clamp(x/97.5|0,0,3),spot=k=>[48+(k%4)*98,75+(k>>2)*150],gate=()=>cell(pen.x+pen.w/2,60);
+// 羊のいる鍵を押すと、犬はその羊たちの、門と反対側へ回りこむ。いない鍵なら、そこに立って道をふさぐ
+function behind(k){const f=sh.filter(s=>!s.in&&cell(s.x,s.y)===k);if(!f.length)return spot(k);const x=f.reduce((a,s)=>a+s.x,0)/f.length,y=f.reduce((a,s)=>a+s.y,0)/f.length,[gx,gy]=way(x,y),d=Math.hypot(gx-x,gy-y)||1;return[PK.clamp(x-(gx-x)/d*46,12,W-12),PK.clamp(y-(gy-y)/d*46,14,H-12)];}
+const way=(x,y)=>{const c=pen.x+pen.w/2,b=pen.y+pen.h;return y<b+18&&Math.abs(x-c)>pen.g/2?[x+(c-x)*.15,b+70]:[c,b+10];};
+function dogs(){if(hk.length)tgt=behind(hk[0].k);if(hk.length>1){const p=behind(hk[1].k);if(!d2)d2={x:dog.x,y:dog.y,vx:0,vy:0,d:1};d2.t=p;}else d2=null;}
+function kdown(o){if(hk.length>1)hk.shift();hk.push({id:o.id,k:o.k});hold=null;dogs();woof();}
+function kup(o){const i=hk.findIndex(q=>q.id===o.id);if(i<0)return;rl[o.k]=t;if(hk.length>1&&i===0){[dog,d2]=[d2,dog];}hk.splice(i,1);dogs();}      // 先に押さえた方を離したら、残った鍵の犬が主になる
+const by=k=>sh.filter(s=>!s.in&&cell(s.x,s.y)===k).length,close=k=>by(k)>0;
+function lift(k){if(st!=='run')return 0;if(hk.some(q=>q.k===k))return close(k)?2:0;if(t-rl[k]<.25)return 0;const n=by(k);if(!n)return 0;let r=0;for(let j=0;j<16;j++){const m=j===k||hk.some(q=>q.k===j)?0:by(j);if(m>n||m===n&&j<k)r++;}return r<3?3+n*.1:0;}
+function led(k){if(st==='over')return[10,10,40];const w=k===gate(),n=by(k),u=.12+Math.min(3,n)*.12;if(hk.some(q=>q.k===k))return[190,70,30];if(w)return[150,105,20].map(v=>v*(left<10&&t%.6<.3?.3:1));return n?[255,250,230].map(v=>v*u):pond.some(p=>cell(p.x,p.y)===k)?[0,16,40]:[0,10,3];}
+function press(o){if(st==='won'||st==='over'){if(performance.now()-overT>1300){lv=st==='won'?lv+1:1;level();}return;}if(st==='ready'){st='run';PK.listen(true);clk.start(60);}if(key(o)){kdown(o);return;}hk=[];d2=null;hold=o.id;move(o);woof();}
+function woof(){if(t-bark<.5)return;bark=t;PK.sound('wood',58,{vel:.4});PK.sound('buzz',62,{vel:.10,dur:.06});for(const g of d2?[d2]:[dog])for(const s of sh)if(!s.in){const d=Math.hypot(s.x-g.x,s.y-g.y);if(d<130){s.h=1;s.vx+=(s.x-g.x)/d*70;s.vy+=(s.y-g.y)/d*70;}}}
 function move(o){if(o.id!==hold)return;tgt=o.x==null?[48+(o.k%4)*98,75+(o.k>>2)*150]:[PK.clamp(o.x,12,W-12),PK.clamp(o.y,12,H-12)];}
-function release(o){if(o.id===hold){hold=null;if(o.x!=null)tgt=null;}}
+function release(o){if(key(o)){kup(o);return;}if(o.id===hold){hold=null;if(o.x!=null)tgt=null;}}
 const clk=PK.clock(()=>230,(n,at)=>{if(st!=='run'&&st!=='won')return;const c=CHD[(n>>3)%4],inn=sh.filter(s=>s.in);if(n%8===0)PK.sound('bass',N(c)-24,{at,vel:.34});if(!inn.length){if(n%4===0)PK.sound('pluck',N(c+(n>>2)%2*2)-12,{at,vel:.22});return;}
-  const s=inn[(n*3)%Math.max(4,inn.length)];if(s){const p=N(c+[0,2,4,5,7][s.n%5])+(s.bk?-12:0);PK.note((s.n*5)%16,s.n%2?'pluck':'mallet',p,{at,vel:.34+.2*(st==='won'),color:s.bk?[120,110,160]:[255,240,210]});setTimeout(()=>{s.h=1;note.push({x:s.x,y:s.y-20,t});if(note.length>14)note.shift();},Math.max(0,at-performance.now()));}if(inn.length>5&&n%2===0)PK.sound('hat',0,{at,vel:.12});});
-function enter(s){if(st!=='run')return;s.in=1;s.h=1;const now=performance.now(),c=sh.filter(q=>q.in).length;PK.note((s.n*5)%16,'glass',N(c+2)+12,{vel:.5,color:[255,230,160]});PK.sound('soft',N(c)+0,{at:now+90,dur:.4,vel:.45});if(c===sh.length)won();else if(sh.length-c===1)PK.hint('Just one more.');else if(lv===1&&c===1)PK.hint('It joins the song. Go round <b>behind</b> the rest.');ui();}
+  const s=inn[(n*3)%Math.max(4,inn.length)];if(s){const p=N(c+[0,2,4,5,7][s.n%5])+(s.bk?-12:0);PK.note(n%8===0?gate():null,s.n%2?'pluck':'mallet',p,{at,vel:.34+.2*(st==='won'),color:s.bk?[120,110,160]:[255,240,210]});setTimeout(()=>{s.h=1;note.push({x:s.x,y:s.y-20,t});if(note.length>14)note.shift();},Math.max(0,at-performance.now()));}if(inn.length>5&&n%2===0)PK.sound('hat',0,{at,vel:.12});});
+function enter(s){if(st!=='run')return;s.in=1;s.h=1;const now=performance.now(),c=sh.filter(q=>q.in).length;PK.note(gate(),'glass',N(c+2)+12,{vel:.5,color:[255,230,160]});PK.sound('soft',N(c)+0,{at:now+90,dur:.4,vel:.45});if(c===sh.length)won();else if(sh.length-c===1)PK.hint('Just one more.');else if(lv===1&&c===1)PK.hint('It joins the song. Go round <b>behind</b> the rest.');ui();}
 function won(){st='won';overT=performance.now();PK.listen(false);const g=gen;if(lv>S.best){S.best=lv;db.set(S);}PK.hint('All home with <b>'+Math.ceil(left)+' seconds</b> of light left. Touch for the next field.');setTimeout(()=>{if(g===gen)clk.stop();},6500);[0,2,4,7].forEach((d,i)=>PK.sound('glass',N(d+5),{at:overT+200+i*110,vel:.34}));}
 function lost(){st='over';overT=performance.now();clk.stop();PK.listen(false);[4,2,0].forEach((d,i)=>PK.sound('soft',N(d)-12,{at:overT+i*260,vel:.4,dur:.4}));const n=sh.filter(s=>!s.in).length;PK.hint('Night fell with '+n+' still out. You cleared <b>'+(lv-1)+'</b> '+(lv===2?'field':'fields')+'. Touch to start again.');ui();}
 function step(dt){
   t+=dt;const run=st==='run';if(run){left-=dt;if(left<=0){left=0;lost();}}
   if(tgt&&run){const dx=tgt[0]-dog.x,dy=tgt[1]-dog.y,d=Math.hypot(dx,dy),v=Math.min(430,d*9);if(d>1){dog.vx=dx/d*v;dog.vy=dy/d*v;}else dog.vx=dog.vy=0;}else{dog.vx*=.86;dog.vy*=.86;}dog.x+=dog.vx*dt;dog.y+=dog.vy*dt;if(Math.abs(dog.vx)>15)dog.d=Math.sign(dog.vx);
-  const P=pen,gx0=P.x+P.w/2-P.g/2,gx1=gx0+P.g,by=P.y+P.h;
+  const P=pen,gx0=P.x+P.w/2-P.g/2,gx1=gx0+P.g,by=P.y+P.h;if(hk.length)dogs();
+  if(d2&&run){const dx=d2.t[0]-d2.x,dy=d2.t[1]-d2.y,d=Math.hypot(dx,dy),v=d>1?Math.min(430,d*9)/d:0;d2.vx=dx*v;d2.vy=dy*v;d2.x+=d2.vx*dt;d2.y+=d2.vy*dt;if(Math.abs(d2.vx)>15)d2.d=Math.sign(d2.vx);if(d2.x>P.x-12&&d2.x<P.x+P.w+12&&d2.y<by+14)d2.y=by+14;}
+  if(run&&(wt-=dt)<=0){wt=.35;if(sh.some(s=>!s.in&&Math.abs(s.x-P.x-P.w/2)<P.g/2+20&&s.y<by+80))PK.shiver(180,58);}
   if(dog.x>P.x-12&&dog.x<P.x+P.w+12&&dog.y<by+14)dog.y=by+14;      // 犬は囲いに入れない
   for(const s of sh){
     s.h*=Math.exp(-dt*3);let ax=0,ay=0,mx=26;s.a+=(R()-.5)*dt*5;
     if(s.in){ax+=Math.cos(s.a)*16;ay+=Math.sin(s.a)*16;for(const q of sh)if(q!==s){const dx=s.x-q.x,dy=s.y-q.y,d=Math.hypot(dx,dy)||1;if(d<24){ax+=dx/d*(24-d)*14;ay+=dy/d*(24-d)*14;}}s.vx=(s.vx+ax*dt)*.96;s.vy=(s.vy+ay*dt)*.96;s.x=PK.clamp(s.x+s.vx*dt,P.x+14,P.x+P.w-14);s.y=PK.clamp(s.y+s.vy*dt,P.y+16,by-14);continue;}
     ax+=Math.cos(s.a)*(s.bk?34:14);ay+=Math.sin(s.a)*(s.bk?34:14);
     let cx=0,cy=0,c=0;for(const q of sh)if(q!==s&&!q.in){const dx=s.x-q.x,dy=s.y-q.y,d=Math.hypot(dx,dy)||1;if(d<27){ax+=dx/d*(27-d)*22;ay+=dy/d*(27-d)*22;}else if(d<105){cx+=q.x;cy+=q.y;c++;}}if(c&&!s.bk){ax+=(cx/c-s.x)*.9;ay+=(cy/c-s.y)*.9;}
-    const dx=s.x-dog.x,dy=s.y-dog.y,d=Math.hypot(dx,dy)||1,rr=s.bk?116:108;if(d<rr&&run){const f=(rr-d)/rr;ax+=dx/d*f*900;ay+=dy/d*f*900;mx=40+f*150;if(f>.45&&s.h<.1)s.h=.6;}
+    const dx=s.x-dog.x,dy=s.y-dog.y,d=Math.hypot(dx,dy)||1,rr=s.bk?116:108;if(d<rr&&run){const f=(rr-d)/rr;ax+=dx/d*f*900;ay+=dy/d*f*900;mx=40+f*150;if(f>.45&&s.h<.1)s.h=.6;}if(run)for(const q of hk){const p=q===hk[0]?dog:d2;if(!p)continue;const dx=s.x-p.x,dy=s.y-p.y,d=Math.hypot(dx,dy)||1;if(d<120){const f=(120-d)/120,[wx,wy]=way(s.x,s.y),gx=wx-s.x,gy=wy-s.y,gd=Math.hypot(gx,gy)||1,c=Math.max(0,.3+(dx*gx+dy*gy)/d/gd);if(p===d2){ax+=dx/d*f*800;ay+=dy/d*f*800;}ax+=gx/gd*c*f*520;ay+=gy/gd*c*f*520;mx=Math.max(mx,40+f*150);if(f>.45&&s.h<.1)s.h=.6;}}
     // 囲いの脇と隅に入りこんだら、自分から出てくる
     if(s.y<by+18&&(s.x<gx0||s.x>gx1))ay+=150;{const ex=Math.min(s.x,W-s.x),ey=Math.min(s.y,H-s.y);if(ex<44&&ey<60){ax+=Math.sign(W/2-s.x)*120;ay+=Math.sign(H/2-s.y)*120;}}
     // 門の近くでは、すっと入る
@@ -61,9 +76,9 @@ function step(dt){
 }
 const G=PK.game({title:'HERD',palette:['9ccf86','c4e2a0','6fae70','f2d98a','22402f'],ink:'22402f',hint:'',w:W,h:H,hintRoom:48,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,move,release,step,back,draw,stop(){clk.stop();PK.cut();PK.listen(false);lv=1;level();},led:()=>[6,14,5]});
+  press,move,release,step,back,draw,stop(){clk.stop();PK.cut();PK.listen(false);lv=1;level();},pony:'<b>Raised keys</b> are sheep. Hold one and the dog drives them on, key by key, to the <b>gold</b>.',lift,led});
 $('re').onclick=()=>{clk.stop();PK.cut();PK.listen(false);lv=1;level();};
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clk.stop();PK.cut();if(st==='run'){st='ready';hold=null;tgt=null;PK.listen(false);PK.hint('Paused. Touch to call the dog.');}}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clk.stop();PK.cut();if(st==='run'){st='ready';hold=null;tgt=null;hk=[];d2=null;PK.listen(false);PK.hint('Paused. Touch to call the dog.');}}});
 function ui(){const n=sh.filter(s=>!s.in).length;$('sc').textContent=n;$('b').textContent='sheep out, field '+lv+', best '+S.best;}
 function back(g,v,time){const e=1-left/full,n=e>.74;if(n!==dark){dark=n;$('phone').style.color=n?'#f6f2dc':'';for(const q of $('phone').children)q.style.setProperty('--ink',n?'#f6f2dc':'#22402f');$('toast').style.removeProperty('--ink');}const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,PK.mix('#a9d890','#5d6f8f',e*e));s.addColorStop(1,PK.mix('#86c47c','#4c6a72',e*e));g.fillStyle=s;g.fillRect(0,0,v.W,v.H);}
 function sheep(g,s,time){const v=Math.hypot(s.vx,s.vy),b=Math.abs(Math.sin(s.hop))*Math.min(4,v*.05)+s.h*5*Math.abs(Math.sin(time*12)),w=s.bk?'#4a4560':'#fffaf0',f=s.bk?'#2a2638':'#4a3f45';g.save();g.translate(s.x,s.y);g.fillStyle='#1f402f30';g.beginPath();g.ellipse(2,10,15,5,0,0,7);g.fill();g.scale(s.d*s.sc,s.sc);g.translate(0,-b);
@@ -78,7 +93,7 @@ function draw(g,vw,time){
   g.fillStyle='#d9c48a';g.beginPath();g.roundRect(P.x,P.y,P.w,P.h,8);g.fill();g.fillStyle='#e8d8a4';for(let i=0;i<16;i++)g.fillRect(P.x+8+(i*37%98),P.y+10+(i*23%72),9,2);
   const gx0=P.x+P.w/2-P.g/2,gx1=gx0+P.g,fence=(x0,y0,x1,y1)=>{const L=Math.hypot(x1-x0,y1-y0),n=Math.max(1,Math.round(L/19));g.strokeStyle='#8a5a3c';g.lineWidth=4;g.lineCap='round';for(const o of[-5,-12]){g.beginPath();g.moveTo(x0,y0+o);g.lineTo(x1,y1+o);g.stroke();}for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=y0+(y1-y0)*i/n;g.strokeStyle='#a87149';g.lineWidth=5;g.beginPath();g.moveTo(x,y);g.lineTo(x,y-16);g.stroke();}};
   fence(P.x,P.y+6,P.x+P.w,P.y+6);
-  const L=[...sh.map(s=>({y:s.y,f:()=>sheep(g,s,time)})),{y:dog.y,f:()=>dg(g,time)},{y:by-60,f:()=>{fence(P.x,P.y+6,P.x,by);fence(P.x+P.w,P.y+6,P.x+P.w,by);}},{y:by+1,f:()=>{fence(P.x,by,gx0,by);fence(gx1,by,P.x+P.w,by);}}].sort((a,b)=>a.y-b.y);L.forEach(q=>q.f());
+  const L=[...sh.map(s=>({y:s.y,f:()=>sheep(g,s,time)})),{y:dog.y,f:()=>dg(g,time,dog)},...(d2?[{y:d2.y,f:()=>dg(g,time,d2)}]:[]),{y:by-60,f:()=>{fence(P.x,P.y+6,P.x,by);fence(P.x+P.w,P.y+6,P.x+P.w,by);}},{y:by+1,f:()=>{fence(P.x,by,gx0,by);fence(gx1,by,P.x+P.w,by);}}].sort((a,b)=>a.y-b.y);L.forEach(q=>q.f());
   if(st==='run'&&sh.some(s=>!s.in)){g.fillStyle='#fffaf0';g.globalAlpha=.5+.4*Math.sin(time*4);g.beginPath();const y=by+20+Math.sin(time*4)*3;g.moveTo(P.x+P.w/2,y);g.lineTo(P.x+P.w/2-8,y+10);g.lineTo(P.x+P.w/2+8,y+10);g.fill();g.globalAlpha=1;}
   note=note.filter(p=>{const u=(t-p.t)/1.1;if(u>1)return false;g.globalAlpha=1-u;g.fillStyle='#22402f';const x=p.x+Math.sin(u*6)*5,y=p.y-u*34;g.beginPath();g.ellipse(x,y,4.4,3.3,-.4,0,7);g.fill();g.fillRect(x+2.800,y-12,1.6,12);g.globalAlpha=1;return true;});
   // 暮れていく光と、残りの日
@@ -86,7 +101,7 @@ function draw(g,vw,time){
   if(e>.5){g.fillStyle=`rgba(36,34,84,${(e-.5)*.66})`;g.fillRect(-700,-300,1800,1300);}
   PK.grain(g,W,H,.05);
 }
-function dg(g,time){const v=Math.hypot(dog.vx,dog.vy),b=v>20?Math.abs(Math.sin(time*16))*4:0,wf=t-bark<.25;g.save();g.translate(dog.x,dog.y);g.fillStyle='#1f402f30';g.beginPath();g.ellipse(0,9,17,5,0,0,7);g.fill();if(wf){g.strokeStyle='#fffaf0';g.lineWidth=3;g.globalAlpha=1-(t-bark)*4;g.beginPath();g.arc(0,0,24+(t-bark)*260,0,7);g.stroke();g.globalAlpha=1;}g.scale(dog.d,1);g.translate(0,-b);
+function dg(g,time,dog){const v=Math.hypot(dog.vx,dog.vy),b=v>20?Math.abs(Math.sin(time*16))*4:0,wf=t-bark<.25;g.save();g.translate(dog.x,dog.y);g.fillStyle='#1f402f30';g.beginPath();g.ellipse(0,9,17,5,0,0,7);g.fill();if(wf){g.strokeStyle='#fffaf0';g.lineWidth=3;g.globalAlpha=1-(t-bark)*4;g.beginPath();g.arc(0,0,24+(t-bark)*260,0,7);g.stroke();g.globalAlpha=1;}g.scale(dog.d,1);g.translate(0,-b);
   g.strokeStyle='#2c2a34';g.lineWidth=4;g.lineCap='round';const l=v>20?Math.sin(time*18)*6:0;for(const[x,q]of[[-8,l],[-5,-l],[7,-l],[10,l]]){g.beginPath();g.moveTo(x,3);g.lineTo(x+q,10+b*.5);g.stroke();}g.beginPath();g.moveTo(-12,-3);g.quadraticCurveTo(-21,-6,-22,-14+Math.sin(time*11)*4);g.stroke();
   g.fillStyle='#2c2a34';g.beginPath();g.ellipse(0,-2,14,8,0,0,7);g.fill();g.fillStyle='#fff';g.beginPath();g.ellipse(7,0,6,7,.2,0,7);g.fill();g.fillStyle='#2c2a34';g.beginPath();g.arc(14,-10,8,0,7);g.fill();g.beginPath();g.moveTo(8,-13);g.lineTo(8,-23);g.lineTo(15,-17);g.fill();g.fillStyle='#fff';g.beginPath();g.ellipse(18,-8,6,4,.1,0,7);g.fill();g.fillStyle='#e8503a';g.fillRect(6,-6,8,3);g.fillStyle='#111';g.beginPath();g.arc(23,-9,2,0,7);g.fill();g.fillStyle='#fff';g.beginPath();g.arc(15,-12,2,0,7);g.fill();g.fillStyle='#111';g.beginPath();g.arc(15.5,-12,1.1,0,7);g.fill();if(wf||v>200){g.fillStyle='#ff8a8a';g.beginPath();g.ellipse(20,-3,2.4,3.4,0,0,7);g.fill();}g.restore();}
 level();

@@ -22,6 +22,8 @@
 //   本体では鍵そのものが指を突くので、目をつぶっても当たりが分かる。
 //   魚は8種。1種が "Row, Row, Row Your Boat" の1小節ずつを持ち、全部そろうと輪唱になる。3回続けて逃すと池は静かになる。
 const $=PK.$,db=PK.store('ponkey_fishing_v01');
+//   本体: 魚が寄ると、その鍵が静かに浮く。つつきはコツンと打たれるだけ、食いつくとドンと落ちて震える → 押して合わせる。押さえ続けて巻くあいだ、魚が鍵を押し返す。
+//         また震えたら走る前ぶれで、隣の鍵へ逃げて浮くので、もう片方の手で追って押さえる (大物ほど何度も走る)。離したままだと逃げる。
 // n=名 w=出やすさ s=大きさ(cm) win=合わせられる時間(ms) nib=つつきの最大 c=色 b=持っている小節 [段,8分の長さ]
 const SP=[
  {n:'Rice fish',w:22,s:[3,4],win:1150,nib:1,c:[214,222,190],b:[[0,3],[0,3]]},
@@ -45,15 +47,28 @@ async function pond(){
     const i=pick(),f=i==null?{win:1100,nib:2}:SP[i];cur=i;let k;do{k=Math.random()*16|0;}while(PK.isHeld(k)&&Math.random()<.9);
     spot=k;phase='near';await W(rn(900,1700));if(!live())return;
     for(let j=1+(Math.random()*f.nib|0);j-->0&&phase==='near';){dip[k]=.45;ring[k]=0;PK.note(k,'wood',69,{vel:.22,color:[190,230,225],glow:.35});await W(rn(420,1100));if(!live())return;}
-    if(phase==='near'){phase='bite';dipTo[k]=1;ring[k]=0;PK.note(k,'kick',0,{vel:.55,color:[255,236,190]});PK.sound('pluck',N(2),{vel:.4});await W(f.win);if(!live())return;}
+    if(phase==='near'){phase='bite';dipTo[k]=1;ring[k]=0;PK.note(k,'kick',0,{vel:.55,color:[255,236,190]});PK.sound('pluck',N(2),{vel:.4});const e=performance.now()+f.win;for(let q=1;performance.now()<e-1;q++){if(phase==='bite'&&q>6&&q%4===0)PK.shiver(230,56);await W(Math.min(50,e-performance.now()));}if(!live())return;}
+    while(phase==='reel'){await W(80);if(!live())return;}
     if(phase==='bite'){missed++;dipTo[k]=0;phase='gone';PK.hint(missed>=3?'':'It took the bait and left.');}
     dipTo[k]=0;if(missed>=3){halt();PK.hint('The pond has gone quiet. Touch the water to call the fish back.');return;}
     if(phase==='caught')await W(2600);
   }
 }
-function press(k){
+const RUN=[0,0,1,1,1,2,2,3],dv=s=>/^[dc]\d/.test(s);
+async function reel(k){                                             // 本体だけ: 押さえて巻く
+  const g=gen,live=()=>g===gen&&phase==='reel';let legs=RUN[cur];phase='reel';PK.sound('hush',0,{dur:.4,vel:.4});PK.hint('<b>Hold on</b> and reel it in.');
+  for(;;){let h=0,off=0,need=legs?.7+Math.random()*.7:.9,w=0;
+    while(h<need){await W(50);if(!live())return;if(PK.isHeld(spot)){h+=.05;off=0;if((w+=1)%5===0)PK.sound('wood',52+h*8+(RUN[cur]-legs)*3,{vel:.12});}else if((off+=.05)>1.7){phase='gone';missed=0;PK.sound('hush',0,{dur:.4,vel:.5});PK.hint('The line went slack. <b>Hold</b> the raised key.');return;}}
+    if(!legs--){missed=0;phase='caught';land(spot);return;}
+    for(let i=0;i<3;i++){PK.shiver(170,66);await W(150);if(!live())return;}
+    const x=spot&3,y=spot>>2,n=[x?spot-1:-1,x<3?spot+1:-1,spot-4,spot+4].filter(j=>j>=0&&j<16&&!PK.isHeld(j)),to=n.length?n[Math.random()*n.length|0]:spot;dipTo[spot]=0;spot=to;dipTo[to]=1;ring[to]=0;PK.sound('hush',0,{dur:.25,vel:.4});PK.sound('pluck',N(3+legs),{vel:.3});PK.hint('It <b>runs!</b> Follow it.');}
+}
+function lift(k){if(!run||k!==spot)return 0;return phase==='reel'?(PK.isHeld(k)?2:3):phase==='near'||phase==='bite'?1:0;}
+function press(k,s=''){
   PK.audio();if(song)stopSong();
   if(!run){ring[k]=0;PK.note(k,'glass',N(PK.degOf(k)),{vel:.35,color:[190,235,230],glow:.5});pond();PK.hint(S.n?'Wait for the float to go under, then press it.':'Small nibbles come first. Press when the float goes <b>under</b>.');return;}
+  if(phase==='reel'&&dv(s)){if(k!==spot)PK.sound('wood',50,{vel:.06});return;}
+  if(k===spot&&phase==='bite'&&dv(s)&&PK.live()&&cur!=null){reel(k);return;}
   if(k===spot&&phase==='bite'){phase='caught';missed=0;land(k);return;}
   if(k===spot&&phase==='near'){phase='gone';PK.sound('hush',0,{dur:.3,vel:.5});ring[k]=0;PK.hint('Too soon. That was only a nibble.');return;}
   ring[k]=0;PK.note(k,'glass',N(PK.degOf(k)),{vel:.22,color:[190,235,230],strike:false,glow:.4});
@@ -85,7 +100,8 @@ PK.mount({title:'FISHING',palette:['2c7a80','1f5f70','4c9a88','24505f','0c2228']
   #book{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:8px 0 10px}#book span{transition:transform .2s}#book span.now{transform:translateY(-5px) scale(1.15)}</style>
   <div id="card" aria-live="polite"></div><div id="book"></div>
   <div class="row"><span id="n"></span><button class="pill" id="song" style="color:#0c2228"></button></div>`,
-  down:press,stop(){halt();say();},led:k=>dip[k]>.6?[255,210,120]:[0,5,6]});
+  pony:'A key <b>rises</b> when a fish is near. Wait for the big tug, press, and hold on as it runs.',lift,
+  down:press,stop(){halt();say();},led:k=>k===spot&&phase==='reel'?(PK.isHeld(k)?[120,220,255]:[255,120,40]):dip[k]>.6?[255,210,120]:k===spot&&phase==='near'?[20,60,60]:[0,5,6]});
 $('song').onclick=()=>{PK.audio();if(song){stopSong();say();}else if(!S.f.some(Boolean))PK.hint('No fish, no song yet. Catch one first.');else playSong();};
 function say(){PK.hint(S.n?'Touch the water to start fishing.':'Touch the water. On a PONKEY, rest your fingers on the keys and feel the bite.');}
 function ui(){$('n').textContent=S.f.filter(Boolean).length+' of 8 fish';$('song').textContent=song?'Stop':'Song';$('book').innerHTML=SP.map((f,i)=>`<span class="${show===i?'now':''}" title="${S.f[i]?f.n+' '+S.f[i]+' cm':'?'}">${svg(f.c,S.f[i])}</span>`).join('');}

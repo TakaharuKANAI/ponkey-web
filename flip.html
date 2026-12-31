@@ -21,6 +21,8 @@
 <script>
 // FLIP — パンケーキ焼き。きつね色になったら触ってひっくり返し、もう片面も焼けたら触って皿へ積む。小さいのは早く、大きいのはゆっくり焼け、焼けた瞬間に大きさごとの高さで音が鳴る。
 //   早すぎると破れ、放っておくと焦げる。合わせて3枚だめにしたら終わり。きつね色で続けると点が増える。鍵は16個 = 鉄板の16か所 (いちばん近い1枚)、Space はいちばん焼けた1枚。
+//   本体: きつね色になるとふくらんで、その場所の鍵が浮く (4枚まで)。押し下げると返る・積む。焦げそうになると、その鍵だけが浮いて震える。寝ている鍵を押すと破れる。
+//         2枚が一緒に浮いている時、両手で同時に押すと「2枚返し」で +2。
 const $=PK.$,db=PK.store('ponkey_flip_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,PX=195,PY=222,PR=182,R=Math.random,now=()=>performance.now(),TAU=6.2832,MEL=[60,64,67,72,71,67,64,62,65,69,72,77,76,72,69,67,64,67,72,76,74,71,67,65,69,72,76,79,77,74,72,72];
 let st='ready',P=[],stack=[],sc=0,n=0,lives=3,combo=0,spawn=0,fx=[],t=0,overT=0,b0=0,siz=0,seen={},paused=0,ids=0,sink=0;
@@ -29,27 +31,32 @@ function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;P=[];stack=[];sc=n=c
 function keep(){if(sc>S.best){S.best=sc;db.set(S);}}
 function pour(x,y,r){if(x==null){for(let i=0;i<60;i++){r=26+R()*24;const a=R()*TAU,d=Math.sqrt(R())*(PR-r-14);x=PX+Math.cos(a)*d;y=PY+Math.sin(a)*d;if(P.every(p=>Math.hypot(p.x-x,p.y-y)>p.r+r+9))break;if(i===59)return false;}}
   P.push({x,y,r,c:0,side:0,g:0,f:0,b:Array.from({length:9},()=>[R()*TAU,Math.sqrt(R())*.75,R()]),w:Array.from({length:7},()=>.94+R()*.1),id:ids++,q:0,hop:0});PK.sound('hush',0,{vel:.16,dur:.25});return true;}
+let last=[-1e9,-1,0],bz=0;const key=o=>o.k!=null&&/^[dc]\d/.test(o.id),cell=p=>PK.clamp(Math.round((p.y-87)/90),0,3)*4+PK.clamp(Math.round((p.x-60)/90),0,3);
+function lift(k){if(st!=='run')return 0;const hot=P.some(p=>p.c>1.4&&p.f<=0);let v=0;for(const p of P)if(p.f<=0&&p.c>=.97&&cell(p)===k&&(!hot||p.c>1.4))v=Math.max(v,3+p.c);return v;}
 function press(o){
-  if(st==='over'){if(now()-overT>1300)fresh();return;}if(st==='ready'){st='run';PK.listen(true);if(paused){paused=0;PK.hint('');return;}if(!n){PK.hint('Wait for <b>golden</b>, then touch to flip.');return;}}
-  let p=null;if(o.x==null){if(o.id==='space')p=P.filter(p=>!p.f).sort((a,b)=>b.c-a.c)[0];else{const x=60+(o.k&3)*90,y=87+(o.k>>2)*90;p=P.slice().sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];if(p&&Math.hypot(p.x-x,p.y-y)>70)p=null;}}else{let m=16;for(const q of P){const d=Math.hypot(q.x-o.x,q.y-o.y)-q.r;if(d<m){m=d;p=q;}}}
+  if(st==='over'){if(now()-overT>1300)fresh();return;}if(st==='ready'){st='run';PK.listen(true);if(paused){paused=0;PK.hint('');return;}if(!n){PK.hint(PK.live()?'A key <b>rises</b> when its pancake is golden. Press it down to flip.':'Wait for <b>golden</b>, then touch to flip.');return;}}
+  let p=null;if(o.x==null){if(o.id==='space')p=P.filter(p=>!p.f).sort((a,b)=>b.c-a.c)[0];else{const x=60+(o.k&3)*90,y=87+(o.k>>2)*90;p=key(o)&&P.filter(p=>!p.f&&cell(p)===o.k).sort((a,b)=>b.c-a.c)[0]||null;if(!p)p=P.slice().sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];if(p&&Math.hypot(p.x-x,p.y-y)>70)p=null;}}else{let m=16;for(const q of P){const d=Math.hypot(q.x-o.x,q.y-o.y)-q.r;if(d<m){m=d;p=q;}}}
   if(!p||p.f>0)return;
-  if(p.c<.6){p.hop=1;PK.sound('hush',0,{vel:.12,dur:.05});if(!seen.raw){seen.raw=1;PK.hint('Still runny. Wait for the <b>golden rim</b>.');}return;}
+  if(p.c<.6){p.hop=1;PK.sound('hush',0,{vel:.12,dur:.05});if(!seen.raw){seen.raw=1;PK.hint(key(o)&&PK.live()?'Still runny. Wait until the key <b>rises</b>.':'Still runny. Wait for the <b>golden rim</b>.');}return;}
   if(p.c<.86){spoil(p,'torn');return;}
   const good=p.c>=.97&&p.c<1.4;p.q+=good?1:0;combo=good?combo+1:0;const v=(good?2:1)+(good&&combo>=6?1:0)+(good&&combo>=14?1:0);
+  if(key(o)&&good){const n=now();if(n-last[0]<180&&last[1]!==o.k){sc+=2;fx.push({x:p.x,y:p.y-p.r-24,l:1.3,s:'together +2',c:'#ffffff'});PK.sound('glass',84,{vel:.24});PK.sound('glass',91,{vel:.2,at:n+70});last=[-1e9,-1];}else last=[n,o.k];}
   if(!p.side){p.side=1;p.f=1;p.c1=p.c;p.c=0;p.g=0;PK.sound('hush',0,{vel:.3,dur:.12});PK.sound('mallet',pitch(p.r)-12,{vel:.3});if(!seen.fl){seen.fl=1;PK.hint('Golden again? Touch to put it on the <b>stack</b>.');}}
-  else{P.splice(P.indexOf(p),1);stack.push({r:p.r,c:(p.c+p.c1)/2,x:(R()-.5)*9,from:[p.x,p.y],u:0,q:p.q});if(stack.length>14)stack.shift();const m=MEL[n%32]+(n%64>31?5:0);n++;sink=1;PK.note((n*5)%16,'mallet',m,{vel:.46,color:PK.rgb('#ffb84a')});PK.sound('soft',m-12,{vel:.22,dur:.4});if(p.q===2){PK.sound('glass',m+12,{vel:.2,at:now()+90});PK.sound('glass',m+19,{vel:.16,at:now()+170});}if(n%10===0){[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{vel:.24,at:now()+200+i*80}));PK.hint('<b>'+n+' high.</b>'+(n===10?' Listen: each size has its own <b>ready note</b>.':''));}else if(seen.fl===1){seen.fl=2;PK.hint('');}}
+  else{P.splice(P.indexOf(p),1);stack.push({r:p.r,c:(p.c+p.c1)/2,x:(R()-.5)*9,from:[p.x,p.y],u:0,q:p.q});if(stack.length>14)stack.shift();const m=MEL[n%32]+(n%64>31?5:0);n++;sink=1;PK.note(cell(p),'mallet',m,{vel:.46,color:PK.rgb('#ffb84a')});PK.sound('soft',m-12,{vel:.22,dur:.4});if(p.q===2){PK.sound('glass',m+12,{vel:.2,at:now()+90});PK.sound('glass',m+19,{vel:.16,at:now()+170});}if(n%10===0){[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{vel:.24,at:now()+200+i*80}));PK.hint('<b>'+n+' high.</b>'+(n===10?' Listen: each size has its own <b>ready note</b>.':''));}else if(seen.fl===1){seen.fl=2;PK.hint('');}}
   sc+=v;fx.push({x:p.x,y:p.y-p.r,l:1,s:good?(v>2?'golden +'+v:'+2'):p.c1>1.4||p.c>1.4?'dark +1':'pale +1',c:good?'#ffe08a':'#ffffff'});ui();}
 function spoil(p,w){const i=P.indexOf(p);if(i>=0)P.splice(i,1);lives--;combo=0;PK.sound('buzz',w==='torn'?52:44,{vel:.16});PK.sound('kick',0,{vel:.25});for(let j=0;j<12;j++)fx.push({x:p.x+(R()-.5)*p.r,y:p.y+(R()-.5)*p.r,vx:(R()-.5)*(w==='torn'?160:30),vy:w==='torn'?-R()*120:-40-R()*50,l:1.3,rr:w==='torn'?5:9+R()*8,c:w==='torn'?'#f4dca8':'#5a5058'});if(lives<=0){over();return;}PK.hint(w==='torn'?'<b>Torn.</b> Too early.':'<b>Burnt.</b> Listen for the ready note.');ui();}
 function over(){st='over';overT=now();PK.listen(false);keep();const rec=sc>b0;[7,4,2,0].forEach((d,i)=>PK.sound('mallet',60+d,{at:overT+200+i*140,vel:.32}));PK.hint('Kitchen closed. <b>'+n+(n===1?' pancake':' pancakes')+'</b>, '+sc+' points.'+(rec?' Your best yet.':'')+' Touch to cook again.');ui();}
 function step(dt){
   t+=dt;sink*=Math.exp(-dt*5);for(const f of fx){f.l-=dt*1.2;if(f.s)f.y-=dt*30;else{f.x+=f.vx*dt;f.y+=f.vy*dt;}}fx=fx.filter(f=>f.l>0);for(const s of stack)s.u=Math.min(1,s.u+dt*3.2);if(st!=='run')return;
   spawn-=dt;if(spawn<=0){const mx=n<3?2:n<10?3:n<24?4:n<45?5:6;if(P.length<mx&&pour())spawn=Math.max(.45,1.7-n*.022)*(.7+R()*.6);else spawn=.25;}
+  if((bz-=dt)<=0){bz=.22;if(P.some(p=>p.c>1.4&&p.f<=0))PK.shiver(240,64);}
   siz-=dt;if(siz<=0&&P.length){siz=.16+R()*.12;PK.sound('hat',0,{vel:.03+P.length*.008});}
-  for(const p of P.slice()){p.hop*=Math.exp(-dt*8);if(p.f>0){p.f=Math.max(0,p.f-dt*2.6);continue;}p.c+=dt*speed()/(3.3*(p.r/38));if(p.c>=.97&&!p.g){p.g=1;PK.note(((p.x/98|0)&3)+Math.min(3,Math.max(0,(p.y-42)/90|0))*4,'pluck',pitch(p.r),{vel:.34,color:PK.rgb('#ffd04a')});}if(p.c>1.4&&p.g<2){p.g=2;PK.sound('pluck',pitch(p.r)+1,{vel:.3});}if(R()<dt*(p.c>1.4?9:1.2))fx.push({x:p.x+(R()-.5)*p.r,y:p.y-p.r*.4,vx:(R()-.5)*8,vy:-26-R()*20,l:.9,rr:4+R()*5,c:p.c>1.4?'#6a6068':'#ffffff'});if(p.c>=1.72)spoil(p,'burnt');if(st!=='run')return;}
+  for(const p of P.slice()){p.hop*=Math.exp(-dt*8);if(p.f>0){p.f=Math.max(0,p.f-dt*2.6);continue;}p.c+=dt*speed()/(3.3*(p.r/38));if(p.c>=.97&&!p.g){p.g=1;PK.note(cell(p),'pluck',pitch(p.r),{vel:.34,color:PK.rgb('#ffd04a')});}if(p.c>1.4&&p.g<2){p.g=2;PK.sound('pluck',pitch(p.r)+1,{vel:.3});}if(R()<dt*(p.c>1.4?9:1.2))fx.push({x:p.x+(R()-.5)*p.r,y:p.y-p.r*.4,vx:(R()-.5)*8,vy:-26-R()*20,l:.9,rr:4+R()*5,c:p.c>1.4?'#6a6068':'#ffffff'});if(p.c>=1.72)spoil(p,'burnt');if(st!=='run')return;}
 }
 const G=PK.game({title:'FLIP',palette:['f0a83c','fff0c8','b0602a','ff6f5a','4a2a1a'],ink:'4a2a1a',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#ffd98a');s.addColorStop(1,'#f0a04a');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},led:k=>{const x=60+(k&3)*90,y=87+(k>>2)*90,p=P.find(p=>Math.hypot(p.x-x,p.y-y)<52);return p?(p.c>1.4?[34,4,0]:p.c>=.97?[34,24,4]:[7,6,4]):null;}});
+  pony:'A key <b>puffs up</b> when its pancake is golden. Press it down. Trembling means hurry!',lift,
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#ffd98a');s.addColorStop(1,'#f0a04a');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},led:k=>{const p=P.filter(p=>cell(p)===k).sort((a,b)=>b.c-a.c)[0];return p?(p.f>0?[40,40,40]:p.c>1.4?[230,20,0]:p.c>=.97?[220,140,10]:[16+p.c*24,16+p.c*12,8]):null;}});
 $('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){st='ready';paused=1;PK.cut();PK.listen(false);keep();PK.hint('The stove is off. Touch to light it again.');}});
 function ui(){$('sc').textContent=sc;$('b').textContent='♥'.repeat(Math.max(0,lives))+'  best '+Math.max(S.best,sc);$('b').setAttribute('aria-label',lives+' chances left, best '+Math.max(S.best,sc));}
 const tone=c=>c<.6?PK.mix('#fff2cc','#fbe0a0',c/.6):c<.97?PK.mix('#fbe0a0','#f2b455',(c-.6)/.37):c<1.4?PK.mix('#eda640','#d98a34',(c-.97)/.43):PK.mix('#a8602a','#3a2420',Math.min(1,(c-1.4)/.32));

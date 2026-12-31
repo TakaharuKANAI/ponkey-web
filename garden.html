@@ -21,6 +21,8 @@
 // GARDEN — 鍵に種をまくと、芽 → つぼみ → 花と育ち、咲いているあいだだけ自分のリズムで歌う。
 // 咲き終わると綿毛になって、となりの空いた鍵へ種を飛ばす。だから、放っておいても庭が移り変わり、曲も変わり続ける。
 //   空の鍵をタップ = 種をまく / 育ち途中をタップ = 水をやる (1段すすむ) / 花をタップ = 摘む (歌って、種を2つ飛ばす)
+//   本体: 散るころの花と綿毛の鍵が浮く。押さえると鍵が押し返し (息をためる)、離すと種が飛ぶ。長く押さえるほど遠くの空いた鍵まで届き、着いた鍵が順に打たれる。放っておくと綿毛は消える。
+//         咲いている花を両手で2つ一緒に押さえると、近くの空いた鍵に新しい種類の花が芽を出す。
 // 1歩 = 1小節。300回の試算で全滅しない育ち方 (life 5・sow .7)。減りすぎたら必ず飛ばし、混みすぎたら控える。
 const BPM=84,E8=60000/BPM/2,BAR=E8*8,LIFE=5;
 const COL=[[255,112,92],[255,176,60],[255,222,96],[250,140,190],[176,120,255],[110,160,255],[96,214,190],[255,250,232]];
@@ -35,23 +37,33 @@ function spread(k,n){const e=nb(k).filter(j=>!g[j]);let c=0;while(n-->0&&e.lengt
 let night=0;
 const tune=d=>(night>.5?NIGHT:DAY)(d);
 
+const hd={},dv=s=>/^[dc]\d/.test(s),ms=()=>performance.now();let fly=0,shk=0;
+function lift(k){const p=g[k],s=stage(p);if(s<4||p.a>90)return 0;return PK.isHeld(k)?2:s===5?4:p.a>=2+p.L?1:0;}
+function hold(k,s){const p=g[k];hd[s]={k,p,t:ms()};PK.note(k,'glass',tune(PK.degOf(k)),{vel:.35,color:COL[p.s],strike:false});
+  const o=Object.values(hd).find(q=>q.k!==k&&!q.x&&stage(q.p)===4&&g[q.k]===q.p);if(o&&stage(p)===4){const e=[...nb(k),...nb(o.k)].filter(j=>!g[j]);if(!e.length)return;o.x=hd[s].x=1;const j=e.sort((a,b)=>dist(a,k)+dist(a,o.k)-dist(b,k)-dist(b,o.k))[0];sow(j,(p.s+o.p.s+3)&7);g[j].a=1;[0,2,4].forEach((x,i)=>PK.note(i===1?j:null,'glass',tune(Math.min(15,PK.degOf(j)+x))+12,{at:ms()+120+i*90,vel:.4,color:COL[g[j].s]}));save();}}
+const dist=(a,b)=>Math.hypot((a&3)-(b&3),(a>>2)-(b>>2));
+function blow(s,cancel){const q=hd[s];if(!q)return;delete hd[s];if(cancel||q.x||g[q.k]!==q.p||q.p.a>90)return;const w=ms()-q.t,far=1+Math.min(3.3,w/450),n=w<300?2:w<900?3:4;      // 長いほど遠く、たくさん
+  const e=[...Array(16).keys()].filter(j=>!g[j]&&dist(j,q.k)<=far+.05).sort((a,b)=>dist(b,q.k)-dist(a,q.k)).slice(0,n).reverse();e.forEach((j,i)=>{sow(j,Math.random()<.7?q.p.s:null);PK.note(j,'wood',72+i*3,{at:ms()+140+dist(j,q.k)*130,vel:.35,color:COL[g[j].s]});});
+  [0,2,4].forEach((x,i)=>PK.note(i?null:q.k,'glass',tune(Math.min(15,PK.degOf(q.k)+x)),{at:ms()+i*90,vel:.5,color:COL[q.p.s]}));q.p.a=99;q.p.sp=1;fly++;save();}
+setInterval(()=>{const t=ms();for(const s in hd){const q=hd[s];if(g[q.k]!==q.p){delete hd[s];continue;}if(t-q.t>600&&t-shk>360&&!q.x){shk=t;PK.shiver(180,50+Math.min(20,(t-q.t)/90));}}},60);
 PK.mount({title:'GARDEN',palette:['dfe9c6','ffe39a','b9dcea','f6c9cc','20301f'],
   hint:'Tap a key to plant a seed. Flowers sing, then scatter seeds of their own.',
   foot:`<div class="row"><span id="stat" aria-live="off"></span><div style="display:flex;gap:22px"><button class="txt" id="clear">Clear</button><button class="pill" id="scatter">Scatter seeds</button></div></div>`,
-  down(k){const p=g[k],st=stage(p),d=PK.degOf(k);
+  pony:'<b>Raised keys</b> are ready to scatter. Hold, then let go. The longer, the farther they fly.',lift,up(k,s,c){blow(s,c);},
+  down(k,s){const p=g[k],st=stage(p),d=PK.degOf(k);if(st>=4&&dv(s)&&PK.live()){if(p.a<90)hold(k,s);return;}
     if(!st){sow(k);PK.note(k,'wood',76,{vel:.4,color:COL[g[k].s],strike:false,glow:.5});}
     else if(st<4){p.a=Math.floor(p.a)+1;PK.note(k,'mallet',tune(d)+12,{vel:.4,color:[150,220,255],glow:.7});}
     else{[0,2,4].forEach((x,i)=>PK.note(i?null:k,'glass',tune(Math.min(15,d+x)),{at:performance.now()+i*90,vel:.6,color:COL[p.s]}));spread(k,2);p.a=99;}
     save();},
-  stop(){PK.cut();g.fill(null);save();},
-  led:k=>{const st=stage(g[k]);return st?COL[g[k].s].map(v=>v*[0,.03,.06,.1,.2,.05][st]):null;}});
+  stop(){for(const s in hd)delete hd[s];PK.cut();g.fill(null);save();},
+  led:k=>{const st=stage(g[k]);if(lift(k))return PK.isHeld(k)?[200,200,180]:st===5?[120,120,110]:COL[g[k].s].map(v=>v*.35);return st?COL[g[k].s].map(v=>v*[0,.03,.06,.1,.2,.05][st]):null;}});
 const save=()=>{PK.listen(g.some(Boolean));db.set({g:g.map(p=>p&&[Math.min(p.a,9),p.L,p.s])});};
 const old=db.get({}).g;
 if(Array.isArray(old)&&old.length===16&&old.some(Boolean))old.forEach((p,k)=>{if(Array.isArray(p)&&p.every(Number.isFinite))g[k]={a:p[0],L:p[1],s:p[2]&7};});
 else [[5,3],[6,0],[9,2]].forEach(([k,s],i)=>{sow(k,s);g[k].a=2+i*.5;});
 function grow(){                                // 1小節ごと
   const n=g.filter(Boolean).length,p1=n<=2?1:n>=12?.3:.7,sp=[];
-  for(let k=0;k<16;k++){const p=g[k];if(!p)continue;p.a++;
+  for(let k=0;k<16;k++){const p=g[k];if(!p)continue;if(p.a<90&&Object.values(hd).some(q=>q.p===p))continue;p.a++;
     if(p.a>2&&nb(k).filter(j=>g[j]).length>=3)p.a+=.5;                // 混みあうと早く終わる
     if(stage(p)===5&&!p.sp){p.sp=1;sp.push([k,(Math.random()<p1?1:0)+(Math.random()<p1?1:0)]);}
     if(p.a>=3+p.L+2)g[k]=null;}

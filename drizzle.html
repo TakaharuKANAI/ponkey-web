@@ -21,6 +21,8 @@
 <script>
 // DRIZZLE — 指で葉っぱを描くと、雨つぶが跳ねて鳴る。短い葉は高い音、長い葉は低い音。
 //   雨は雲から拍に合わせて落ちるので、葉の置き方がそのままくり返しの曲になる。葉は触って引くと動き、短く触ると消える。
+//   本体: 16鍵 = 庭の16の場所。しずくが次に落ちる葉の鍵が浮く。押さえると葉がしずくを受けとめ (鍵が押し返す)、離すとほかの葉へ投げ上げる。もう片方の手で次を受ける。
+//         葉の無い鍵を長く押さえると葉が生え、長いほど大きく (低く) なる。葉を押さえたまま空いた鍵を押すと、葉がそこへ移る。
 const $=PK.$,db=PK.store('ponkey_drizzle_v01'),S=db.get({l:null,c:null});
 const W=390,H=600,N=PK.scale(50,[0,2,4,7,9]),COL=['#e0564a','#ef9a3a','#5fa24a','#2f8f86','#4c74c9','#9a5fc0'],GR=430,BEAT=300,MAXL=14,R=5;
 const ok=l=>Array.isArray(l)&&l.length===4&&l.every(Number.isFinite);
@@ -31,31 +33,46 @@ const deg=l=>Math.round(PK.clamp(1-(Math.hypot(l.x2-l.x1,l.y2-l.y1)-30)/190,0,1)
 const hue=l=>COL[deg(l)%6];
 const clk=PK.clock(()=>BEAT,(n,at)=>{const c=n%8===0?0:n%8===3?1:n%8===6?(n>>3)%2:-1;if(c>=0)setTimeout(()=>{if(run)drops.push({x:clouds[c].x,y:92,vx:0,vy:30,n:0,id:Math.random(),c,last:null,lt:0});clouds[c].h=1;},Math.max(0,at-performance.now()));if(n%16===0)PK.sound('bass',[38,43,45,38][(n>>4)%4],{at,vel:.34});});
 function begin(){if(run)return;run=true;clk.start(100);PK.listen(true);ui();}
-function halt(){run=false;clk.stop();drops=[];PK.cut();PK.listen(false);ui();}
+function halt(){run=false;hk={};for(const l of leaves){l.hd=0;l.cup=null;l.nx=9;}clk.stop();drops=[];PK.cut();PK.listen(false);ui();}
 const dist=(l,x,y)=>{const dx=l.x2-l.x1,dy=l.y2-l.y1,u=PK.clamp(((x-l.x1)*dx+(y-l.y1)*dy)/(dx*dx+dy*dy||1),0,1);return{d:Math.hypot(x-l.x1-dx*u,y-l.y1-dy*u),u};};
+// ── 本体の鍵 (id が d か c + 番号)
+let hk={},pt=0,mv=-9,TT=0;const key=o=>o.k!=null&&/^[dc]\d/.test(o.id),cell=(x,y)=>PK.clamp((y-120)/114|0,0,3)*4+PK.clamp(x/97.5|0,0,3),lc=l=>cell((l.x1+l.x2)/2,(l.y1+l.y2)/2),mid=l=>[(l.x1+l.x2)/2,(l.y1+l.y2)/2],kx=k=>49+(k&3)*97.5,ky=k=>177+(k>>2)*114;
+function sprout(k,t){const L=PK.clamp(34+(t-.35)*130,34,190),s=(k&3)<2?.22:-.22,cx=PK.clamp(kx(k),L*.49+6,W-L*.49-6),y=ky(k);return{x1:cx-L*.488,y1:y-L*.5*s,x2:cx+L*.488,y2:y+L*.5*s,h:.4,b:0};}      // 庭の内側へ傾いて生える
+function kdown(o){begin();const L=leaves.filter(l=>lc(l)===o.k);if(L.length){hk[o.id]={k:o.k,L};for(const l of L){l.hd=1;l.b=5;}PK.sound('pluck',N(deg(L[0])+2),{vel:.13});return;}
+  const w=Object.values(hk).find(q=>q.L&&q.L.length&&!q.L.some(l=>l.cup));if(w){const l=w.L.pop(),m=mid(l),dx=PK.clamp(kx(o.k)-m[0],4-Math.min(l.x1,l.x2),W-4-Math.max(l.x1,l.x2)),dy=PK.clamp(ky(o.k)-m[1],120-Math.min(l.y1,l.y2),H-24-Math.max(l.y1,l.y2));l.x1+=dx;l.x2+=dx;l.y1+=dy;l.y2+=dy;l.hd=0;l.h=1;l.b=4;PK.note(o.k,'mallet',N(deg(l)+2),{vel:.35,color:PK.rgb(hue(l))});save();return;}
+  hk[o.id]={k:o.k,t:0};PK.sound('wood',64,{vel:.1});}
+function kup(o){const q=hk[o.id];if(!q)return;delete hk[o.id];if(q.L){for(const l of q.L)l.hd=Object.values(hk).some(p=>p.L&&p.L.includes(l))?1:0;return;}if(q.t>=.35){if(leaves.length>=MAXL)leaves.shift();const l=sprout(q.k,q.t);l.h=1;l.b=3;leaves.push(l);PK.sound('mallet',N(deg(l)+2),{vel:.4});save();}}
+function toss(d,l){const m=mid(l);let g=null;for(const q of leaves)if(q!==l&&!q.cup&&(!g||(q.lp||0)<(g.lp||0)))g=q;l.cup=d.cup=null;l.b=-7;d.last=l;d.lt=0;d.slow=0;if(!g){d.vy=-260;return;}const[x,y]=mid(g),ap=Math.max(96,Math.min(m[1],y)-80),vy=Math.sqrt(2*GR*Math.max(20,d.y-ap)),T=vy/GR+Math.sqrt(2*Math.max(20,y-10-ap)/GR);d.vy=-vy;d.vx=(x-d.x)/T;d.tg=g;g.lp=TT;PK.sound('hush',0,{vel:.12,dur:.12});}      // いちばん長く鳴っていない葉へ
+function look(){for(const l of leaves)l.nx=9;for(const d of drops){if(d.cup)continue;let x=d.x,y=d.y,vx=d.vx,vy=d.vy;for(let t=0;t<.9;t+=.025){vy+=GR*.025;x+=vx*.025;y+=vy*.025;const l=d.tg&&leaves.includes(d.tg)?(dist(d.tg,x,y).d<R+9?d.tg:null):leaves.find(l=>dist(l,x,y).d<R+7);if(l){if(l===d.last&&d.lt+t<.1)continue;l.nx=Math.min(l.nx,t);break;}if(y>H)break;}}}
+function lift(k){if(!run)return 0;for(const i in hk)if(hk[i].k===k&&hk[i].t>.35)return 2;let v=0;for(const l of leaves)if(lc(l)===k){if(l.cup)return 2;if(l.nx<.9)v=Math.max(v,l.nx<.45?3:1);}return v;}
+function led(k){for(const i in hk)if(hk[i].k===k&&hk[i].t>.35)return PK.rgb(hue(sprout(k,hk[i].t))).map(v=>v*.6);const l=leaves.find(l=>lc(l)===k);return l?PK.rgb(hue(l)).map(v=>v*(l.cup?.7:l.nx<.9?.4:.12)):[0,3,5];}
 function press(o){
+  if(key(o)){kdown(o);return;}
   if(o.k!=null){const l=leaves[o.k%Math.max(1,leaves.length)];if(l){l.h=1;l.b=4;PK.sound('mallet',N(deg(l)+2),{vel:.7});}return;}
   begin();if(dr)return;const c=clouds.find(c=>Math.abs(c.x-o.x)<44&&o.y<112);if(c){dr={id:o.id,c,dx:c.x-o.x};return;}
   let l=null,b=17;for(const q of leaves){const d=dist(q,o.x,o.y).d;if(d<b){b=d;l=q;}}moved=0;
   if(l)dr={id:o.id,l,x:o.x,y:o.y,o:{...l}};else dr={id:o.id,n:1,x1:o.x,y1:PK.clamp(o.y,120,H-24),x2:o.x,y2:PK.clamp(o.y,120,H-24)};
 }
 function move(o){if(!dr||dr.id!==o.id)return;const x=PK.clamp(o.x,4,W-4),y=PK.clamp(o.y,120,H-24);if(dr.c)dr.c.x=PK.clamp(o.x+dr.dx,40,W-40);else if(dr.l){const dx=o.x-dr.x,dy=o.y-dr.y;moved=Math.max(moved,Math.hypot(dx,dy));if(moved>6){const q=dr.o,ax=PK.clamp(dx,4-Math.min(q.x1,q.x2),W-4-Math.max(q.x1,q.x2)),ay=PK.clamp(dy,120-Math.min(q.y1,q.y2),H-24-Math.max(q.y1,q.y2));Object.assign(dr.l,{x1:q.x1+ax,x2:q.x2+ax,y1:q.y1+ay,y2:q.y2+ay});}}else{dr.x2=x;dr.y2=y;const d=Math.hypot(x-dr.x1,y-dr.y1);if(d>230){dr.x2=dr.x1+(x-dr.x1)/d*230;dr.y2=dr.y1+(y-dr.y1)/d*230;}}}
-function release(o){if(!dr||dr.id!==o.id)return;const d=dr;dr=null;if(d.l){if(moved<=6){leaves.splice(leaves.indexOf(d.l),1);PK.sound('wood',64,{vel:.3});for(let i=0;i<8;i++)splash.push({x:(d.l.x1+d.l.x2)/2,y:(d.l.y1+d.l.y2)/2,vx:(Math.random()-.5)*160,vy:-Math.random()*120,l:1,c:hue(d.l)});}}
+function release(o){if(key(o)){kup(o);return;}if(!dr||dr.id!==o.id)return;const d=dr;dr=null;if(d.l){if(moved<=6){leaves.splice(leaves.indexOf(d.l),1);PK.sound('wood',64,{vel:.3});for(let i=0;i<8;i++)splash.push({x:(d.l.x1+d.l.x2)/2,y:(d.l.y1+d.l.y2)/2,vx:(Math.random()-.5)*160,vy:-Math.random()*120,l:1,c:hue(d.l)});}}
   else if(d.n){const L=Math.hypot(d.x2-d.x1,d.y2-d.y1);if(L>=24){if(leaves.length>=MAXL){PK.msg('That is all the leaves this garden can hold.');return;}const l=d.x1<=d.x2?{x1:d.x1,y1:d.y1,x2:d.x2,y2:d.y2}:{x1:d.x2,y1:d.y2,x2:d.x1,y2:d.y1};l.h=1;l.b=3;leaves.push(l);PK.sound('mallet',N(deg(l)+2),{vel:.4});if(leaves.length===5)PK.hint('Short leaves sing high, long ones low. Tap a leaf to remove it.');}}save();}
 function step(dt){
+  TT+=dt;for(const i in hk){const q=hk[i];if(q.t!=null){const a=deg(sprout(q.k,q.t));q.t+=dt;if(q.t>.35&&q.t<1.6&&deg(sprout(q.k,q.t))!==a)PK.sound("pluck",N(a+1),{vel:.1});}}if((pt-=dt)<=0){pt=.06;if(PK.live())look();}
   for(const l of leaves){l.h*=Math.exp(-dt*4);l.b*=Math.exp(-dt*5);}for(const c of clouds)c.h*=Math.exp(-dt*5);
   drops=drops.filter(d=>{
+    if(d.cup){const l=d.cup;if(leaves.includes(l)){const m=mid(l);d.x+=(m[0]-d.x)*Math.min(1,dt*14);d.y=m[1]-R-1+(l.b||0)*.2;d.vx=d.vy=0;d.ct+=dt;if(d.ct>2.6&&(d.ct*3|0)!==((d.ct-dt)*3|0))PK.shiver(160,60);if(l.hd&&d.ct<4)return true;toss(d,l);return true;}d.cup=null;}
     d.vy+=GR*dt;const sp=Math.hypot(d.vx,d.vy);if(sp>620){d.vx*=620/sp;d.vy*=620/sp;}d.x+=d.vx*dt;d.y+=d.vy*dt;d.lt+=dt;
-    for(const l of leaves){const q=dist(l,d.x,d.y);if(q.d>=R+3)continue;const dx=l.x2-l.x1,dy=l.y2-l.y1,L=Math.hypot(dx,dy)||1;let nx=dy/L,ny=-dx/L;if(ny>0){nx=-nx;ny=-ny;}const side=(d.x-l.x1)*nx+(d.y-l.y1)*ny;if(side<0){nx=-nx;ny=-ny;}const v=d.vx*nx+d.vy*ny;const px=l.x1+dx*q.u,py=l.y1+dy*q.u;d.x=px+nx*(R+3);d.y=py+ny*(R+3);if(v>=0)continue;d.vx-=1.80*v*nx;d.vy-=1.80*v*ny;d.vx*=.995;
-      if(-v>46&&!(d.last===l&&d.lt<.07)){d.last=l;d.lt=0;d.n++;l.h=1;l.b=PK.clamp(-v/42,2,9);const k=deg(l)+2,vel=PK.clamp(-v/430,.22,.9)*(d.n>5?.7:1);PK.note((k*3+leaves.indexOf(l))%16,d.c?'pluck':'mallet',N(k),{vel,color:PK.rgb(hue(l))});if(d.n===1)PK.sound('glass',N(k)+12,{vel:.10});for(let i=0;i<4;i++)splash.push({x:d.x,y:d.y,vx:(Math.random()-.5)*110+nx*40,vy:ny*70-Math.random()*60,l:.7,c:'#ffffff'});}
+    for(const l of leaves){if(d.tg&&d.tg!==l&&d.lt<2&&leaves.includes(d.tg))continue;const q=dist(l,d.x,d.y);if(q.d>=R+3)continue;if(d.tg)d.tg=null;const dx=l.x2-l.x1,dy=l.y2-l.y1,L=Math.hypot(dx,dy)||1;let nx=dy/L,ny=-dx/L;if(ny>0){nx=-nx;ny=-ny;}const side=(d.x-l.x1)*nx+(d.y-l.y1)*ny;if(side<0){nx=-nx;ny=-ny;}const v=d.vx*nx+d.vy*ny;const px=l.x1+dx*q.u,py=l.y1+dy*q.u;d.x=px+nx*(R+3);d.y=py+ny*(R+3);if(v>=0)continue;if(l.hd&&!l.cup&&!(d.last===l&&d.lt<.2)){l.cup=d;d.cup=l;d.ct=0;d.n++;l.lp=TT;l.h=1;l.b=6;PK.note(lc(l),d.c?'pluck':'mallet',N(deg(l)+2),{vel:.7,color:PK.rgb(hue(l))});return true;}d.vx-=1.80*v*nx;d.vy-=1.80*v*ny;d.vx*=.995;
+      if(-v>46&&!(d.last===l&&d.lt<.07)){d.last=l;d.lt=0;d.n++;l.h=1;l.b=PK.clamp(-v/42,2,9);const k=deg(l)+2,vel=PK.clamp(-v/430,.22,.9)*(d.n>5?.7:1);l.lp=TT;const hot=TT-(l.sk||-9)>.8;if(hot)l.sk=TT;PK.note(lc(l),d.c?'pluck':'mallet',N(k),{strike:hot,vel,color:PK.rgb(hue(l))});if(d.n===1)PK.sound('glass',N(k)+12,{vel:.10});for(let i=0;i<4;i++)splash.push({x:d.x,y:d.y,vx:(Math.random()-.5)*110+nx*40,vy:ny*70-Math.random()*60,l:.7,c:'#ffffff'});}
       else if(-v<=46)d.slow=(d.slow||0)+dt;}
     if(d.y>H-14){pud.push({x:d.x,t:performance.now()});if(pud.length>14)pud.shift();PK.sound('wood',52+(d.x/80|0),{vel:.07});return false;}
     return d.x>-20&&d.x<W+20&&(d.slow||0)<2.5&&d.n<40;});
-  if(drops.length>12)drops.shift();
+  if(drops.length>12){const d=drops.shift();if(d.cup)d.cup.cup=null;}
   splash=splash.filter(p=>{p.vy+=420*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.l-=dt*1.7;return p.l>0;});
 }
 const G=PK.game({title:'DRIZZLE',palette:['bfd6d2','dfe9e2','9fc0c0','8fb0b4','1f3a3c'],ink:'1f3a3c',hint:'Draw a leaf with your finger, and the rain will play it. Drag the clouds, too.',w:W,h:H,hintRoom:40,
   foot:`<div class="row"><span id="n" style="font-size:12px"></span><div style="display:flex;gap:20px"><button class="txt" id="cl">Clear</button><button class="pill" id="go" style="background:#1f3a3c;color:#eef7f3"></button></div></div>`,
+  pony:'A <b>raised key</b> is where a drop will land. Hold to catch it, let go to throw it on.',lift,led,
   press,move,release,step,back,draw,stop(){halt();}});
 $('go').onclick=()=>{PK.audio();run?halt():begin();};$('cl').onclick=()=>{leaves=[];save();ui();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&run){halt();}});
@@ -73,6 +90,7 @@ function draw(g,v,time){
   // 水たまり
   g.fillStyle='#8fb6b8';g.beginPath();g.ellipse(195,H-4,220,16,0,0,7);g.fill();g.fillStyle='#ffffff30';g.beginPath();g.ellipse(170,H-8,130,6,0,0,7);g.fill();for(const p of pud){const e=(now-p.t)/900;if(e>1)continue;g.strokeStyle='#ffffff';g.globalAlpha=1-e;g.lineWidth=1.6;g.beginPath();g.ellipse(p.x,H-7,5+e*34,1.5+e*7,0,0,7);g.stroke();}g.globalAlpha=1;
   for(const l of leaves)leaf(g,l,hue(l));if(dr&&dr.n){const l=dr.x1<=dr.x2?dr:{x1:dr.x2,y1:dr.y2,x2:dr.x1,y2:dr.y1};if(Math.hypot(dr.x2-dr.x1,dr.y2-dr.y1)>6)leaf(g,{...l,h:0,b:0},hue(dr),.72);}
+  for(const i in hk)if(hk[i].t>.35){const l=sprout(hk[i].k,hk[i].t);leaf(g,l,hue(l),.72);}
   for(const d of drops){const a=Math.atan2(d.vy,d.vx),s=Math.min(1.5,1+Math.hypot(d.vx,d.vy)/900);g.save();g.translate(d.x,d.y);g.rotate(a);g.scale(s,1/s);g.fillStyle=d.c?'#3f7fc4':'#2f9fb8';g.beginPath();g.arc(0,0,R+1.5,-1.57,1.57);g.lineTo(-(R+7),0);g.closePath();g.fill();g.restore();g.fillStyle='#ffffffcc';g.beginPath();g.arc(d.x-1.5,d.y-2,1.7,0,7);g.fill();}
   for(const p of splash){g.globalAlpha=p.l;g.fillStyle=p.c;g.beginPath();g.arc(p.x,p.y,1.8,0,7);g.fill();}g.globalAlpha=1;
   for(const c of clouds){const y=62-c.h*3+Math.sin(time*.8+c.i*2)*2,s=1+.07*c.h;g.save();g.translate(c.x,y);g.scale(s,2-s);g.fillStyle='#1f3a3c1c';g.beginPath();g.ellipse(4,30,42,7,0,0,7);g.fill();for(const[o,f]of[[4,'#8fa6b4'],[0,'#fbfdfc']]){g.fillStyle=f;g.beginPath();g.arc(-24,8+o,16,0,7);g.arc(-4,-4+o,22,0,7);g.arc(20,4+o,17,0,7);g.fill();g.beginPath();g.roundRect(-38,6+o,74,18,9);g.fill();}

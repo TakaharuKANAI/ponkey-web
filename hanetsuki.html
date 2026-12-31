@@ -20,6 +20,7 @@
 <script>
 // HANETSUKI — 羽根つき。羽根は拍に乗って、上の2段と下の2段を行き来する。落ちてくる鍵を、着く瞬間に打つ。
 //   2人なら向かいあって上と下を1人ずつ。Solo は上をアプリが打つ。続くほど伴奏が増え、少しずつ速くなる。
+//   本体: どの鍵でも始まる。羽根が半分まで来ると、着く鍵がせり上がる。着く瞬間 (光が強くなる) に押し下げて返す。相手が打った鍵も打たれるので、向かいの手がわかる。落とすと、その鍵が震えて落ちる。
 const $=PK.$,db=PK.store('ponkey_hanetsuki_v01'),S=db.get({mode:'solo',best:0,best2:0});
 if(!['solo','two'].includes(S.mode))S.mode='solo';for(const k of['best','best2'])S[k]=Math.max(0,S[k]|0);
 const N=PK.scale(50,[0,2,5,7,9]);                                // ニ長調の五音 (お囃子の明るさ)
@@ -42,13 +43,14 @@ function start(){PK.audio();gen++;on=true;n=0;q8=4;const at=performance.now()+70
   const k=S.mode==='solo'?(Math.random()*4|0)+4:(Math.random()<.5?4:8)+(Math.random()*4|0);from=k;swing[k]=1;
   t0=at;t1=at+beat()*2.5;to=aim(k);hit=false;band(5);PK.note(k,'wood',76,{at,vel:.6,color:side(k)?RED:BLUE});say();ui();}
 function drop(why){
-  const g=++gen;on=false;fallT=performance.now();PK.sound('buzz',45,{vel:.45});PK.hit(to,GOLD,{strike:false});
+  const g=++gen;on=false;fallT=performance.now();PK.sound('buzz',45,{vel:.45});PK.hit(to,GOLD,{strike:false});{const g=gen;for(const q of[420,620])setTimeout(()=>{if(g===gen)PK.shiver(180,60);},q);}
   const b=best(),nb=n>S[b];if(nb){S[b]=n;db.set(S);}
   PK.hint(`${why} <b>${n}</b> ${n===1?'hit':'hits'}${nb&&n?', your longest rally yet.':'.'}`);ui();
   if(nb&&n>3)[0,2,4,7].forEach((x,i)=>setTimeout(()=>{if(g===gen)PK.sound('glass',N(x)+24,{vel:.35});},500+i*110));
 }
-function press(k){
-  const t=performance.now();if(!on){swing[k]=1;PK.note(k,'wood',side(k)?74:79,{vel:.4,color:side(k)?RED:BLUE});return;}
+function lift(k){const t=performance.now();if(k!==to)return 0;return on?(t>t0+(t1-t0)*.42&&t<t1+WIN()&&!hit?1:0):t-fallT>300&&t-fallT<900?1:0;}      // 着く鍵だけ
+function press(k,s=''){
+  const t=performance.now();if(!on&&/^[dc]\d/.test(s)&&PK.live()&&t-fallT>1300){start();return;}if(!on){swing[k]=1;PK.note(k,'wood',side(k)?74:79,{vel:.4,color:side(k)?RED:BLUE});return;}
   if(S.mode==='solo'&&!side(k))return;                            // Solo の上の段はアプリの番
   if(side(k)!==side(to)){return;}                                // 相手の番のあいだに触っても、とがめない
   if(t<t1-WIN()*2.2){swing[k]=.5;return;}                        // 早すぎる素振り
@@ -74,12 +76,13 @@ function step(i,at,d){const q=i%8;
 }
 function keep(){if(on&&n>S[best()]){S[best()]=n;db.set(S);}}      // 途中でやめても、最長は残す
 function halt(){keep();gen++;on=false;ui();}
-function say(){PK.hint(on?(S.mode==='solo'?'You have the lower two rows.':'Blue has the top two rows, red the bottom two.')+' Tap the ringed key as the shuttle lands.':S.mode==='solo'?'Keep the shuttle in the air. The app plays the far side.':'Sit face to face and keep the shuttle in the air together.');}
+function say(){PK.hint(PK.live()?(on?(S.mode==='solo'?'You have the lower two rows. ':'Two rows each. ')+'Press the key that <b>rises</b>, as the shuttle lands.':'Press any key to serve.'):on?(S.mode==='solo'?'You have the lower two rows.':'Blue has the top two rows, red the bottom two.')+' Tap the ringed key as the shuttle lands.':S.mode==='solo'?'Keep the shuttle in the air. The app plays the far side.':'Sit face to face and keep the shuttle in the air together.');}
 PK.mount({title:'HANETSUKI',palette:['f7d2b6','ffe7b0','b7d8ee','f3a9a0','3a1a16'],hint:' ',
   foot:`<div class="row"><div><span class="big" id="n">0</span> <span>hits</span></div><span id="bst"></span></div>
   <div class="row"><div class="seg" id="mode" role="group" aria-label="Players"><button data-v="solo">Solo</button><button data-v="two">Two players</button></div><button class="pill" id="go">Start</button></div>`,
+  pony:'Press any key to serve. The key where the shuttle lands <b>rises</b>: press it on the beat.',lift,
   down:press,stop(){halt();},
-  led:k=>on?(k===to&&performance.now()>t0?(side(k)?[120,34,24]:[24,50,120]):null):side(k)?[12,3,2]:[2,4,12]});
+  led:k=>on?(k===to&&performance.now()>t0?(side(k)?[120,34,24]:[24,50,120]).map(v=>performance.now()>t1-WIN()*.6?v*2:v*.7):null):side(k)?[12,3,2]:[2,4,12]});
 PK.seg('mode',S.mode,v=>{halt();S.mode=v;db.set(S);n=0;say();ui();});
 $('go').onclick=()=>{if(on){halt();say();}else start();};
 function ui(){$('n').textContent=n;$('bst').textContent='longest '+S[best()];$('go').textContent=on?'Stop':n?'Again':'Start';}

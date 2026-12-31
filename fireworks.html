@@ -24,6 +24,14 @@ const $=PK.$,db=PK.store('ponkey_fireworks_v01'),S=db.get({kind:'mix'});if(!['mi
 let shift=0;const now=()=>new Date(Date.now()+shift);          // shift = 確認用に時計をずらす (ms)
 const note=PK.scale(60,[0,2,5,7,9]);                            // ヘ長調のペンタトニック = 「蛍の光」の音だけ
 const COL=[[255,92,92],[255,176,60],[255,226,110],[120,226,150],[90,200,255],[140,140,255],[236,120,230],[255,240,210]];
+// 本体: 押さえると導火線に火がつき、鍵が押し返す。長いほど大玉 (まわりの鍵へ広がる)。いちばん大きくなると震えるので、そこで離す。粘りすぎると湿って落ちる。何本か押さえて一緒に離すとスターマイン。
+//   コードのボタンで Show。「蛍の光」の次の鍵が先に浮くので、鳴る時に押すと大きく開く (押さなくても曲は進む)。
+let fu={},pn=[],lit=0,all=0,lastUp=-1e9,shk=0;const dv=s=>/^[dc]\d/.test(s),nw=()=>performance.now(),lv=t=>t<350?0:t<900?1:t<1500?2:3;
+function ring(k,n,at,d){const g=gen,x=k&3,y=k>>2;let j=0;for(let i=0;i<16;i++){const dx=Math.abs((i&3)-x),dy=Math.abs((i>>2)-y),r=Math.max(dx,dy);if(!r||(n<2?dx+dy>1:r>n-1))continue;const w=at+90*r+45*j++;setTimeout(()=>{if(g===gen)burst(i,0,.2,(d+r*2+j)%11,0);},Math.max(0,w-nw()));}}
+function light(k,s){if(show){const p=pn.find(p=>p.k===k&&!p.hit&&Math.abs(p.at-nw())<300);if(p){p.hit=1;lit++;ring(k,1,Math.max(p.at,nw()),p.d);PK.sound('glass',note(p.d)+12,{at:Math.max(p.at,nw()),vel:.3});}else burst(k,0,.3,PK.degOf(k)%11,0);return;}fu[s]={k,t:nw()};PK.sound('hush',0,{vel:.12,dur:.3});}
+function loose(k,s,cancel){const f=fu[s];if(!f)return;delete fu[s];age[k]=99;if(cancel)return;const n=lv(nw()-f.t),d=PK.degOf(k)%11,t=nw();burst(k,0,.55+n*.13,d,0);if(n)ring(k,n,t,d);if(n>1)PK.sound('kick',0,{vel:.5,at:t+60});if(t-lastUp<140&&n)[0,3,12,15].forEach((q,j)=>{const g=gen;setTimeout(()=>{if(g===gen)burst(q,0,.4,[5,7,9,10][j],0);},420+j*110);});lastUp=t;}
+setInterval(()=>{const t=nw();pn=pn.filter(p=>p.at>t-400);for(const s in fu){const f=fu[s],a=t-f.t;if(a>2700){delete fu[s];age[f.k]=99;PK.sound('wood',45,{vel:.3});PK.sound('hush',0,{vel:.2,dur:.3});continue;}age[f.k]=-.05-Math.random()*.03;if(a>1500&&t-shk>150){shk=t;PK.shiver(170,50+(a-1500)/60);}}},33);
+const lift=k=>{const t=nw();if(show)return pn.some(p=>p.k===k&&!p.hit&&t>p.at-620&&t<p.at+220)?1:0;return Object.values(fu).some(f=>f.k===k)?2:0;};
 const age=new Float32Array(16).fill(99),hue=new Float32Array(16),typ=new Float32Array(16),seed=new Float32Array(16);
 function burst(k,at,vel,d,rise,c=Math.random()*8|0){           // rise = 開く前に昇ってくる秒数
   const g=gen,ok=()=>!rise||g===gen,t=(at||performance.now())-performance.now(),open=()=>{if(ok())age[k]=0;};
@@ -41,12 +49,12 @@ let show=false,gen=0,armed=false,wl=null,last=null;
 const clk=PK.clock(()=>60000/92/2,(n,at)=>{                      // 8分音符ごと
   const t=n/2;if(t>68){const g=gen;setTimeout(()=>{if(g===gen)halt();},Math.max(0,at-performance.now())+1800);clk.stop();return;}
   const i=MEL.findIndex(m=>m[0]===t);
-  if(i>=0){const d=MEL[i][1],hi=t>=33&&i%2?5:0,k=PK.keyOf(Math.min(15,d+[0,5,4][i%3]+(t>=33?4:0)));burst(k,at+650,.8,d+hi,.6);
+  if(i>=0){const d=MEL[i][1],hi=t>=33&&i%2?5:0,k=PK.keyOf(Math.min(15,d+[0,5,4][i%3]+(t>=33?4:0)));burst(k,at+650,.8,d+hi,.6);pn.push({k,at:at+650,d:d+hi});all++;
     if(MEL[i][2]>=3)[0,3,12,15].forEach((k2,j)=>burst(k2,at+650+(j+1)*190,.45,[5,7,9,10][j],.6));}
   if(t>=1)later(at+650,()=>{const b=t-1,c=CH[BAR[Math.min(15,b/4|0)]],q=b%4;if(q===0)PK.sound('bass',c[0],{at:at+650,vel:.6});if(q===1||q===3)c.slice(1).forEach(x=>PK.sound('pluck',x,{at:at+650,vel:.2}));if(q===0&&b<64)PK.sound('soft',c[2],{at:at+650,vel:.3,dur:2});});
 });
-function start(){PK.audio();gen++;show=true;clk.start(60);ui();}
-function halt(){gen++;show=false;clk.stop();for(let k=0;k<16;k++)if(age[k]<0)age[k]=99;if(!armed)unlock();hint();ui();}
+function start(){PK.audio();gen++;show=true;fu={};pn=[];lit=all=0;clk.start(60);ui();}
+function halt(){gen++;show=false;fu={};pn=[];clk.stop();for(let k=0;k<16;k++)if(age[k]<0)age[k]=99;if(!armed)unlock();hint();if(lit)PK.hint('You lit <b>'+lit+'</b> of '+all+' fireworks.');lit=0;ui();}
 const next=()=>{const d=now();return new Date(d.getFullYear()+1,0,1);};
 const isNY=()=>{const d=now();return d.getMonth()===0&&d.getDate()===1;};
 function hint(){PK.hint(isNY()?`<b>Happy New Year ${now().getFullYear()}!</b> Tap the sky.`:armed?'Keep this on screen. The sky will do the rest at midnight.':'Tap the sky. Every star is a firework.');}
@@ -57,8 +65,9 @@ PK.mount({title:'FIREWORKS',palette:['0c1230','2a1c4c','143058','4a2348','05081a
   foot:`<div class="row"><span class="big" id="tm"></span><span id="yr" style="text-align:right"></span></div>
   <div class="row"><div class="seg" id="kind" role="group" aria-label="Kind"><button data-v="mix">Mix</button><button data-v="peony">Peony</button><button data-v="willow">Willow</button><button data-v="ring">Ring</button></div></div>
   <div class="row"><button class="txt" id="arm"></button><button class="pill" id="go" style="color:#0c1230">Show</button></div>`,
-  down(k){burst(k,0,.7,PK.degOf(k)%11,0);},stop(){halt();},
-  led:k=>age[k]>=0&&age[k]<1.6?COL[hue[k]].map(v=>v*.5*Math.exp(-age[k]*2)):left>0&&left<=16&&k<left?[60,46,20]:[2,2,5]});
+  pony:'<b>Hold</b> a key to light the fuse, let go to launch. A chord button starts the show.',lift,part(){if(!show)start();},
+  down(k,s){if(dv(s)&&PK.live())light(k,s);else burst(k,0,.7,PK.degOf(k)%11,0);},up(k,s,c){loose(k,s,c);},stop(){lit=0;halt();},
+  led:k=>lift(k)?(show?[255,220,150]:COL[lv(nw()-(Object.values(fu).find(f=>f.k===k)||{t:0}).t)*2+1].map(v=>v*.6)):age[k]>=0&&age[k]<1.6?COL[hue[k]].map(v=>v*.5*Math.exp(-age[k]*2)):left>0&&left<=16&&k<left?[60,46,20]:[2,2,5]});
 let left=1e9;
 $('go').onclick=()=>show?halt():start();
 $('arm').onclick=()=>{PK.audio();armed=!armed;armed?lock():unlock();hint();ui();};
