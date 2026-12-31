@@ -23,7 +23,7 @@
 //   音: 右の子は レ から上へ、左の子は レ から下へ、同じだけ離れた音で歌う。レを中心にすると白鍵は左右対称 (MIR) なので、いつも鏡写しの二重唱になる。
 //   灯りは1拍に1組。両方の子が通ると歌になる (二人が左右同じだけ離れているので、片方だけ取ることはない)。
 //   蓮の葉は左右で違う所にあり、両方がよけられる開き方は1つの帯だけ。必ず通れるように、先に道 (path) を作ってから葉を置く。
-//   鍵: 音の低い鍵ほど寄り、高い鍵ほど開く (8段)。矢印は押している間 ← 寄る / → 開く。
+//   鍵: まん中の高さの2鍵ほど寄り、いちばん低い鍵と高い鍵ほど開く (8段。光る2鍵のどちらでも同じ)。矢印は押している間 ← 寄る / → 開く。
 const $=PK.$,db=PK.store('ponkey_swans_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,CX=195,SY=432,GAP=78,R=Math.random,now=()=>performance.now(),MIR=[0,2,3,5,7,9,10,12],SR=13,COL=['#fff2b8','#ffe08a','#ffc870','#ffa87a','#ff94a0','#e898d8','#b8a0ff','#8ac0ff'];
 const at=l=>27+l*20;
@@ -39,19 +39,20 @@ function make(){      // 1行 = 1拍。path の高さ p を決め、時々葉を
     const inn=[8,x-m-SR],out=[x+m+SR,196];const put=(S,g)=>{if(g[1]-g[0]>16)S.push(g);};if(q<.4){put(r.L,inn);put(r.R,out);}else if(q<.8){put(r.R,inn);put(r.L,out);}else if(R()<.5){put(r.L,inn);put(r.R,inn);}else{put(r.L,out);put(r.R,out);}
     r.p=p;}
   rows.push(r);}
-function fresh(){PK.cut();PK.listen(false);b0=S.best;Y=0;n=0;pl=2;d=tg=at(2);rows=[];A=[];made=0;lives=3;sc=chain=0;inv=0;fx=[];hold={};ptr=null;wk=[];beatN=-1;while(made<9)make();Y=-GAP*3;st='ready';PK.hint('<b>Slide</b> out and the swans part. Slide in and they meet.');ui();}
-function press(o){lt=now();if(st==='over'){if(now()-overT>1400)fresh();return;}if(st==='hold'||st==='ready'){if(st==='hold')PK.hint('');st='run';PK.listen(true);}
-  if(o.x!=null){ptr=o.id;tg=PK.clamp(Math.abs(o.x-CX),at(0),at(7));}else hold[o.id]=/^(left|space)$/.test(o.id)?-1:o.id==='right'?1:{l:PK.degOf(o.k)>>1};}
+function fresh(){PK.cut();PK.listen(false);if(sc>S.best){S.best=sc;db.set(S);}b0=S.best;Y=0;n=0;pl=2;d=tg=at(2);rows=[];A=[];made=0;lives=3;sc=chain=0;inv=0;fx=[];hold={};ptr=null;wk=[];beatN=-1;while(made<9)make();Y=-GAP*3;st='ready';PK.hint('<b>Slide</b> out and the swans part. Slide in and they meet.');ui();}
+const lane=k=>{const g=PK.degOf(k);return g>7?g-8:7-g;};      // まん中の2音が「寄る」、両はしの2音が「開く」
+function press(o){lt=now();if(st==='over'){if(now()-overT>1400)fresh();return;}if(st==='hold'||st==='ready'){if(st==='hold'){PK.hint('');Y=Math.max(-GAP*3,Y-GAP*1.5);inv=Math.max(inv,.35);}st='run';PK.listen(true);}
+  if(o.x!=null){if(ptr!=null&&ptr!==o.id)return;ptr=o.id;tg=PK.clamp(Math.abs(o.x-CX),at(0),at(7));}else hold[o.id]=/^(left|space)$/.test(o.id)?-1:o.id==='right'?1:{l:lane(o.k)};}
 function move(o){if(o.id!==ptr||o.x==null)return;lt=now();tg=PK.clamp(Math.abs(o.x-CX),at(0),at(7));}
 function release(o){delete hold[o.id];if(o.id===ptr)ptr=null;}
-function song(r){const s=MIR[r.p],v=.3;PK.note(PK.keyOf(8+r.p),'mallet',62+s+12,{vel:v,color:PK.rgb(COL[r.p])});PK.note(PK.keyOf(7-r.p),'soft',62-s,{vel:v*1.05,dur:.55,color:PK.rgb(COL[r.p])});if(chain&&chain%16===0)PK.sound('glass',86+(chain%32?0:3),{vel:.14,at:now()+120});}
+function song(r){const s=MIR[r.p],v=.3;PK.note(PK.keyOf(8+r.p),'mallet',62+s+12,{vel:v,strike:!(r.i&1),color:PK.rgb(COL[r.p])});PK.note(PK.keyOf(7-r.p),'soft',62-s,{vel:v*1.05,strike:!!(r.i&1),dur:.55,color:PK.rgb(COL[r.p])});if(chain&&chain%16===0)PK.sound('glass',86+(chain%32?0:3),{vel:.14,at:now()+120});}
 function step(dt){
   t+=dt;for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;}fx=fx.filter(f=>f.l>0);inv=Math.max(0,inv-dt);sing*=Math.exp(-dt*5);
   if(st!=='run')return;if(now()-lt>45000&&!Object.keys(hold).length){pause('Resting. Touch to go on.');return;}
   for(const k in hold){lt=now();const h=hold[k];if(typeof h==='object')tg=at(h.l);else tg=PK.clamp(tg+h*210*dt,at(0),at(7));}
   const o=d;d+=PK.clamp((tg-d)*Math.min(1,dt*13),-520*dt,520*dt);face+=((d-o)/dt*.0022-face)*Math.min(1,dt*9);Y+=bpm()/60*GAP*dt;
   while(made*GAP<Y+SY+GAP*2)make();while(rows.length&&rows[0].y<Y-GAP*3)rows.shift();
-  const bt=Math.floor(Y/GAP);if(bt!==beatN&&bt>=0){beatN=bt;n=bt;if(bt===10||bt===24)PK.hint(bt===10?'Mind the <b>lily pads</b>. Both swans.':'');if(bt%4===0)PK.sound('bass',[38,38,45,43][(bt>>3)&3],{vel:.16});if(bt%4===2)PK.sound('hush',0,{vel:.06,dur:.12});}
+  const bt=Math.floor(Y/GAP);if(bt!==beatN&&bt>=0){beatN=bt;n=bt;if(bt===3||bt===14)PK.hint(bt===3?'Mind the <b>lily pads</b>. Both swans.':'');if(bt%4===0)PK.sound('bass',[38,38,45,43][(bt>>3)&3],{vel:.16});if(bt%4===2)PK.sound('hush',0,{vel:.06,dur:.12});}
   if(wk.length<70&&(t*30|0)!==((t-dt)*30|0))wk.push({d,Y});while(wk.length&&wk[0].Y<Y-170)wk.shift();
   for(const r of rows){const y=r.y-Y;      // y>0 = まだ先
     if(!r.got&&r.lit&&Math.abs(y)<16&&Math.abs(d-at(r.p))<17){r.got=1;sc++;chain++;sing=1;song(r);for(const q of[-1,1])for(let i=0;i<5;i++)fx.push({x:CX+q*at(r.p),y:SY-y,vx:(R()-.5)*110,vy:-20-R()*80,l:.6,c:COL[r.p]});if(chain%48===0&&lives<3){lives++;fx.push({x:CX,y:SY-90,vy:-20,l:1.4,s:'a feather back'});}ui();}
@@ -62,7 +63,7 @@ function hit(q){lives--;inv=1.5;chain=0;PK.sound('buzz',44,{vel:.12});PK.sound('
 function pause(s){PK.cut();PK.listen(false);hold={};ptr=null;if(st==='run'){st='hold';PK.hint(s);}}
 const G=PK.game({title:'SWANS',palette:['2a4a8a','fff2b8','101c3c','ff94a0','ffffff'],ink:'f4f0ff',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#16285a');s.addColorStop(.6,'#24508a');s.addColorStop(1,'#1c3a70');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){pause('Stopped. Touch to go on.');},led:k=>{const g=PK.degOf(k),l=g>7?g-8:7-g,q=rows.find(r=>r.y>Y-10&&r.lit&&!r.got),m=Math.round((d-27)/20);return l===m?PK.rgb('#ffffff').map(v=>v*(.12+sing*.4)):q&&q.p===l?PK.rgb(COL[l]).map(v=>v*.4):null;}});
+  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#16285a');s.addColorStop(.6,'#24508a');s.addColorStop(1,'#1c3a70');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){pause('Stopped. Touch to go on.');},led:k=>{const l=lane(k),q=rows.find(r=>r.y>Y-10&&r.lit&&!r.got),m=Math.round((d-27)/20);return l===m?PK.rgb('#ffffff').map(v=>v*(.12+sing*.4)):q&&q.p===l?PK.rgb(COL[l]).map(v=>v*.4):null;}});
 $('re').onclick=()=>{lt=now();fresh();};document.addEventListener('visibilitychange',()=>{if(document.hidden)pause('Paused. Touch to go on.');});
 function ui(){$('sc').textContent=sc;$('b').textContent='lights  best '+Math.max(S.best,sc);}
 function pad(g,x,y,r,a,fl){g.save();g.translate(x,y);g.rotate(a);g.fillStyle='#0c1c3c50';g.beginPath();g.ellipse(2,5,r,r*.92,0,0,7);g.fill();g.fillStyle='#3f9a78';g.beginPath();g.moveTo(0,0);g.arc(0,0,r,.25,6.03);g.closePath();g.fill();g.strokeStyle='#5ab890';g.lineWidth=1.5;for(let i=1;i<6;i++){g.beginPath();g.moveTo(0,0);g.lineTo(Math.cos(i*1.047)*r*.8,Math.sin(i*1.047)*r*.8);g.stroke();}if(fl){for(let i=0;i<7;i++){g.fillStyle=i%2?'#ff9fc0':'#ffc0d6';g.beginPath();g.ellipse(Math.cos(i*.898)*r*.32,Math.sin(i*.898)*r*.32,r*.3,r*.15,i*.898,0,7);g.fill();}g.fillStyle='#ffe08a';g.beginPath();g.arc(0,0,r*.16,0,7);g.fill();}g.restore();}

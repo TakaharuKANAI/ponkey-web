@@ -36,16 +36,16 @@ const AN=[{nm:'owl',at:[[92,150],[318,128]],n:[[0,55],[.7,55],[1.4,60]],tn:'soft
 {nm:'deer',at:[[34,286],[352,268]],n:[[0,64],[.6,67],[.9,67],[1.5,72]],tn:'mallet'}];
 let st='ready',A=[],t=0,sp=1,film=FILM,ph=[],sc=0,fx=[],want=null,fl=0,vf=null,overT=0,cool=0,lt=now(),last=-1,b0=0,got=null,nw=[],roll=S.roll;
 const slow=()=>Math.max(.68,1.12-Math.min(roll,11)*.04);
-function fresh(){PK.cut();PK.listen(false);A=[];film=FILM;ph=[];sc=0;fx=[];want=null;fl=0;vf=null;sp=.6;nw=[];roll=S.roll;b0=S.best;st='ready';PK.hint(S.roll?'A new roll of film. Touch to begin.':'Animals sing, then <b>pose on the last note</b>. Touch them right then.');ui();}
+function fresh(){PK.cut();PK.listen(false);if(st==='wind'||st==='hold'&&film<=0){S.roll++;if(sc>S.best)S.best=sc;db.set(S);}A=[];film=FILM;ph=[];sc=0;fx=[];want=null;fl=0;vf=null;sp=.6;nw=[];roll=S.roll;b0=S.best;st='ready';PK.hint(S.roll?'A new roll of film. Touch to begin.':'Animals sing, then <b>pose on the last note</b>. Touch them right then.');ui();}
 function spawn(){const c=AN.map((_,i)=>i).filter(i=>i!==last&&!A.some(a=>a.i===i));let i=c[R()*c.length|0];if(R()<.4){const w=c.filter(i=>S.al[i]<3);if(w.length)i=w[R()*w.length|0];}
   const q=AN[i].at.filter(p=>!A.some(a=>Math.hypot(a.x-p[0],a.y-p[1])<70));if(!q.length)return;last=i;const p=q[R()*q.length|0],k=slow(),n=AN[i].n.map(([s,m])=>[s*k+.35,m]);A.push({i,x:p[0],y:p[1],t:0,n,j:0,pk:n[n.length-1][0],end:n[n.length-1][0]+.75,done:0,u:0,p:0});}
 const cy=a=>a.y-(a.i===1?a.p*30:a.i===3?a.p*30:0);      // 跳ぶ動物は、跳んだ高さがまん中
 const keyAt=(x,y)=>PK.clamp((x/W*4)|0,0,3)+4*PK.clamp(((y-70)/490*4)|0,0,3);
 function press(o){lt=now();
-  if(st==='over'){if(now()-overT>1500)fresh();return;}if(st==='hold'){st='run';PK.listen(true);PK.hint('');return;}
+  if(st==='over'){if(now()-overT>1500)fresh();return;}if(st==='hold'){st=film>0?'run':'wind';PK.listen(true);PK.hint('');if(film>0)A=[];sp=.6;return;}
   if(st==='ready'){st='run';PK.listen(true);PK.hint(S.roll?'':'Listen for the <b>last note</b>.');return;}
-  if(o.x==null){if(/^(space|left|right)$/.test(o.id)){if(!vf)vf=[195,300];if(o.id==='space')shoot(vf[0],vf[1]);else{const L=AN.flatMap(a=>a.at).slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);let j=0,m=1e9;L.forEach((p,i)=>{const d=Math.hypot(p[0]-vf[0],p[1]-vf[1]);if(d<m){m=d;j=i;}});vf=L[(j+(o.id==='left'?L.length-1:1))%L.length].slice();}return;}
-    const x=(o.k&3)*W/4+W/8,y=70+(o.k>>2)*122+61;let b=null,m=100;for(const a of A){const d=Math.hypot(a.x-x,a.y-y);if(d<m){m=d;b=a;}}b?shoot(b.x*.8+x*.2,cy(b)*.8+y*.2):shoot(x,y);return;}
+  if(o.x==null){if(/^(space|left|right)$/.test(o.id)){if(!vf){vf=[195,300];return;}if(o.id==='space')shoot(vf[0],vf[1]);else{const L=AN.flatMap(a=>a.at).slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);let j=0,m=1e9;L.forEach((p,i)=>{const d=Math.hypot(p[0]-vf[0],p[1]-vf[1]);if(d<m){m=d;j=i;}});vf=L[(j+(o.id==='left'?L.length-1:1))%L.length].slice();}return;}
+    const x=(o.k&3)*W/4+W/8,y=70+(o.k>>2)*122+61;let b=null,m=100;for(const a of A){const s=keyAt(a.x,a.y)===o.k,d=s?Math.min(1,Math.abs(a.t-a.pk))*20-50:Math.hypot(a.x-x,a.y-y);if(d<m){m=d;b=a;}}b?shoot(b.x*.8+x*.2,cy(b)*.8+y*.2):shoot(x,y);return;}
   shoot(o.x,o.y);}
 function shoot(x,y){if(cool>0||film<=0)return;cool=.42;film--;fl=1;if(film===10)PK.hint('');x=PK.clamp(x,FW,W-FW);y=PK.clamp(y,40+FH,H-FH);
   let s=0;const L=[];for(const a of A){const dx=Math.abs(a.x-x),dy=Math.abs(cy(a)-y);if(dx>FW||dy>FH||a.u<.35)continue;const e=Math.abs(a.t-a.pk),c=1-Math.hypot(dx/FW,dy/FH)*.55,q=e<.1?1:PK.clamp(1-(e-.1)/.55,.1,1),v=q*.7+c*.3,z=v>.83?3:v>.56?2:1;L.push([a.i,z]);s+=z;if(z>S.al[a.i]){S.al[a.i]=z;nw.push(a.i);}a.done=1;}
@@ -61,7 +61,7 @@ function step(dt){
   if(st==='wind'){if(cool<=0)finish();return;}
   sp-=dt;if(sp<=0&&A.length<(roll<1?1:roll<4?2:3)){spawn();sp=(roll<1?1.5:1.25-Math.min(roll,8)*.07)+R()*.8;}}
 function finish(){st='over';overT=now();A=[];S.roll++;if(sc>S.best)S.best=sc;db.set(S);PK.listen(false);const al=S.al.reduce((a,b)=>a+b);[0,4,7,12].forEach((d,i)=>PK.note([12,9,6,3][i],'mallet',60+d,{vel:.26,at:now()+150+i*110}));PK.hint((al===24?'<b>The album is complete!</b>':nw.length?'New in the album: <b>'+[...new Set(nw)].map(i=>AN[i].nm).join(', ')+'</b>.':sc>b0&&b0?'<b>Your best roll yet.</b>':'<b>'+sc+' stars</b> on this roll.')+' Touch for new film.');ui();}
-function hold(s){PK.cut();PK.listen(false);if(st==='run'){st='hold';PK.hint(s);}}
+function hold(s){PK.cut();PK.listen(false);if(st==='run'||st==='wind'){st='hold';PK.hint(s);}}
 const G=PK.game({title:'SNAP',palette:['3f7a5a','ffe8b0','1c3a2c','ff9a5a','fffaf0'],ink:'fffaf0',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">New film</button></div>`,
   press,step,back(g,v){const c=SKY[roll%3],s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,c[0]);s.addColorStop(.5,c[1]);s.addColorStop(1,c[4]);g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){hold('Stopped. Touch to go on.');},led:k=>{let r=null;for(const a of A)if(keyAt(a.x,a.y)===k)r=(a.p>.3?[255,235,170]:[70,150,90]).map(v=>v*(.12+a.g*.4+a.p*.3));return r;}});

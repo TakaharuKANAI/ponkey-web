@@ -30,7 +30,8 @@ PK.game=function(app){
     const land=W>H*1.2,r=ph.getBoundingClientRect(),hd=ph.querySelector('header').getBoundingClientRect(),ft=ph.querySelector('.foot').getBoundingClientRect();
     const top=hd.bottom-r.top+(app.hintRoom==null?46:app.hintRoom),bottom=ft.height>20?ft.top-r.top-4:H;
     if(!app.w)view={s:1,x:0,y:0,w:W,h:H,top:land?hd.bottom-r.top:top,bottom,land,W,H};
-    else{const bx=land?W*.44:0,bw=land?W*.56:W,by=land?6:top,bh=(land?H-6:bottom)-by,s=Math.min(bw/app.w,bh/app.h);view={s,x:bx+(bw-app.w*s)/2,y:by+(bh-app.h*s)/2,w:app.w,h:app.h,land,W,H};}
+    else{const bx=land?W*.44:0,bw=land?W*.56:W,by=land?6:top,bh=(land?H-6:bottom)-by,rm=!land&&app.hintRoom===0?40:0,s=Math.min(bw/app.w,(bh-rm)/app.h);      // rm = 縦の短い画面でも、案内2行が盤の絵に重ならないように空ける
+      view={s,x:bx+(bw-app.w*s)/2,y:by+Math.max(rm,(bh-app.h*s)/2),w:app.w,h:app.h,land,W,H};}
     view.q=q;app.resize&&app.resize(view);
   }
   new ResizeObserver(size).observe(ph);size();
