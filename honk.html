@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>HONK</title>
+<meta name="theme-color" content="#7fbf8a">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HONK">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// HONK — 交差点の交通整理。車を触ると止まり、もう一度触ると走り出す。ぶつかり3回で終わり。通した車の数だけ曲が進む。
+//   LANE: 4方向 (左から・右から・上から・下から)。s = 交差点の中心からの道のり (手前がマイナス)。
+//   救急車 (amb) とカモの親子 (duck) は止められない。止めた車は待ちきれず GO 秒で勝手に走り出す (その前に鳴らす)。
+const $=PK.$,db=PK.store('ponkey_honk_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
+const W=390,H=560,CX=195,CY=282,R=Math.random,now=()=>performance.now(),LANE=[{d:[1,0],x:0,y:CY-25,a:0},{d:[-1,0],x:0,y:CY+25,a:Math.PI},{d:[0,1],x:CX+25,y:0,a:Math.PI/2},{d:[0,-1],x:CX-25,y:0,a:-Math.PI/2}],COL=['#ef6a5a','#4f94d8','#f5b83d','#9a7be0','#ff94b4','#f7f2e6'],GO=7,ZONE=54;
+const MEL=[67,71,74,72,71,67,69,66,67,69,71,74,76,74,71,67,64,67,72,71,69,66,69,62],BASS=[43,48,50,43];
+let cars=[],st='ready',t=0,spawn=0,score=0,lives=3,fx=[],overT=0,b0=0,amb=null,seen={},shake=0,lastL=-1;
+const pos=c=>{const L=LANE[c.l];return L.d[0]?[CX+L.d[0]*c.s,L.y]:[L.x,CY+L.d[1]*c.s];},edge=l=>l<2?250:290;
+function fresh(){if(score>S.best){S.best=score;db.set(S);}b0=S.best;PK.cut();PK.listen(false);cars=[];fx=[];score=0;lives=3;spawn=.2;amb=null;seen={};st='ready';lastL=-1;add('car',0,-150);add('car',3,-250);PK.hint('Touch a car: <b>stop</b>. Touch again: <b>go</b>.');ui();}
+function add(k,l,s){const q=k==='bus'?{len:92,v:78}:k==='amb'?{len:62,v:215}:k==='duck'?{len:78,v:40}:R()<.25?{len:42,v:132}:{len:54,v:98};const up=1+Math.min(.35,score*.004);cars.push({k,l,s:s??-(edge(l)+q.len),len:q.len,v:0,vm:q.v*(k==='duck'?1:up)*(.92+R()*.16),stop:false,w:0,c:COL[R()*COL.length|0],hop:0,hk:0,id:R()});cars[cars.length-1].v=cars[cars.length-1].vm;}
+const lead=l=>cars.filter(c=>c.l===l&&!c.hit&&c.s-c.len/2<ZONE).sort((a,b)=>b.s-a.s),can=c=>c.k!=='amb'&&c.k!=='duck';
+function press(o){
+  if(st==='over'){if(now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);}
+  let c=null;if(o.x==null){let list;if(o.id==='space')list=[0,1,2,3].flatMap(lead);else list=lead([0,2,3,1][o.k&3]);list=list.filter(c=>can(c)&&c.s+c.len/2<-ZONE+14);c=(o.id==='space'?list.sort((a,b)=>b.s-a.s):list)[0];}
+  else{let m=46;for(const q of cars){if(q.hit)continue;const p=pos(q),dx=Math.abs(o.x-p[0]),dy=Math.abs(o.y-p[1]),h=q.l<2,d=Math.hypot(Math.max(0,dx-(h?q.len/2:12)),Math.max(0,dy-(h?12:q.len/2)));if(d<m){m=d;c=q;}}}
+  if(!c)return;if(!can(c)){c.hop=1;PK.sound('buzz',52,{vel:.08});if(!seen.no){seen.no=1;PK.hint(c.k==='duck'?'Ducks stop for <b>nobody</b>.':'You cannot stop an <b>ambulance</b>.');}return;}
+  c.hop=1;if(c.s+c.len/2>-ZONE+14){c.rush=1;c.stop=false;PK.sound('pluck',76,{vel:.25});return;}c.stop=!c.stop;c.w=0;c.hk=0;if(c.stop)PK.sound('wood',64,{vel:.35});else{c.rush=1;PK.sound('pluck',72+c.l*2,{vel:.35});PK.hit([0,3,1,2][c.l]+4,PK.rgb(c.c),{vel:.3});}}
+function honk(c,v){c.hop=1;const p=[67,64,71,62][c.l];PK.sound('box',p,{vel:v});PK.sound('box',p+4,{vel:v});const q=pos(c);fx.push({x:q[0],y:q[1]-24,l:.8,s:'!',c:'#fff'});}
+function step(dt){
+  t+=dt;shake*=Math.exp(-dt*8);for(const f of fx){f.l-=dt;if(f.vx){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vx*=1-dt*2;f.vy*=1-dt*2;}else f.y-=dt*28;}fx=fx.filter(f=>f.l>0);for(const c of cars)c.hop*=Math.exp(-dt*7);
+  if(st==='run'){spawn-=dt;if(amb){amb.t-=dt;if(amb.t<=0){add('amb',amb.l);amb=null;}else if(Math.floor(amb.t*3.2)!==amb.b){amb.b=Math.floor(amb.t*3.2);PK.sound('soft',amb.b%2?79:74,{vel:.3,dur:.22});}}
+    if(spawn<=0){spawn=Math.max(.74,1.95-score*.018)*(.7+R()*.6);const free=[0,1,2,3].filter(l=>{const q=cars.filter(c=>c.l===l);return q.length<4&&q.every(c=>c.s-c.len/2>-edge(l)+26)&&!(amb&&amb.l===l);});if(free.length){let l;do l=free[R()*free.length|0];while(free.length>1&&l===lastL);lastL=l;const r=R(),still=cars.some(c=>c.k==='duck');if(score>=16&&r<.09&&!amb&&!cars.some(c=>c.k==='amb')&&!cars.some(c=>c.l===l)){amb={l,t:1.9,b:-1};if(!seen.amb){seen.amb=1;PK.hint('A siren. <b>Clear the way</b>, it will not stop.');}}else if(score>=8&&r<.17&&!still){add('duck',l);if(!seen.duck){seen.duck=1;PK.hint('Ducks! Everyone else can <b>wait</b>.');}}else add(r<.32&&score>3?'bus':'car',l);}}}
+  if(st!=='run'&&st!=='over')return;
+  for(let l=0;l<4;l++){const q=cars.filter(c=>c.l===l&&!c.hit).sort((a,b)=>b.s-a.s);q.forEach((c,i)=>{const a=q[i-1];let tv=c.vm*(c.rush?1.45:1);if(c.stop&&c.s+c.len/2<-ZONE+30)tv=0;if(a){const gap=a.s-a.len/2-c.s-c.len/2;tv=Math.min(tv,Math.max(0,(gap-9)*4+a.v*.6));}
+    c.v+=PK.clamp(tv-c.v,-620*dt,(c.rush?420:240)*dt);c.s+=Math.max(0,c.v)*dt;
+    if(c.v<4&&can(c)&&st==='run'){c.w+=dt;if(c.stop){if(c.w>GO-2.4&&c.hk<1){c.hk=1;honk(c,.16);if(!seen.hk){seen.hk=1;PK.hint('Nobody waits forever. After a honk they <b>go by themselves</b>.');}}if(c.w>GO-1&&c.hk<2){c.hk=2;honk(c,.22);}if(c.w>GO){c.stop=false;c.rush=1;}}}
+    if(!c.done&&c.s-c.len/2>ZONE-12){c.done=1;if(st==='run'){const m=MEL[score%24];score++;PK.note((score*5)%16,'mallet',m,{vel:.45,color:PK.rgb(c.k==='duck'?'#ffd94a':c.c)});if(score%4===1)PK.sound('bass',BASS[(score>>2)%4],{vel:.35});const p=pos(c);fx.push({x:p[0],y:p[1]-20,l:.8,s:'+1',c:'#fff'});ui();}}});}
+  cars=cars.filter(c=>c.s<edge(c.l)+c.len+260&&!(c.hit&&(c.hit-=dt)<=0));
+  if(st==='run')for(const a of cars)if(a.l<2&&!a.hit)for(const b of cars)if(b.l>1&&!b.hit&&!a.hit){const p=pos(a),q=pos(b);if(Math.abs(p[0]-q[0])<a.len/2+13-3&&Math.abs(p[1]-q[1])<b.len/2+13-3)bump(a,b,(p[0]+q[0])/2,(p[1]+q[1])/2);}}
+function bump(a,b,x,y){a.hit=b.hit=.9;lives--;shake=1;PK.sound('kick',0,{vel:.5});PK.sound('buzz',44,{vel:.2});PK.sound('snare',0,{vel:.25});for(let i=0;i<20;i++){const q=R()*6.28,v=40+R()*150;fx.push({x,y,vx:Math.cos(q)*v,vy:Math.sin(q)*v,l:.5+R()*.6,r:5+R()*9,c:i%3?'#fff':'#ffd94a'});}
+  if(lives<=0){st='over';overT=now();PK.listen(false);amb=null;const rec=score>b0;if(score>S.best){S.best=score;db.set(S);}for(const c of cars)c.stop=false;PK.hint('Gridlock. <b>'+score+' got through</b>.'+(rec?' Your best yet.':'')+' Touch to open the road again.');}else PK.hint(lives===1?'Bump. <b>One more</b> and the road closes.':'Bump! Stop one side before the other goes.');ui();}
+const G=PK.game({title:'HONK',palette:['7fbf8a','a7d6a0','5a9a70','f5b83d','22352c'],ink:'22352c',hint:'',w:W,h:H,hintRoom:30,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
+  press,step,back(g,v){g.fillStyle='#8ccb90';g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},led:k=>{const l=[0,2,3,1][k&3],q=lead(l)[0];return q?PK.rgb(q.stop?'#ff4a3a':'#4aff8a').map(v=>v*.1):null;}});
+$('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){st='ready';PK.cut();PK.listen(false);if(score>S.best){S.best=score;db.set(S);}PK.hint('Paused. Touch to open the road.');}});
+function ui(){$('sc').textContent=score;$('b').textContent='●'.repeat(Math.max(0,lives))+'  best '+S.best;}
+function tree(g,x,y,r,c){g.fillStyle='#22352c22';g.beginPath();g.arc(x+4,y+6,r,0,7);g.fill();g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.fillStyle='#ffffff2a';g.beginPath();g.arc(x-r*.3,y-r*.3,r*.5,0,7);g.fill();}
+function house(g,x,y,w,h,c){g.fillStyle='#22352c26';g.fillRect(x+6,y+8,w,h);g.fillStyle=c;g.fillRect(x,y,w,h);g.fillStyle='#ffffff30';g.fillRect(x,y,w,h/2);g.fillStyle='#00000018';g.fillRect(x,y+h/2-2,w,4);g.fillStyle='#f7f2e6';g.fillRect(x+w*.7,y+h*.16,10,10);}
+function car(g,c,time){
+  const p=pos(c),L=LANE[c.l],n=c.len/2;g.save();g.translate(p[0]+(c.hit?Math.sin(time*60)*3:0),p[1]);if(c.k==='duck'){for(let i=0;i<4;i++){const s=n-14-i*(i?19:22),x=L.d[0]*s,y=L.d[1]*s,b=Math.sin(time*9+i*1.3)*2.5,r=i?7:12;const X=x+(L.d[0]?0:b),Y=y+(L.d[0]?b:0);g.fillStyle='#22352c33';g.beginPath();g.arc(X+2,Y+4,r,0,7);g.fill();g.fillStyle=i?'#ffd94a':'#fffaf0';g.beginPath();g.ellipse(X,Y,L.d[0]?r*1.25:r,L.d[0]?r:r*1.25,0,0,7);g.fill();g.beginPath();g.arc(X+L.d[0]*r*.9,Y+L.d[1]*r*.9,r*.62,0,7);g.fill();g.fillStyle='#ff9a3a';g.beginPath();g.arc(X+L.d[0]*r*1.6,Y+L.d[1]*r*1.6,r*.3,0,7);g.fill();}g.restore();return;}
+  g.rotate(L.a+(c.hit?Math.sin(time*9)*.4:0));const z=1+c.hop*.13;g.scale(z,z*(1+(c.stop&&c.v<4?Math.sin(time*(c.w>GO-2.4?34:5))*(c.w>GO-2.4?.05:.015):0)));
+  if(c.stop){g.fillStyle='#ff5a4a55';g.beginPath();g.roundRect(-n-6,-20,c.len+12,40,14);g.fill();}g.fillStyle='#22352c33';g.beginPath();g.roundRect(-n+3,-10,c.len,28,8);g.fill();g.fillStyle='#22352c';for(const x of[-n+8,n-18])for(const y of[-16,11]){g.beginPath();g.roundRect(x,y,11,5,2);g.fill();}
+  const col=c.k==='amb'?'#ffffff':c.k==='bus'?'#f58a3c':c.c;g.fillStyle=col;g.beginPath();g.roundRect(-n,-14,c.len,28,c.k==='bus'?6:10);g.fill();g.fillStyle='#ffffff38';g.beginPath();g.roundRect(-n+3,-12,c.len-6,7,4);g.fill();
+  g.fillStyle='#2f4a5a';g.beginPath();g.roundRect(n-(c.k==='bus'?16:24),-10,11,20,4);g.fill();if(c.k==='bus'){g.fillStyle='#fff4d8';for(let i=0;i<4;i++)g.fillRect(-n+9+i*15,-8,10,16);}else{g.beginPath();g.roundRect(-n+6,-9,7,18,3);g.fill();}
+  g.fillStyle='#fff';for(const y of[-5,5]){g.beginPath();g.arc(n-(c.k==='bus'?10:18),y,3.6,0,7);g.fill();}g.fillStyle='#22352c';for(const y of[-5,5]){g.beginPath();g.arc(n-(c.k==='bus'?9:17),y,1.9,0,7);g.fill();}
+  g.fillStyle='#fff3a8';for(const y of[-9,9]){g.beginPath();g.ellipse(n-2,y,2.5,3.5,0,0,7);g.fill();}if(c.stop||c.v<8){g.fillStyle='#ff3a2a';for(const y of[-9,9]){g.beginPath();g.ellipse(-n+2,y,3,4.5,0,0,7);g.fill();}}
+  if(c.k==='amb'){g.fillStyle='#ef4a4a';g.fillRect(-8,-3,16,6);g.fillRect(-3,-8,6,16);const q=Math.floor(time*8)%2;g.fillStyle=q?'#ff4a4a':'#4a8aff';g.beginPath();g.arc(12,q?-8:8,4,0,7);g.fill();g.globalAlpha=.3;g.beginPath();g.arc(12,0,34,0,7);g.fill();g.globalAlpha=1;}g.restore();}
+function draw(g,v,time){
+  g.save();g.translate((R()-.5)*shake*8,(R()-.5)*shake*8);g.fillStyle='#82c288';for(let i=-9;i<14;i++)for(let j=-8;j<14;j++)if((i+j)&1)g.fillRect(i*65,j*65-10,65,65);
+  g.fillStyle='#e8dcc0';g.fillRect(-1200,CY-62,2800,124);g.fillRect(CX-62,-900,124,2400);g.fillStyle='#5a6670';g.fillRect(-1200,CY-50,2800,100);g.fillRect(CX-50,-900,100,2400);
+  g.strokeStyle='#ffffffb0';g.lineWidth=3;g.setLineDash([18,16]);g.beginPath();g.moveTo(CX-78,CY);g.lineTo(-1200,CY);g.moveTo(CX+78,CY);g.lineTo(1600,CY);g.moveTo(CX,CY-78);g.lineTo(CX,-900);g.moveTo(CX,CY+78);g.lineTo(CX,1500);g.stroke();g.setLineDash([]);
+  g.fillStyle='#ffffffc8';for(let i=0;i<6;i++){const q=-44+i*16;for(const d of[-1,1]){g.fillRect(CX+d*63-8,CY+q,16,9);g.fillRect(CX+q,CY+d*63-8,9,16);}}
+  house(g,20,70,84,66,'#e07a5f');house(g,288,60,78,74,'#5a8fc0');house(g,30,410,72,80,'#d8a03c');house(g,284,420,90,64,'#9a7fc4');for(const[x,y,r,c]of[[118,120,18,'#4f9a62'],[26,180,22,'#5aa86c'],[108,186,13,'#6ab878'],[274,170,20,'#4f9a62'],[366,178,16,'#6ab878'],[116,380,20,'#5aa86c'],[20,378,14,'#4f9a62'],[272,392,14,'#6ab878'],[368,396,20,'#4f9a62'],[-70,120,26,'#4f9a62'],[-120,440,24,'#5aa86c'],[470,110,26,'#5aa86c'],[500,450,24,'#4f9a62']])tree(g,x,y,r,c);
+  for(const c of[...cars].sort((a,b)=>(a.k==='amb')-(b.k==='amb')))car(g,c,time);
+  // 上下の丘 (縦の道はトンネルで出入りする。題や点の文字が道路に重ならない)
+  for(const[y,d]of[[22,-1],[544,1]]){g.fillStyle='#22352c30';g.fillRect(CX-50,y-(d<0?0:9),100,9);g.fillStyle='#8ccb90';g.fillRect(-1200,d<0?-900:y,2800,d<0?900+y:1200);g.fillStyle='#82c288';for(let i=-9;i<14;i++)for(let j=-14;j<22;j++)if((i+j)&1){const Y=j*65-10,a=d<0?Y:Math.max(Y,y),b=d<0?Math.min(Y+65,y):Y+65;if(b>a)g.fillRect(i*65,a,65,b-a);}g.fillStyle='#c9b48c';g.beginPath();g.roundRect(CX-64,d<0?y-9:y-3,128,12,5);g.fill();g.fillStyle='#e8dcc0';g.beginPath();g.roundRect(CX-64,d<0?y-12:y,128,9,5);g.fill();}
+  if(amb){const L=LANE[amb.l],e=[[22,CY-25],[368,CY+25],[CX+25,44],[CX-25,522]][amb.l],q=Math.floor(time*6)%2;g.fillStyle=q?'#ff4a4a':'#4a8aff';g.beginPath();g.arc(e[0],e[1],17+Math.sin(time*18)*3,0,7);g.fill();g.fillStyle='#fff';g.font='900 22px Arial';g.textAlign='center';g.textBaseline='middle';g.fillText('!',e[0],e[1]+1);g.textBaseline='alphabetic';}
+  for(const f of fx){g.globalAlpha=Math.min(1,f.l*2);g.fillStyle=f.c;if(f.s){g.font='900 22px Arial';g.textAlign='center';g.strokeStyle='#22352c';g.lineWidth=4;g.lineJoin='round';g.strokeText(f.s,f.x,f.y);g.fillText(f.s,f.x,f.y);}else{g.beginPath();g.arc(f.x,f.y,f.r,0,7);g.fill();}}g.globalAlpha=1;
+  if(st==='ready'&&cars[0]&&score===0){const p=pos(cars[0]),z=time%1.3/1.3;g.strokeStyle='#fff';g.globalAlpha=1-z;g.lineWidth=4;g.beginPath();g.arc(p[0],p[1],30+z*24,0,7);g.stroke();g.globalAlpha=1;}g.restore();PK.grain(g,W,H,.05);
+}
+fresh();
+</script>
+</body>
+</html>
