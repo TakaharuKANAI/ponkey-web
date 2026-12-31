@@ -20,6 +20,8 @@
 <script>
 // MARBLE — 玉が鍵から鍵へ転がり、着いた鍵が鳴る。鍵をタップすると鏡が立ち、玉はそこで直角に曲がる。
 // 鏡の並びが曲になる。玉の道すじは必ずどこかで元へ戻る (壁でも鏡でも来た道をたどれる動き方なので) = いつもループする。
+// 本体: 玉が次に着く鍵が先に浮き、着くと落ちて鳴る。浮いた鍵を押さえていると玉をつかまえる (鍵が押し返して震える)。離すと、その先へ転がっていく。
+//       2つつかまえて一緒に離すと、玉の足並みがそろう。鏡は向きで光の色が違う (「/」= 橙、「\」= 水色)。玉のない鍵の長押しで玉を置く。
 // 玉ごとに速さと音色が違う (16分いくつで1マスか): 2 / 4 / 3 / 6 → 重なると拍がずれて絡む。
 const db=PK.store('ponkey_marble_v01'),S=db.get({m:null,b:null,bpm:104});
 const COL=[[255,92,56],[60,110,255],[255,190,30],[40,190,140]];
@@ -44,26 +46,37 @@ function save(){PK.listen(balls.length);S.m=mir;S.b=balls.map(b=>[b.n,b.k,b.d]);
 // 押した瞬間に、その鍵の上に見えている玉か (b.k は次に着く場所なので使えない)
 const seenAt=(b,k)=>{const t=performance.now(),s=[...b.seg].reverse().find(s=>s.s<=t)||b.seg[0];return s.b===k||(t<s.e&&s.a===k);};
 let holdT=[],press=Array(16).fill(0);
+// ── 本体で玉をつかまえる
+const hand=new Map();let hum=0;             // 指 → {k, got つかまえたか}
+const coming=(b,now=performance.now())=>{const s=b.seg.at(-1);return s.a!==s.b&&s.e>now&&s.s<=now+80?s:null;};
+function lift(k){const now=performance.now();if(balls.some(b=>b.stop&&b.k===k))return 2;let v=0;for(const b of balls){const s=!b.stop&&coming(b,now);if(s&&s.b===k&&s.e-now>110)v=Math.max(v,3+1/(1+s.e-now));}return v;}
+function light(k){const b=balls.find(b=>b.stop&&b.k===k)||balls.find(b=>{const s=coming(b);return s&&s.b===k;});if(b)return COL[b.n].map(v=>v*(b.stop?.6:.3));return mir[k]===1?[60,30,4]:mir[k]===2?[4,40,60]:null;}
+function grab(k,s){hand.set(s,{k,t:performance.now(),got:balls.some(b=>b.stop&&b.k===k),was:balls.some(b=>{const c=coming(b);return c&&c.b===k;})});}
+function free(s){const h=hand.get(s);if(!h)return null;hand.delete(s);if([...hand.values()].some(o=>o.k===h.k))return h;
+  const go=balls.filter(b=>b.stop&&b.k===h.k);if(go.length){const near=balls.filter(b=>b.go);for(const b of go){b.stop=0;b.go=near.length?near[0].go:performance.now()+170;}PK.sound('wood',88,{vel:.3});if(near.length){[0,4,7].forEach((d,i)=>PK.sound('glass',76+d,{at:performance.now()+i*50,vel:.22}));PK.hint('Let go together: they run <b>in step</b>.');}}return h;}
+setInterval(()=>{if(PK.live()&&balls.some(b=>b.stop)&&(hum-=60)<=0){hum=420;PK.shiver(200,58);PK.sound('soft',note(PK.degOf(balls.find(b=>b.stop).k)),{vel:.12,dur:.3});}},60);
 PK.mount({title:'MARBLE',palette:['f3d9b8','ffb38f','bfe3dc','f7c6cf','2b1a1c'],
   hint:'Tap a key to stand a mirror. Hold a key to drop a marble, or pick one up.',
   foot:`<div class="tempo"><span class="big" id="bv">${S.bpm}</span><div><label for="bpm">Tempo</label><input type="range" id="bpm" min="60" max="160" value="${S.bpm}"></div></div>
   <div class="row"><button class="txt" id="clear">Clear mirrors</button><button class="pill" id="shuffle">Shuffle mirrors</button></div>`,
-  down(k){press[k]=1;clearTimeout(holdT[k]);const hit=balls.find(b=>seenAt(b,k));holdT[k]=setTimeout(()=>{holdT[k]=0;const i=balls.indexOf(hit);
+  pony:'<b>Raised</b>: a marble is coming. Hold that key to catch it, let go to send it on.',lift,
+  down(k,s){press[k]=1;if(s[0]==='d'){grab(k,s);if(hand.get(s).was||hand.get(s).got)return;}clearTimeout(holdT[k]);const hit=balls.find(b=>seenAt(b,k));holdT[k]=setTimeout(()=>{holdT[k]=0;const i=balls.indexOf(hit);
       if(i>=0){balls.splice(i,1);PK.sound('wood',72);}else{add(k,balls.length%2);PK.sound('wood',84);}save();},380);},
-  up(k){if(PK.isHeld(k))return;press[k]=0;if(holdT[k]){clearTimeout(holdT[k]);holdT[k]=0;mir[k]=(mir[k]+1)%3;PK.sound('wood',mir[k]?96:80,{vel:.35});save();}},
-  stop(){balls=[];save();},
-  led:k=>mir[k]?[34,30,24]:null});
+  up(k,s){if(s[0]==='d'){const h=free(s);if(h&&(h.got||h.was)){press[k]=0;return;}}if(PK.isHeld(k))return;press[k]=0;if(holdT[k]){clearTimeout(holdT[k]);holdT[k]=0;mir[k]=(mir[k]+1)%3;PK.sound('wood',mir[k]?96:80,{vel:.35});save();}},
+  stop(){holdT.forEach(clearTimeout);holdT=[];press.fill(0);PK.cut();balls=[];hand.clear();save();},
+  led:light});
 if(Array.isArray(S.b)&&S.b.every(b=>ok(b,3,15)))S.b.forEach(([n,k,d])=>{if(n<4&&!balls.some(b=>b.n===n))balls.push({n,k,d:d&3,next:-1,seg:[{a:k,b:k,s:0,e:1}]});});
 else{add(12,0);add(6,1);}
 const clk=PK.clock(()=>60000/S.bpm/4,(n,at)=>{
   const here={};
   for(const b of balls){
-    const K=KIND[b.n];if(b.next<0)b.next=Math.ceil(n/K.every)*K.every;if(n<b.next)continue;b.next=n+K.every;
+    const K=KIND[b.n];if(b.stop)continue;if(b.go){if(at<b.go)continue;b.go=0;b.next=n;}if(b.next<0)b.next=Math.ceil(n/K.every)*K.every;if(n<b.next)continue;b.next=n+K.every;
     // いまの鍵に着いた → 鳴らして、次のマスへ転がり始める
     const d=PK.degOf(b.k),m=mir[b.k];
     PK.note(b.k,K.tone,note(d)+K.up,{at,vel:m?.85:.5,color:COL[b.n]});
     if(m)PK.sound('wood',88,{at,vel:.28});
     if(here[b.k]!=null)[24,31].forEach((x,i)=>PK.sound('glass',note(d)+x-(d>9?12:0),{at:at+i*55,vel:.3}));here[b.k]=1;   // 玉どうしが同じ鍵で出会った
+    if(PK.live()&&[...hand.values()].some(h=>h.k===b.k)){b.stop=1;for(const h of hand.values())if(h.k===b.k){h.got=1;if(holdT[h.k]){clearTimeout(holdT[h.k]);holdT[h.k]=0;}}PK.sound('temple',52,{at,vel:.12});b.seg=[{a:b.k,b:b.k,s:at,e:at+1}];continue;}      // 手の中
     const to=step(b);b.seg.push({a:b.k,b:to,s:at,e:at+K.every*60000/S.bpm/4});if(b.seg.length>4)b.seg.shift();b.k=to;
   }
 });

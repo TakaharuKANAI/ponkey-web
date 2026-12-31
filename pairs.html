@@ -21,6 +21,8 @@
 // PAIRS — 音の神経衰弱。16個の泡に、8つの短い節が2つずつ入っている。
 //   同じ節の2つを見つけると真珠になる。全部見つけると、見つけた順に8つの節がつながって1曲になる。
 //   Look = 色と花の形も出る (小さい子でも遊べる) / Listen = 音だけ。2人なら、当てた人がもう一度。
+//   本体: 触った鍵が節のリズムで跳ね、浮いたまま「開いた札」になる。2つ目もそろうと、同じなら2つとも震えて押し返し、両手で一緒に押さえると真珠になる。ちがえば2つとも沈む。
+//         2人の時は、手番の人の側の列 (1人目 = 左、2人目 = 右) がほのかに光る。終わったら浮いた鍵で新しい回。
 const $=PK.$,db=PK.store('ponkey_pairs_v01'),S=db.get({see:'look',pl:1,best:{}});
 if(!['look','listen'].includes(S.see))S.see='look';S.pl=+S.pl===2?2:1;if(!S.best||typeof S.best!=='object')S.best={};
 const note=PK.scale(55,[0,2,4,7,9]);           // G のペンタトニック: 8つの節がどの順につながっても濁らない
@@ -29,24 +31,34 @@ const POOL=[[[0,0],[2,1],[4,2]],[[7,0],[5,1],[3,2]],[[3,0],[3,1],[3,2],[6,3]],[[
   [[0,0],[0,3]],[[9,0],[8,1],[7,2],[4,3]],[[1,0],[4,1],[1,2]],[[6,0],[4,2],[6,3]],[[2,0],[3,1],[4,2],[5,3]],[[9,0],[9,1]]];
 const COL=[[255,82,82],[255,150,40],[245,206,40],[70,196,96],[40,190,200],[70,120,255],[156,92,240],[250,104,190]];
 const E8=190;                                  // 節を聞かせるときの8分音符 (ms)
+let dv=false,take=0,shk=0;const hands=new Map();      // dv = 本体で開けた / take = 2つを一緒に押さえるのを待っている
 let card=[],mot=[],open=[],found=[],order=[],turn=0,score=[0,0],tries=0,busyTo=0,over=false,timer=0,songEnd=0,gen=0;
 const wob=new Float32Array(16),op=new Float32Array(16),fd=new Float32Array(16);
 const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
-function deal(){gen++;clearTimeout(timer);mot=shuf([...POOL]).slice(0,8);card=shuf([0,1,2,3,4,5,6,7,0,1,2,3,4,5,6,7]);open=[];found=Array(16).fill(false);order=[];score=[0,0];turn=0;tries=0;over=false;busyTo=0;songEnd=0;say();ui();}
+function deal(){take=0;gen++;clearTimeout(timer);mot=shuf([...POOL]).slice(0,8);card=shuf([0,1,2,3,4,5,6,7,0,1,2,3,4,5,6,7]);open=[];found=Array(16).fill(false);order=[];score=[0,0];turn=0;tries=0;over=false;busyTo=0;songEnd=0;say();ui();}
 function playMotif(k,at,vel=.8){let end=at;for(const [d,t] of mot[card[k]]){const a=at+t*E8;end=Math.max(end,a);PK.note(k,'mallet',note(d),{at:a,vel,color:S.see==='look'||found[k]?COL[card[k]]:[235,238,255]});}return end+E8*1.4;}
 const base='Every bubble hides a little tune. Find the two that match.';
 function say(t){PK.hint(t||(S.pl===2?`Player ${turn+1}, find two that match.`:base));}
+// ── 本体
+function lift(k){if(over)return performance.now()>songEnd+400&&k===9?1:0;if(found[k])return 0;if(open.includes(k))return take||performance.now()>busyTo-60||open.length<2||k===open[0]?2:0;return 0;}
+const both=()=>open.length===2&&open.every(k=>[...hands.values()].includes(k));
+function pearl(){if(!take)return;take=0;clearTimeout(timer);judge();}
+setInterval(()=>{if(!take)return;const t=performance.now();if(!PK.live()||t>take)return pearl();if(t>shk){shk=t+330;PK.shiver(260,60);}},50);
+function light(k){if(over)return lift(k)?[90,80,60]:found[k]?COL[card[k]].map(v=>v*.13):null;if(found[k])return COL[card[k]].map(v=>v*.13);if(open.includes(k)){const s=take?.55+.45*Math.sin(performance.now()/70):1;return(S.see==='look'?COL[card[k]].map(v=>v*.4):[80,82,100]).map(v=>v*s);}return PK.live()&&S.pl===2&&(k&3)===(turn?3:0)?[10,10,26]:null;}
 PK.mount({title:'PAIRS',palette:['cfd6ff','f3d3f0','c6eef0','fdf0d4','1d1a3a'],hint:base,
   foot:`<div class="row"><div class="seg" id="see" role="group" aria-label="Clues"><button data-v="look">Look</button><button data-v="listen">Listen</button></div><div class="seg" id="pl" role="group" aria-label="Players"><button data-v="1">1 player</button><button data-v="2">2 players</button></div></div>
   <div class="row"><span class="big" id="sc"></span><span id="sub"></span><button class="pill" id="go">New game</button></div>`,
-  down(k){
-    const now=performance.now();if(over){if(now>songEnd)playMotif(k,now,.6);return;}
+  pony:'A pressed key <b>stays up</b> and plays its tune. If two match they shake: press both together.',lift,
+  up(k,s){hands.delete(s);},
+  down(k,s){
+    const now=performance.now();dv=s[0]==='d';if(dv){hands.set(s,k);if(over&&now>songEnd+400&&k===9){deal();return;}if(take){if(both())pearl();return;}}else if(take)pearl();
+    if(over){if(now>songEnd)playMotif(k,now,.6);return;}
     if(found[k]){playMotif(k,Math.max(now,busyTo),.45);return;}
     if(open.length>=2||open.includes(k)){wob[k]=.5;return;}
     open.push(k);wob[k]=1;busyTo=playMotif(k,Math.max(now,busyTo));       // 1つ目が鳴り終わってから2つ目が鳴る
-    if(open.length===2){const g=gen;tries++;timer=setTimeout(()=>{if(g===gen)judge();},busyTo-now+(card[open[0]]===card[open[1]]?0:350));}
+    if(open.length===2){const g=gen;tries++;timer=setTimeout(()=>{if(g!==gen)return;if(dv&&PK.live()&&card[open[0]]===card[open[1]]){take=performance.now()+6000;PK.sound('glass',79,{vel:.2});PK.hint('They match! <b>Press both together.</b>');if(both())setTimeout(()=>{if(g===gen&&take&&both())pearl();},500);}else judge();},busyTo-now+(card[open[0]]===card[open[1]]?0:350));}
     ui();},
-  stop(){deal();},led:k=>found[k]?COL[card[k]].map(v=>v*.13):open.includes(k)?(S.see==='look'?COL[card[k]].map(v=>v*.35):[70,72,90]):null});
+  stop(){PK.cut();hands.clear();deal();},led:light});
 function judge(){
   const [a,b]=open;open=[];
   if(card[a]===card[b]){found[a]=found[b]=true;order.push(card[a]);score[turn]++;wob[a]=wob[b]=1;

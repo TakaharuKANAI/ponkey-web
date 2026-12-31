@@ -20,6 +20,8 @@
 <script>
 // OMIKUJI — 16の小引き出しから1つ引く。運勢の言葉と、その運勢の節 (4小節) が出てくる。
 //   引き出しの中身は毎日入れ替わる。引いた結果はその日のあいだ残る。Next person で次の人へ。
+//   本体: 浮いた四隅を2つ以上、両手 (か何人か) で押さえると箱が震えて鳴る。離すと列ごとに1つ、4つの引き出しが浮いて呼ぶ。押すと押し返し、押し切ると落ちて開く (途中で離すと閉まる)。
+//         節が終わると、引いた列の鍵が運勢の高さだけ浮く (大吉4・吉と中吉3・小吉2・末吉1・凶0)。もう一度四隅を振ると次の人。
 const $=PK.$,db=PK.store('ponkey_omikuji_v01');
 const today=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();};
 const rnd=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
@@ -50,9 +52,9 @@ function play(k){
   ev.forEach(([t,d,l],i)=>at(t,()=>PK.note(i===ev.length-1?k:PK.keyOf(Math.min(15,d)),'pluck',N(d),{vel:t%8===0?.85:.68,color:f.c})));
   for(let b=0;b<4;b++){at(b*8,()=>PK.sound('bass',N(b===2?3:0)-0,{vel:.5}));at(b*8+4,()=>PK.sound('soft',N(b===2?5:3),{vel:.3,dur:e*3/1000}));}
   at(28,()=>[5,7,8,10].forEach((d,i)=>PK.sound('glass',N(d)+12,{at:performance.now()+i*70,vel:.32})));
-  at(34,()=>{playing=false;ui();});
+  at(34,()=>{playing=false;meter=performance.now()+9000;ui();});
 }
-const halt=()=>{gen++;playing=false;ui();};
+let meter=0;const halt=()=>{gen++;meter=0;playing=false;ui();};
 const open=new Float32Array(16),shake=new Float32Array(16);
 function draw(k){
   if(performance.now()<wait)return;
@@ -66,13 +68,30 @@ function show(){const has=S.k!=null;$('slip').classList.toggle('on',has);$('next
   const f=F[deck()[S.k]],r=rnd(seed()+S.k*7),t=f.t[r()*f.t.length|0];
   $('slip').innerHTML=`<b lang="ja">${f.j}</b><div><strong>${f.e}</strong><p>${t}</p></div>`;PK.hint('Your fortune, and its tune.');
   $('luck').innerHTML=`Lucky key <b>${1+(r()*16|0)}</b> &nbsp;Tempo <b>${f.b}</b>`;}
+// ── 本体: 振る・押し切る・運勢の高さ
+const CORNER=[0,3,12,15],HIGH=[4,3,3,2,1,0],cor=new Map();let shakeT=0,rattle=0,calls=[],pull=null;
+function nextOne(){if(performance.now()<wait)return false;halt();S.k=null;S.turn++;db.set(S);$('luck').textContent='';show();return true;}
+function hands(k,s){const n=performance.now();if(n<wait)return;
+  if(CORNER.includes(k)){cor.set(s,k);if(new Set(cor.values()).size>1&&!shakeT){shakeT=n;pull=null;calls=[];if(playing)halt();rattle=0;return;}}
+  if(shakeT)return;if(S.k!=null){if(k===S.k||!CORNER.includes(k))draw(k);return;}
+  pull={k,s,t:n};shake[k]=.6;PK.sound('wood',60,{vel:.2});}
+function off(s){cor.delete(s);if(pull&&pull.s===s){pull=null;PK.sound('wood',54,{vel:.2});PK.hint('It slid shut. <b>Keep pressing</b> until it gives way.');}
+  if(shakeT&&new Set(cor.values()).size<2){const long=performance.now()-shakeT>800;shakeT=0;if(!long){PK.hint('Shake it a little longer: hold two corners.');return;}if(S.k!=null&&!nextOne())return;
+    calls=[0,1,2,3].map(c=>c+4*(c%3?Math.random()*4|0:1+(Math.random()*2|0)));calls.forEach((k,i)=>PK.note(k,'glass',74+i*3,{at:performance.now()+80+i*110,vel:.25,color:[255,190,110],strike:false}));PK.hint('Four drawers are calling. Choose one and <b>press it through</b>.');}}
+setInterval(()=>{const n=performance.now();if(shakeT&&n>rattle){rattle=n+130;shake[Math.random()*16|0]=1;PK.sound('wood',68+(Math.random()*5|0)*2,{vel:.3});PK.shiver(200,62);}
+  if(pull){if(n-pull.t>750){const k=pull.k;pull=null;calls=[];draw(k);}else{shake[pull.k]=Math.max(shake[pull.k],.3);if(n>rattle){rattle=n+180;PK.shiver(220,52+(n-pull.t)/50);PK.sound('wood',56+(n-pull.t)/90|0,{vel:.12});}}}},50);
+function lift(k){const n=performance.now();if(shakeT)return CORNER.includes(k)?2:0;if(pull)return pull.k===k?2:0;if(n<wait||playing)return 0;
+  if(S.k==null)return calls.length?(calls.includes(k)?1:0):CORNER.includes(k)?1:0;
+  if(n<meter)return(k&3)===(S.k&3)&&3-(k>>2)<HIGH[deck()[S.k]]?1:0;return CORNER.includes(k)&&k!==S.k?1:0;}
+function light(k){const n=performance.now(),c=S.k!=null&&F[deck()[S.k]].c;if(shakeT||pull&&pull.k===k)return CORNER.includes(k)||pull?[90,40,14]:[20,5,2];if(c&&n<meter&&lift(k))return c.map(v=>v*.5);if(S.k===k&&open[k]>.5)return c.map(v=>v*.3);if(S.k==null)return calls.includes(k)?[110,70,26]:[14,3,1];return null;}
 PK.mount({title:'OMIKUJI',palette:['d8402c','b32a1f','f07a3c','8c1f1a','2b0a08'],ink:'fff3dc',hint:' ',
   foot:`<style>#slip{display:flex;gap:14px;align-items:center;min-height:104px;border-radius:3px;color:#2b0a08;opacity:0;transform:translateY(10px);transition:.5s}#slip.on{background:#fff8ea;opacity:1;transform:none;padding:10px 16px;box-shadow:0 8px 24px #2b0a0866}
   #slip b{writing-mode:vertical-rl;font:700 34px/1 "Hiragino Mincho ProN","Yu Mincho",serif;color:#c12a1c;letter-spacing:2px;border-right:1px solid #c12a1c55;padding-right:10px;padding-left:2px}#slip strong{font:900 17px Arial,sans-serif;letter-spacing:-.4px}#slip p{margin:5px 0 0;font-size:12.5px;line-height:1.5}@media(max-height:620px) and (max-width:500px){#slip{min-height:82px}#slip.on{padding:4px 14px}#slip b{font-size:28px}#luck{font-size:11px;white-space:nowrap}}</style>
   <div id="slip" aria-live="polite"></div>
   <div class="row" style="margin-top:12px"><span id="luck"></span><button class="pill" id="next" style="color:#8c1f1a">Next person</button></div>`,
-  down:draw,stop(){halt();},led:k=>S.k===k&&open[k]>.5?F[deck()[k]].c.map(v=>v*.2):S.k==null?[14,3,1]:null});
-$('next').onclick=()=>{if(performance.now()<wait)return;halt();S.k=null;S.turn++;db.set(S);$('luck').textContent='';show();};
+  pony:'<b>Hold the raised corners</b> to shake the box. Then press one raised drawer all the way.',lift,
+  down(k,s){if(s[0]==='d')hands(k,s);else draw(k);},up(k,s){if(s[0]==='d')off(s);},stop(){cor.clear();shakeT=0;pull=null;calls=[];halt();},led:light});
+$('next').onclick=()=>{calls=[];nextOne();};
 const roll=()=>{if(!document.hidden&&S.day!==today()&&!playing){S={day:today(),turn:0,k:null};db.set(S);$('luck').textContent='';show();}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();else roll();});setInterval(roll,20000);
 function ui(){}

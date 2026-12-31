@@ -22,15 +22,18 @@
 // PARCEL — 音の仕分け。小包はどれも同じ見た目で、中の音だけが違う。聴いて、合う口へ送る。
 //   耳の段 (STG) が10個ごとに進む: 鈴か太鼓か → 4つの楽器 → 高いか低いか → 上がるか下がるか → 何回鳴ったか → 明るい和音かさびしい和音か。
 //   全部終わると、速くなって最初からくり返す。段の始まりには、口が1つずつ見本を鳴らす。小包を触るともう一度鳴る。
-//   鍵: 16鍵の四隅の4鍵ずつが4つの口 (口が2つの時は左半分と右半分)。
+//   鍵 (PC): 16鍵の四隅の4鍵ずつが4つの口 (口が2つの時は左半分と右半分)。
+//   本体: まんなかの4鍵 = 荷台。小包が届いた鍵が浮き、中の音のリズムで震える。押さえると (押し返す) 中の音をもう一度聞け、押さえたまま、もう片方の手で外がわの口を押すと送られる。
+//         残りが少なくなると震えつづけ、時間が切れると沈む。段の始まりには、口の鍵が見本の音と一緒に鳴る。
 const $=PK.$,db=PK.store('ponkey_parcel_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,R=Math.random,now=()=>performance.now(),CX=195,CY=270,PER=10,COL=['#ffb83a','#f0644a','#3fb0a0','#7a7ae8'];
 const STG=[{h:'Bell or drum?',k:['bell','drum']},{h:'Bell, drum, string or wood?',k:['bell','drum','string','wood']},{h:'<b>High</b> or <b>low</b>?',k:['low','high']},{h:'Going <b>down</b> or <b>up</b>?',k:['down','up']},{h:'<b>How many</b> knocks?',k:['n1','n2','n3','n4']},{h:'<b>Happy</b> or <b>sad</b>?',k:['happy','sad']}];
 const NAME={bell:'bell',drum:'drum',string:'string',wood:'wood',low:'low',high:'high',down:'down',up:'up',n1:'one',n2:'two',n3:'three',n4:'four',happy:'happy',sad:'sad'};
+let dv=false,tray=5,tt=0,held=new Map(),buzzT=0,said=0;const TRAY=[5,6,9,10];      // 本体: 荷台の鍵・押さえている指
 let st='ready',sg=0,cnt=0,sc=0,lives=3,box=null,line=[],t=0,wait=0,fx=[],demo=0,b0=0,overT=0,combo=0,gl=[0,0,0,0],belt=0,drag=null,paused=0,cu=0,lt=now(),last=-1,rep=0,busy=0,rr=0;
 const K=()=>STG[sg%6].k,lap=()=>Math.floor(sg/6),limit=()=>Math.max(1.15,(sg%6===4?6.2:5.4)*Math.pow(.93,sg)*(1-cnt*.012));
 const port=i=>K().length===2?[i?322:68,CY]:[i%2?322:68,i>1?404:136];
-const kf=i=>{const L=Array.from({length:16},(_,k)=>k).filter(k=>where({k})===i);return L[rr++%L.length];};      // 同じ鍵ばかり打たないよう、その口の鍵を順に使う
+const kf=i=>{const L=Array.from({length:16},(_,k)=>k).filter(k=>where({k})===i&&!(PK.live()&&TRAY.includes(k)));return L[rr++%L.length];};      // 同じ鍵ばかり打たないよう、その口の鍵を順に使う
 function play(kind,s,v=.34,k0){busy=now()+820;const n=now()+30,r=s%5;const N=(k,tn,p,at,vel=v,dur=.5)=>PK.sound(tn,p,{vel,at:n+at,dur});
   if(k0!=null)PK.hit(k0,COL[K().indexOf(kind)],{vel:.35});
   if(kind==='bell'){N(0,'glass',76+r*2,0);N(0,'glass',76+r*2,150,v*.8);}else if(kind==='drum'){N(0,'kick',0,0,v*1.1);N(0,'box',38+r,0,v);N(0,'box',38+r,170,v*.8);}else if(kind==='string'){N(0,'pluck',57+r*2,0);N(0,'pluck',64+r*2,130);}else if(kind==='wood'){N(0,'wood',60+r*2,0);N(0,'wood',60+r*2,110);N(0,'wood',60+r*2,220);}
@@ -40,18 +43,28 @@ function play(kind,s,v=.34,k0){busy=now()+820;const n=now()+30,r=s%5;const N=(k,
   else{const m=kind==='happy'?4:3;[0,m,7].forEach((d,i)=>{N(0,'soft',57+r+d,i*110,v*.8,.9);N(0,'soft',57+r+d,430,v*.75,.8);});}}
 function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;sg=cnt=sc=combo=0;lives=3;box=null;fx=[];drag=null;paused=0;st='ready';PK.hint('Same box, different <b>sound</b>. Touch to open the depot.');ui();}
 function keep(){if(sc>S.best){S.best=sc;db.set(S);}}
-function stage(){st='demo';demo=0;wait=.75;box=null;cu=0;PK.listen(true);PK.hint(sg?STG[sg%6].h:'Bell or drum? <b>Touch</b> the one you hear.');ui();}
-function bring(){let k,c=0;do k=R()*K().length|0;while(k===last&&R()<.45&&c++<9);last=k;box={k,s:R()*99|0,x:CX,y:-60,T:limit(),l:limit(),in:0,sh:0,go:null,a:(R()-.5)*.12,w:52+R()*16,h:44+R()*14,c:R()*3|0};rep=0;st='play';if(sc===0&&lives===3)PK.hint('Touch the <b>parcel</b> to hear it again.');}
+function stage(){st='demo';demo=0;wait=.75;box=null;cu=0;PK.listen(true);PK.hint((sg?STG[sg%6].h:dv?'Bell or drum? Listen, then <b>hold the parcel</b> in the middle.':'Bell or drum? <b>Touch</b> the one you hear.'));ui();}
+function bring(){let k,c=0;do k=R()*K().length|0;while(k===last&&R()<.45&&c++<9);last=k;box={k,s:R()*99|0,x:CX,y:-60,T:limit(),l:limit(),in:0,sh:0,go:null,a:(R()-.5)*.12,w:52+R()*16,h:44+R()*14,c:R()*3|0};rep=0;st='play';tray=TRAY[tt++%4];if(sc===0&&lives===3)PK.hint(dv?'<b>Hold</b> the raised parcel, and press its door with your other hand.':'Touch the <b>parcel</b> to hear it again.');}
+// ── 本体の鍵
+function hand(o){dv=true;held.set(o.id,o.k);
+  if(st!=='play'||!box||box.go||box.in<1)return;
+  if(o.k===tray){hear();return;}if(TRAY.includes(o.k))return;
+  if([...held.values()].includes(tray))send(where(o));else{PK.sound('wood',50,{vel:.1});if(said<3){said++;PK.hint('Hold the raised parcel first. <b>One hand holds, the other sends.</b>');}}}
+function lift(k){if(paused||st==='ready'||st==='over')return k===5&&(st!=='over'||now()-overT>1300)?1:0;if(st!=='play'||!box||box.go||box.in<1)return 0;return k===tray?2:0;}
+function light(k){if(paused||st==='ready'||st==='over')return k===5?[90,60,24]:[10,6,2];if(TRAY.includes(k))return st==='play'&&box&&!box.go&&k===tray?[110,78,36].map(v=>v*(box.l<box.T*.3?.35+.65*(Math.sin(t*22)>0):1)):[4,3,1];const i=where({k});return PK.rgb(COL[i]).map(v=>v*(.09+Math.min(1,gl[i])*.55));}
+// 中の音のリズムで震わせる (ms)
+const BEAT={bell:[0,150],drum:[0,170],string:[0,130],wood:[0,110,220],low:[0],high:[0],down:[0,165,330],up:[0,165,330],n1:[0],n2:[0,180],n3:[0,180,360],n4:[0,180,360,540],happy:[0,430],sad:[0,430]};
+function feel(){if(!PK.live()||!box)return;const b=box;for(const m of BEAT[K()[b.k]])setTimeout(()=>{if(box===b&&!b.go&&st==='play')PK.shiver(90,60);},m+30);}
 function where(o){const two=K().length===2;if(o.k!=null)return two?((o.k&3)>1?1:0):((o.k&3)>1?1:0)+((o.k>>2)>1?2:0);return two?(o.x>CX?1:0):(o.x>CX?1:0)+(o.y>CY?2:0);}
 function press(o){lt=now();
-  if(st==='over'){if(now()-overT>1300)fresh();return;}if(paused){paused=0;PK.listen(true);PK.hint(STG[sg%6].h);if(box&&box.in>=1)hear();return;}if(st==='ready'){stage();return;}
+  if(st==='over'){if(now()-overT>1300){dv=o.id[0]==='d';fresh();}return;}if(o.id[0]!=='d')dv=false;if(paused){paused=0;PK.listen(true);PK.hint(STG[sg%6].h);if(box&&box.in>=1)hear();return;}if(st==='ready'){dv=o.id[0]==='d';stage();return;}if(o.id[0]==='d')return hand(o);
   if(/^(space|left|right)$/.test(o.id)){if(o.id==='space'){if(box&&box.aim!=null&&K().length>2)send(box.aim);else hear();}else if(K().length===2)send(o.id==='left'?0:1);else if(box&&!box.go){if(box.aim!=null)cu=(cu+(o.id==='left'?3:1))%4;gl[cu]=1;box.aim=cu;}return;}
   if(st!=='play'||!box||box.go||box.in<1)return;
   if(o.x!=null&&Math.hypot(o.x-box.x,o.y-box.y)<62){drag={id:o.id,x:o.x,y:o.y,mv:0};return;}
   if(o.x!=null&&Math.abs(o.x-CX)<46)return;send(where(o));}
-function hear(){if(box&&!box.go&&st==='play'&&now()>busy){box.sh=1;play(K()[box.k],box.s,.34);}}
+function hear(){if(box&&!box.go&&st==='play'&&now()>busy){box.sh=1;play(K()[box.k],box.s,.34);feel();}}
 function move(o){if(!drag||drag.id!==o.id||o.x==null||!box||box.go)return;const dx=o.x-drag.x,dy=o.y-drag.y;drag.mv=Math.max(drag.mv,Math.hypot(dx,dy));box.x=CX+dx;box.y=CY+dy;}
-function release(o){if(!drag||drag.id!==o.id)return;const d=drag;drag=null;if(!box||box.go)return;const dx=box.x-CX,dy=box.y-CY;if(o.cancel){box.x=CX;box.y=CY;return;}if(d.mv<14){box.x=CX;box.y=CY;hear();return;}if(Math.abs(dx)>38)send(K().length===2?(dx>0?1:0):(dx>0?1:0)+(dy>0?2:0));else{box.x=CX;box.y=CY;}}
+function release(o){held.delete(o.id);if(!drag||drag.id!==o.id)return;const d=drag;drag=null;if(!box||box.go)return;const dx=box.x-CX,dy=box.y-CY;if(o.cancel){box.x=CX;box.y=CY;return;}if(d.mv<14){box.x=CX;box.y=CY;hear();return;}if(Math.abs(dx)>38)send(K().length===2?(dx>0?1:0):(dx>0?1:0)+(dy>0?2:0));else{box.x=CX;box.y=CY;}}
 function send(i){if(st!=='play'||!box||box.go||box.in<1)return;const ok=i===box.k,p=port(i);box.go={i,ok,x:box.x,y:box.y,u:0};drag=null;gl[i]=1;
   if(ok){sc++;combo++;cnt++;keep();const f=[0,2,4,7,9,12,14,16][Math.min(7,combo-1)];PK.note(kf(i),'glass',72+f,{vel:.24,at:now()+160,color:PK.rgb(COL[i])});if(combo%8===0)[0,4,7].forEach((d,j)=>PK.sound('glass',84+d,{vel:.15,at:now()+260+j*70}));}
   else{lives--;combo=0;PK.sound('buzz',46,{vel:.13,at:now()+140});}ui();}
@@ -63,10 +76,11 @@ function step(dt){
   if(!box)return;if(box.go){const g=box.go,p=port(g.i);g.u=Math.min(1,g.u+dt*(g.ok?4.5:3.2));const e=g.u*g.u*(3-2*g.u);if(g.ok){box.x=g.x+(p[0]-g.x)*e;box.y=g.y+(p[1]-g.y)*e-Math.sin(e*3.14)*46;box.sc=1-e*.72;}else{const h=Math.sin(g.u*3.14)*.62;box.x=g.x+(p[0]-g.x)*h;box.y=g.y+(p[1]-g.y)*h;}
     if(g.u>=1){if(g.ok)for(let i=0;i<9;i++)fx.push({x:p[0],y:p[1],vx:(R()-.5)*170,vy:-50-R()*110,l:.7,c:i%2?COL[g.i]:'#fff'});else{fx.push({x:CX,y:CY-54,l:1.5,s:'that was '+NAME[K()[box.k]]});gl[box.k]=1.6;play(K()[box.k],box.s,.28);}
       const w=g.ok?.12:1.25;box=null;st='gap';wait=w;if(lives<=0){end();return;}}return;}
-  if(box.in<1){box.in=Math.min(1,box.in+dt*2.9);const e=1-Math.pow(1-box.in,3);box.y=-60+(CY+60)*e;if(box.in>=1){box.sh=1;play(K()[box.k],box.s,.36,R()*16|0);}return;}
+  if(box.in<1){box.in=Math.min(1,box.in+dt*2.9);const e=1-Math.pow(1-box.in,3);box.y=-60+(CY+60)*e;if(box.in>=1){box.sh=1;{const q=R()*16|0;play(K()[box.k],box.s,.36,PK.live()?tray:q);feel();}}return;}
   box.sh*=Math.exp(-dt*3.2);if(sc>0||lives<3)box.l-=dt;
   if(box.l<=0&&!(drag&&drag.mv>=14&&box.l>-1)){drag=null;lives--;combo=0;box.go={i:box.k,ok:false,x:CX,y:CY,u:0};PK.sound('buzz',46,{vel:.12});ui();}
-  else if(!rep&&box.l<box.T*.45&&now()>busy){rep=1;box.sh=.8;play(K()[box.k],box.s,.26);}
+  else if(!rep&&box.l<box.T*.45&&now()>busy){rep=1;box.sh=.8;play(K()[box.k],box.s,.26);feel();}
+  if(dv&&box&&!box.go&&box.l<box.T*.3&&(buzzT-=dt)<=0){buzzT=.32;PK.shiver(240,68);}
   if(now()-lt>45000)pause('Resting. Touch to go on.');
 }
 // 止めた所からそのまま続ける
@@ -74,7 +88,8 @@ function pause(s){PK.cut();PK.listen(false);keep();if(st==='ready'||st==='over')
 function end(){st='over';overT=now();box=null;keep();PK.listen(false);PK.hint('<b>'+sc+'</b> delivered.'+(sc>b0?' Your best yet.':'')+' Touch to open again.');ui();}
 const G=PK.game({title:'PARCEL',palette:['b8763a','ffe8c0','4a2a18','3fb0a0','fff6e4'],ink:'fff6e4',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#5a3a5e');s.addColorStop(1,'#7a4a58');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){pause('Stopped. Touch to go on.');},led:k=>{const i=where({k});return PK.rgb(COL[i]).map(v=>v*(.05+Math.min(1,gl[i])*.5));}});
+  pony:'<b>Hold the raised parcel</b> in the middle. Your other hand presses its door, outside.',lift,
+  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#5a3a5e');s.addColorStop(1,'#7a4a58');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){pause('Stopped. Touch to go on.');},led:light});
 $('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden)pause('Paused. Touch to go on.');});
 function ui(){$('sc').textContent=sc;$('b').textContent='delivered  best '+Math.max(S.best,sc);}
 function icon(g,k,x,y,c){g.save();g.translate(x,y);g.fillStyle=c;g.strokeStyle=c;g.lineCap='round';g.lineJoin='round';

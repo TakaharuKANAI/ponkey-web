@@ -20,18 +20,25 @@
 <script>
 // MOLES — もぐらが顔を出したら触る。1匹ごとに歌が1音すすむ。歌は「Pop Goes the Weasel」(19世紀のイギリス民謡)、"Pop!" のところで金のもぐら。
 //   Slow = 触るまで待っている (小さな子) / Quick = すぐ引っこむ。歌い終わるまでの時間を競う。
+//   本体: もぐらの鍵が浮いたまま待ち、押し下げると穴へ戻って歌が進む (Quick では引っこむ前に震え、落ちたら逃げた)。
+//         ときどき2匹が離れた鍵に同時に浮く (両手でどうぞ。2匹とも戻すと進む)。Pop! は四隅に金のもぐらが4匹。止まっている時は、浮いている鍵で始まる。
 const $=PK.$,db=PK.store('ponkey_moles_v01'),S=Object.assign({m:'slow',b:{}},db.get({}));if(S.m!=='quick')S.m='slow';if(!S.b||typeof S.b!=='object')S.b={};
 const SONG=[60,60,62,62,64,67,64,60, 60,60,62,62,64,60, 60,60,62,62,64,67,64,60, 69,62,65,64,60],POP=22;
 const BROWN=[255,190,120],GOLD=[255,214,70];
+let dv=false,more=[],pair=0;const FOUR=[0,3,12,15],holes=()=>hole<0?[]:[hole,...more];      // dv = 本体で始めた / more = 一緒に出ているもぐら
 let on=false,gen=0,i=0,hole=-1,shown=0,t0=0,miss=0,last=-1,tm=0;
 const up=new Float32Array(16),gold=new Float32Array(16),hit=new Float32Array(16),want=new Uint8Array(16);
 const sec=ms=>(ms/1000).toFixed(1)+' s',best=()=>Number.isFinite(S.b[S.m])&&S.b[S.m]>0?S.b[S.m]:0;
 function rise(){
-  if(!on)return;let k;do k=Math.random()*16|0;while(k===last);last=hole=k;const g=gen,p=i===POP;gold[k]=p?1:0;want[k]=1;shown=performance.now();
+  if(!on)return;let k;do k=Math.random()*16|0;while(k===last);more=[];const g=gen,p=i===POP;
+  if(dv){if(p){k=0;more=[3,12,15];}else if(i>3&&i%4===3){const o=[...Array(16).keys()].filter(q=>Math.abs((q&3)-(k&3))>1);more=[o[Math.random()*o.length|0]];}}
+  last=hole=k;for(const q of more){gold[q]=p?1:0;want[q]=1;PK.hit(q,p?GOLD:BROWN,{vel:.45,glow:0});}gold[k]=p?1:0;want[k]=1;shown=performance.now();
   PK.hit(k,p?GOLD:BROWN,{vel:.45,glow:0});PK.sound('wood',p?72:58,{vel:.16});if(p)for(let j=0;j<4;j++)PK.sound('hat',0,{at:performance.now()+j*70,vel:.08+j*.03});
-  if(S.m==='quick')tm=setTimeout(()=>{if(g!==gen||hole!==k)return;want[k]=0;hole=-1;miss++;tm=setTimeout(()=>{if(g===gen)rise();},180);},p?1500:1050);
+  if(S.m==='quick')tm=setTimeout(()=>{if(g!==gen||hole<0||hole!==k&&!dv)return;for(const q of holes())want[q]=0;more=[];hole=-1;miss++;tm=setTimeout(()=>{if(g===gen)rise();},180);},(p?1500:1050)+(dv?p?1500:more.length*600:0));if(dv&&S.m==='quick')pair=performance.now()+(p?1500:1050)+(p?1500:more.length*600)-420;
 }
 function press(k){
+  if(on&&more.length&&holes().includes(k)){                     // 何匹か出ている時: 1匹ずつ戻す
+    want[k]=0;hit[k]=1;const r=holes().filter(q=>q!==k);PK.note(k,'mallet',SONG[i]+12-r.length*(i===POP?3:5),{vel:.6,color:gold[k]?GOLD:[255,240,170],strike:false});hole=r[0];more=r.slice(1);return;}
   if(!on||k!==hole){PK.hit(k,[120,90,60],{glow:.25,strike:false});PK.sound('wood',45,{vel:.14});return;}
   clearTimeout(tm);hole=-1;want[k]=0;hit[k]=1;const g=gen,p=i===POP,n=SONG[i];
   PK.note(k,'mallet',n+12,{vel:.8,color:p?GOLD:[255,240,170],strike:false});PK.sound('pluck',n,{vel:.3});
@@ -44,17 +51,21 @@ function finish(){
   const t=performance.now()-t0,b=best(),rec=!b||t<b;if(rec){S.b[S.m]=Math.round(t);db.set(S);}
   on=false;gen++;PK.awake(false);const g=gen,at=performance.now()+320;[[48,55,64],[53,60,69],[55,62,71],[48,60,64,72]].forEach((c,j)=>c.forEach(n=>PK.sound('mallet',n+12,{at:at+j*230,vel:.4})));
   for(let k=0;k<16;k++)setTimeout(()=>{if(g!==gen)return;gold[k]=(k*5)%4===0?1:0;want[k]=1;PK.hit(k,gold[k]?GOLD:BROWN,{glow:.2,vel:.4});},330+(k%4+(k>>2))*110);
-  setTimeout(()=>{if(g===gen)want.fill(0);},3600);
+  doneT=performance.now()+3800;setTimeout(()=>{if(g===gen)want.fill(0);},3600);
   PK.hint('The whole song in <b>'+sec(t)+'</b>.'+(rec&&b?' That is your best.':miss?' '+miss+(miss===1?' mole':' moles')+' got away.':' Not one got away.'));ui();
 }
-function start(){PK.audio();PK.awake(true);PK.cut();clearTimeout(tm);gen++;on=true;i=miss=0;hole=-1;want.fill(0);hit.fill(0);t0=performance.now()+600;const g=gen;PK.hint(S.m==='quick'?'Quick! They will not wait.':'Touch the mole. It sings the next note.');ui();tm=setTimeout(()=>{if(g===gen)rise();},600);}
-function halt(){PK.awake(false);clearTimeout(tm);gen++;on=false;hole=-1;want.fill(0);PK.cut();ui();}
+let doneT=0,shk=0;function lift(k){if(!on)return performance.now()>doneT&&k===5?1:0;return holes().includes(k)?1:0;}
+setInterval(()=>{const n=performance.now();if(on&&dv&&S.m==='quick'&&hole>=0&&n>pair&&n>shk){shk=n+300;PK.shiver(280,68);}},50);
+function hand(k){if(!on){if(performance.now()<doneT)return;dv=true;start();return;}press(k);}
+function start(){PK.audio();PK.awake(true);PK.cut();clearTimeout(tm);gen++;on=true;i=miss=0;hole=-1;more=[];pair=0;want.fill(0);hit.fill(0);t0=performance.now()+600;const g=gen;PK.hint(S.m==='quick'?'Quick! They will not wait.':dv?'Push the raised mole down. It sings the next note.':'Touch the mole. It sings the next note.');ui();tm=setTimeout(()=>{if(g===gen)rise();},600);}
+function halt(){PK.awake(false);clearTimeout(tm);gen++;on=false;hole=-1;more=[];want.fill(0);PK.cut();ui();}
 PK.mount({title:'MOLES',palette:['8cc25a','79b04b','a8d670','5f9440','2c3a18'],ink:'22310f',hint:'A mole pops up, you touch it, and the song moves on.',
   foot:`<style>#bar{height:6px;border-radius:3px;background:#22310f33;overflow:hidden;margin-bottom:12px}#bar i{display:block;height:100%;width:0;background:#22310f;border-radius:3px;transition:width .2s}</style><div id="bar"><i></i></div>
   <div class="row"><div class="seg" id="m" role="group" aria-label="Speed"><button data-v="slow">Slow</button><button data-v="quick">Quick</button></div><span id="best" style="font-size:12px"></span><button class="pill" id="go" style="background:#22310f;color:#f4ffe0"></button></div>`,
-  down:press,stop(){halt();},led:k=>want[k]?(gold[k]?[70,52,6]:[52,30,12]):[2,6,1]});
+  pony:'<b>Push down</b> every key that rises. Two at once? Use both hands.',lift,
+  down(k,s){if(s[0]==='d')hand(k);else press(k);},stop(){halt();},led:k=>!on&&PK.live()&&lift(k)?[70,40,16]:want[k]?(gold[k]?[70,52,6]:[52,30,12]):[2,6,1]});
 PK.seg('m',S.m,v=>{if(v===S.m)return;S.m=v;db.set(S);if(on)halt();ui();PK.hint(v==='quick'?'Moles duck back down after a second.':'Moles wait until you touch them.');});
-$('go').onclick=()=>on?halt():start();
+$('go').onclick=()=>{if(on)return halt();dv=false;start();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(on)halt();else{gen++;want.fill(0);PK.cut();}}});
 function ui(){$('go').textContent=on?'Stop':'Play';$('best').textContent=best()?'Best '+sec(best()):'';$('bar').firstChild.style.width=(on||i>=SONG.length?i/SONG.length*100:0)+'%';}
 PK.fall=.3;

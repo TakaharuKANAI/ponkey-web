@@ -20,6 +20,8 @@
 <script>
 // MOCHI — 16鍵の上に住む、やわらかい生きもの。触った鍵へ跳ねてくる。3音より長い節を弾くと覚えて、鍵を跳ねて真似する。
 //   覚えた節は残り、機嫌のいいときに自分で歌う。90秒ほど触らないと眠る (眠っているあいだは音も鍵の動きもない)。
+//   本体: 居る鍵が寝息のように浮き沈みする。押さえつづけると押し返して、のどを鳴らすように震える。行きたい隣の鍵は、跳ねる前に浮いて誘う (押すと喜んで来る)。
+//         歌ったあとは、同じ節の鍵が1つずつ浮く。順に押すと一緒に歌い終わる。居る鍵を押さえたまま別の鍵も押すと、2つの鍵のあいだに伸び (両方が押し返す)、片方を離すと残った方へ縮む。眠ると沈む。
 const $=PK.$,db=PK.store('ponkey_mochi_v01'),MAX=8;
 const okTune=t=>Array.isArray(t)&&t.length>=3&&t.length<=16&&t.every(n=>Array.isArray(n)&&Number.isInteger(n[0])&&n[0]>=0&&n[0]<16&&n[1]>=0&&n[1]<=1000);
 const S=db.get({t:[],n:0});S.t=(Array.isArray(S.t)?S.t:[]).filter(okTune).slice(-MAX);S.n=Math.max(S.t.length,S.n|0);
@@ -34,6 +36,25 @@ function hop(k,land,b){                                          // land = 着�
 }
 function wake(){touch=performance.now();if(!asleep)return false;asleep=false;idleAt=touch+3500;say();return true;}
 function stopSong(){if(singing){gen++;singing=false;}}
+// ── 本体
+let grip=null,pull=null,inv=null,echo=null,purr=0;
+function hand(k,s){const t=performance.now();
+  if(pull||puffTo)return press(k);
+  if(grip&&k!==at&&t-grip.t>450&&grip.k===at&&!singing){pull={a:at,b:k,sa:grip.s,sb:s,t,n:0};rec=[];echo=inv=null;touch=t;hp={x0:cx(at),y0:cy(at),x1:(cx(at)+cx(k))/2,y1:(cy(at)+cy(k))/2,t0:t,t1:t+260};PK.hit(k,HOP,{strike:false});PK.sound('soft',N(PK.degOf(at))-12,{vel:.3,dur:.4});PK.hint('Streeetch. Let go of one side.');return;}
+  if(k===at&&!asleep)grip={k,s,t};
+  if(echo&&!singing&&k===echo.tune[echo.i][0]){touch=t;idleAt=t+9000;echo.t=t;echo.i++;rec=[];last=-1e9;grip=null;hop(k);PK.note(k,'mallet',N(PK.degOf(k)),{vel:.62,color:HOP});PK.sound('box',N(PK.degOf(k))+12,{at:t+140,vel:.4});echo.w=t+150;
+    if(echo.i>=echo.tune.length){echo=null;happy=1;idleAt=t+4500;[0,2,4].forEach((d,i)=>PK.sound('glass',N(7+d),{at:t+260+i*80,vel:.3}));PK.hint('You sang it <b>together</b>.');setTimeout(()=>{if(!echo&&!singing)say();},2600);}return;}
+  if(inv&&inv.k===k){happy=1;PK.sound('glass',N(PK.degOf(k))+12,{at:t+180,vel:.22});}
+  echo=inv=null;press(k);}
+function off(s){const t=performance.now();
+  if(pull&&(s===pull.sa||s===pull.sb)){const p=pull,to=s===p.sa?p.b:p.a,go=to===p.a?p.b:p.a,long=t-p.t>1200;pull=null;grip=null;hop(to);sqv+=14;happy=1;touch=t;idleAt=t+4500;PK.note(go,'pluck',N(PK.degOf(go)),{vel:.4,color:HOP,strike:false});PK.note(to,long?'glass':'mallet',N(PK.degOf(to)),{at:hp.t1,vel:.6,color:[255,200,150]});if(long)PK.sound('glass',N(PK.degOf(to))+12,{at:hp.t1+70,vel:.3});PK.hint('Boing.');setTimeout(()=>{if(!pull&&!singing)say();},1800);return;}
+  if(grip&&grip.s===s){if(t-grip.t>900){happy=1;sqv+=5;idleAt=t+3500;}grip=null;}}
+setInterval(()=>{const t=performance.now();if(!PK.live()||asleep||t<purr)return;
+  if(pull){purr=t+300;const n=Math.min(9,pull.n++);PK.shiver(240,54+n*1.7);PK.sound('soft',N(PK.degOf(pull.a))-12+n,{vel:.16,dur:.25});touch=t;return;}
+  if(grip&&grip.k===at&&t-grip.t>450&&!singing){purr=t+430;rec=[];touch=t;happy=Math.max(happy,.6);PK.shiver(230,50);PK.sound('soft',43,{vel:.1,dur:.2});return;}
+  if(echo&&!singing&&t-echo.t>9000){echo=null;say();}},60);
+function lift(k){const t=performance.now();if(asleep||puffTo)return 0;if(pull)return k===pull.a||k===pull.b?2:0;if(singing)return 0;
+  if(echo)return t>echo.w&&echo.tune[echo.i][0]===k?4:0;if(inv&&inv.k===k)return 3;if(k!==at||t<hp.t1)return 0;if(grip&&grip.k===k&&t-grip.t>450)return 2;return t%4200<2500?1:0;}
 function press(k){
   const t=performance.now(),was=wake();stopSong();idleAt=t+5000;
   if(puffTo)return;
@@ -59,7 +80,7 @@ function sing(tune,text){
   tune.forEach(([k,d],i)=>{t+=i?Math.max(130,d):0;const land=t;
     setTimeout(()=>{if(g===gen)hop(k,land,1);},land-Math.min(300,i?Math.max(130,d)*.9:300)-performance.now());
     setTimeout(()=>{if(g===gen){PK.note(k,'box',N(PK.degOf(k))+(PK.degOf(k)<9?12:0),{at:land,vel:.8,color:[255,236,190]});PK.sound('soft',N(PK.degOf(k)),{at:land,vel:.3,dur:.16});}},land-50-performance.now());});
-  setTimeout(()=>{if(g!==gen)return;singing=false;happy=1;idleAt=performance.now()+3000+Math.random()*2500;setTimeout(()=>{if(g===gen)say();},1600);},t+350-performance.now());
+  setTimeout(()=>{if(g!==gen)return;singing=false;happy=1;idleAt=performance.now()+3000+Math.random()*2500;if(PK.live()&&text){echo={tune,i:0,t:performance.now(),w:performance.now()+300};idleAt=performance.now()+9500;PK.hint('Your turn. <b>Follow the raised keys</b>.');}else setTimeout(()=>{if(g===gen)say();},1600);},t+350-performance.now());
 }
 let songs=0;
 document.addEventListener('visibilitychange',()=>{if(document.hidden){stopSong();rec=[];}});
@@ -69,16 +90,17 @@ setInterval(()=>{
   if(rec.length||PK.cells.some((c,k)=>PK.isHeld(k)))return;
   if(t-touch>90000){asleep=true;say();return;}
   if(t<idleAt)return;idleAt=t+3200+Math.random()*3500;
-  if(S.t.length&&++songs%4===0){sing(S.t[Math.random()*S.t.length|0],'It is humming something you taught it.');return;}
-  const nb=[at%4?at-1:-1,at%4<3?at+1:-1,at-4,at+4].filter(j=>j>=0&&j<16),k=nb[Math.random()*nb.length|0];hop(k,0,1);
+  if(!inv&&S.t.length&&++songs%4===0){sing(S.t[Math.random()*S.t.length|0],'It is humming something you taught it.');return;}
+  const nb=[at%4?at-1:-1,at%4<3?at+1:-1,at-4,at+4].filter(j=>j>=0&&j<16),k=inv?inv.k:nb[Math.random()*nb.length|0];if(PK.live()&&!inv){inv={k};idleAt=t+1100;return;}inv=null;hop(k,0,1);
   PK.note(k,'box',N(PK.degOf(k)),{at:hp.t1,vel:.28,color:HOP,glow:.4});
 },60);
-function halt(){gen++;singing=false;puffTo=0;rec=[];asleep=true;say();}
+function halt(){grip=pull=inv=echo=null;gen++;singing=false;puffTo=0;rec=[];asleep=true;say();}
 function say(){PK.hint(asleep?'Shh. It is asleep. Touch a key to wake it.':S.t.length?'Play it a tune, or just pet it.':'Something lives here. Play it three notes or more and wait.');}
 PK.mount({title:'MOCHI',palette:['f6dccb','ffeec4','cfe3d6','f3c3c4','3a2622'],hint:' ',
   foot:`<div class="row"><div><span class="big" id="n"></span> <span id="lb"></span></div></div>
   <div class="row"><button class="txt" id="forget">Forget all</button><button class="pill" id="sing">Sing</button></div>`,
-  down:press,stop(){halt();},led:k=>asleep?(k===at?[6,4,3]:null):k===at?[46,34,26]:null});
+  pony:'Its key <b>breathes</b>. Hold it to pet, add a second key to stretch it. Or play it a tune.',lift,
+  down(k,s){if(s[0]==='d')hand(k,s);else{echo=inv=null;press(k);}},up(k,s){off(s);},stop(){halt();},led:k=>pull&&(k===pull.a||k===pull.b)?[110,80,60]:echo&&!singing&&echo.tune[echo.i][0]===k?[100,84,50]:inv&&inv.k===k?[60,30,36]:asleep?(k===at?[6,4,3]:null):k===at?[46,34,26]:null});
 $('sing').onclick=()=>{PK.audio();wake();if(puffTo)return;if(!S.t.length){PK.hint('It has no tunes yet. Teach it one: play three notes or more.');return;}stopSong();rec=[];sing(S.t[(songs++)%S.t.length],'');};
 let sure=0;$('forget').onclick=()=>{if(!S.t.length)return;if(performance.now()>sure){sure=performance.now()+3000;$('forget').textContent='Really forget?';setTimeout(()=>{$('forget').textContent='Forget all';},3000);return;}
   sure=0;stopSong();S.t=[];S.n=0;db.set(S);$('forget').textContent='Forget all';ui();say();};

@@ -29,6 +29,8 @@
 //   1文字 = 1音。母音が高さを、子音が長さを決める (ローマ字でも、かなでも同じ考え方。漢字は文字そのものから決める)。
 //   言葉ぜんたいから: 調・明るさ・速さ・和音の進み方・色・紋章の形。
 //   形 = 2小節の節 A / A を少し上で / さかさまの B / A で帰る → 8小節。
+//   本体: 次に歌う音の鍵が浮いて待つ。押すとその音が鳴り、押すまで曲は待つ。長い音は押しているあいだ押し返し、伴奏が広がる。早く離すと短く終わる。
+//         二重唱では左2列が1人目、右2列が2人目 (下が低い)。一緒の所は両側が同時に浮き、2つとも押すと進む。
 // 言葉はどこへも送らない。リンクで渡すときは # のうしろに入れる (# のうしろはサーバーへ送られない)。
 const $=PK.$,db=PK.store('ponkey_namesong_v01');
 const norm=s=>s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,c=>String.fromCharCode(c.charCodeAt(0)-96));
@@ -80,6 +82,7 @@ function duet(text){
   return{...a,word:text,chars:[...a.chars,' ','&',' ',...b.chars],mel:m,tone2:t2,hue2:b.hue,crest:a.crest.map((v,k)=>(k&3)<2?v:b.crest[k])};   // 紋章は左半分が1人目、右半分が2人目
 }
 const hsl=(h,s,l)=>{const f=n=>{const k=(n+h*12)%12;return Math.round(255*(l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1))));};return[f(0),f(8),f(4)];};
+let wk=null,lastDown=-1e9;               // 本体で歌う: {g 音のまとまり, i いま, need まだ押していない, gap 次が浮く時刻, hold}
 let song=null,ev=[],playing=false,t0=0,ix=0;
 const pitch=d=>PK.scale(song.root,song.mode.s)(d),col=d=>hsl((song.hue+d*.035)%1,.95,.62);
 PK.mount({title:'NAMESONG',palette:['d3ecf0','ffe6a6','a9c8ff','f7c7dd','1c2140'],
@@ -87,17 +90,38 @@ PK.mount({title:'NAMESONG',palette:['d3ecf0','ffe6a6','a9c8ff','f7c7dd','1c2140'
   foot:`<input id="w" maxlength="24" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Name or word" placeholder="your name">
   <div id="sung" aria-hidden="true"></div>
   <div class="row" style="margin-top:6px"><span id="info" style="font-size:11px"></span><div style="display:flex;gap:22px"><button class="txt" id="link">Copy link</button><button class="pill" id="play">Play</button></div></div>`,
-  down(k){if(song)PK.note(k,song.tone,pitch(PK.degOf(k)),{vel:.7,color:col(PK.degOf(k))});},
-  stop(){PK.cut();halt();},led:k=>song&&song.crest[k]>.5?hsl(song.hue,.9,.5).map(v=>v*.09):null});
+  pony:'The <b>raised key</b> is the next note of the name. Press it. Hold the long ones.',lift,
+  down(k,s){if(s[0]==='d'&&walk(k,s))return;if(song)PK.note(k,song.tone,pitch(PK.degOf(k)),{vel:.7,color:col(PK.degOf(k))});},
+  up(k,s){if(wk&&wk.hold&&wk.hold.has(s)){wk.hold.delete(s);wk.gap=Math.max(wk.gap,performance.now()+130);}},
+  stop(){PK.cut();halt();tune();},led:k=>wk&&!playing&&wk.need.some(n=>n.k===k)?(wk.need.find(n=>n.k===k).v?hsl(song.hue2,.95,.5):hsl(song.hue,.95,.5)).map(v=>v*.5):wk&&!playing&&wk.g[wk.i+1]&&wk.g[wk.i+1].some(n=>n.k===k)?[16,16,20]:song&&song.crest[k]>.5?hsl(song.hue,.9,.5).map(v=>v*.09):null});
 function halt(){playing=false;$('sung').classList.remove('go');$('play').textContent='Play';[...$('sung').children].forEach(e=>e.classList.remove('on'));}
+// ── 本体で、名前を自分の指で歌う
+function tune(){                              // 同じ瞬間の音をひとまとまりに。二重唱は左右に分け、下から上へ高くなる
+  if(!song)return wk=null;const g=[],two=song.tone2;for(const n of song.mel){const k=two?(3-(n.d>>2))*4+(n.d>>1&1)+(n.v?2:0):PK.keyOf(n.d),m={...n,k};const p=g.at(-1);if(p&&p[0].t===n.t){if(!p.some(x=>x.k===k))p.push(m);}else g.push([m]);}
+  wk={g,i:0,need:g[0].slice(),gap:performance.now()+600,hold:new Map(),t:0,bar:-1,len:0};
+}
+function walk(k,s){
+  if(playing||!wk)return false;const now=performance.now(),j=wk.need.findIndex(n=>n.k===k);lastDown=now;if(j<0||now<wk.gap-90)return false;
+  const n=wk.need.splice(j,1)[0],P=pitch,e8=30000/song.bpm;if(!wk.i&&!wk.need.length)PK.listen(true);
+  PK.note(k,n.v?song.tone2:song.tone,P(n.d),{vel:n.t%8===0?.82:.68,color:n.v?hsl(song.hue2,.95,.62):song.tone2?hsl(song.hue,.95,.62):col(n.d),dur:n.l*e8/1000,strike:false});
+  [...$('sung').children].forEach((e,i)=>e.classList.toggle('on',i===n.i));$('sung').classList.add('go');
+  const b=n.t>>3,c=song.bars[b];if(b!==wk.bar){wk.bar=b;PK.sound('bass',P(c)-12,{vel:.6});[0,2,4].forEach((x,i)=>PK.sound('soft',P(c+x),{at:now+i*9,vel:.32,dur:e8*6/1000}));}
+  const nx=wk.g[wk.i+1],len=nx?nx[0].t-n.t:4;if(len>=3){wk.hold.set(s,{k,to:now+len*e8*.92,n:0,at:now+e8*.9,c});}
+  if(wk.need.length)return true;
+  wk.i++;if(nx){wk.need=nx.slice();wk.gap=now+(len>=3?320:130);}
+  else{wk.need=[];PK.listen(false);const g=wk;[0,2,4,7].forEach((x,i)=>PK.sound('glass',P(x)+12,{at:now+260+i*90,vel:.3}));PK.hint('That was <b>your</b> voice. The first note is waiting again.');song.crest.forEach((v,q)=>{if(v>.9)PK.hit(q,hsl(song.hue,.95,.6),{strike:false});});setTimeout(()=>{if(wk===g){tune();wk.gap=performance.now()+300;$('sung').classList.remove('go');}},2600);}
+  return true;
+}
+function lift(k){if(!wk||playing)return 0;const now=performance.now();for(const h of wk.hold.values())if(h.k===k&&now<h.to)return 2;return now>=wk.gap&&(!wk.hold.size||wk.g[wk.i]&&wk.need.length<wk.g[wk.i].length)&&wk.need.some(n=>n.k===k)?3:0;}
+setInterval(()=>{if(!wk||playing)return;const now=performance.now();for(const[s,h]of[...wk.hold]){if(now>=h.to){wk.hold.delete(s);wk.gap=Math.max(wk.gap,now+130);continue;}if(now>=h.at){h.at+=30000/song.bpm;PK.sound('glass',pitch(h.c+[2,4,7,9][h.n++%4])+12,{vel:.16});}}},40);
 function set(word,quiet){
-  if(playing)PK.cut();halt();word=word.trim();if(!word){song=null;$('sung').textContent='';$('info').textContent='';return;}
-  song=duet(word);const s=$('sung');s.textContent='';song.chars.forEach(c=>{const i=document.createElement('i');i.textContent=c===' '?'\u00a0':c;s.append(i);});
+  if(playing)PK.cut();halt();word=word.trim();if(!word){song=null;wk=null;$('sung').textContent='';$('info').textContent='';return;}
+  song=duet(word);tune();const s=$('sung');s.textContent='';song.chars.forEach(c=>{const i=document.createElement('i');i.textContent=c===' '?'\u00a0':c;s.append(i);});
   $('info').textContent=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][song.root%12]+' '+song.mode.n+' · '+song.bpm;
   if(!quiet)db.set({w:word});
 }
 function play(){
-  if(!song)return;PK.audio();if(playing){PK.cut();halt();return;}
+  if(!song)return;PK.audio();if(playing){PK.cut();halt();return;}tune();
   const e8=60000/song.bpm/2;ev=[];
   song.mel.forEach(n=>ev.push({t:n.t*e8,f:at=>{PK.note(PK.keyOf(n.d),n.v?song.tone2:song.tone,pitch(n.d),{at,vel:n.t%8===0?.82:.68,color:n.v?hsl(song.hue2,.95,.62):song.tone2?hsl(song.hue,.95,.62):col(n.d),dur:n.l*e8/1000});
     setTimeout(()=>{if(playing)[...$('sung').children].forEach((e,i)=>e.classList.toggle('on',i===n.i));},Math.max(0,at-performance.now()));}}));

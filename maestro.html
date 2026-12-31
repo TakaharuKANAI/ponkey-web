@@ -21,7 +21,9 @@
 <script>
 // MAESTRO — 指を指揮棒にして、オーケストラを振る。下へ振って跳ね返る瞬間が1拍。速さも強さも指についてくる。
 //   拍の間の音は、直前の拍の長さで割って鳴らす。次の拍が来なければ、演奏は待っている。
-//   鍵を押しても1拍 (16鍵どれでも)。テンポのゆれは最後に見せるだけで、採点はしない。
+//   鍵 (PC) を押しても1拍 (16鍵どれでも)。テンポのゆれは最後に見せるだけで、採点はしない。
+//   本体: いちばん下の段 = 拍 (左から1拍目・2拍目…)。次の拍の鍵が浮いて待ち、押すと1拍進む。上の3段 = 楽器の席 (列 = 弦・木管・金管・低弦と太鼓、上の段ほど強く)。
+//   入りの1拍前にその席の鍵が浮く。もう片方の手で押さえると、押し返しながらそのパートが前に出て、2小節の終わりで落ちる。押さえなくても演奏は小さく続く。
 const $=PK.$,db=PK.store('ponkey_maestro_v01'),S=db.get({s:'danube'});
 const seq=(s,o=0)=>{let b=0;const r=[];s.trim().split(/\s+/).forEach(x=>{const[p,n]=x.split(':'),l=+(n||1);if(p!=='-')p.split('+').forEach(q=>r.push({b,p:+q+o,l}));b+=l;});return{e:r,len:b};};
 // 楽器: 弦(左) 木管(中) 金管(右) 低弦 打楽器。どれも自分で書いた短い編曲
@@ -34,13 +36,16 @@ const SONG={
   king:{n:'The Mountain King',by:'Grieg, 1875',m:4,mel:'59:.5 61:.5 62:.5 64:.5 66:.5 62:.5 66 65:.5 61:.5 65 64:.5 60:.5 64 59:.5 61:.5 62:.5 64:.5 66:.5 62:.5 66:.5 71:.5 69:.5 66:.5 62:.5 66:.5 69:2 59+71:.5 61+73:.5 62+74:.5 64+76:.5 66+78:.5 62+74:.5 66+78 65+77:.5 61+73:.5 65+77 64+76:.5 60+72:.5 64+76 59+71:.5 61+73:.5 62+74:.5 64+76:.5 66+78:.5 62+74:.5 66+78:.5 71+83:.5 69+81:.5 66+78:.5 62+74:.5 66+78:.5 69+81:2',pick:0,
     ch:[[47,59,62],[47,59,62],[47,59,62],[50,57,62],[47,59,62],[47,59,62],[47,59,62],[50,57,62]]}};
 if(!SONG[S.s])S.s='danube';
+let dv=false,sec=Array(4).fill(-1),got=new Set(),cues=[];const COLS=[0,1,2,3,3];      // 本体で振っているか・席ごとに押さえている段・拾えた入り
 let Q,E,LEN,st='ready',beat=-1,lastBeat=0,ivl=600,force=.6,queue=[],taps=[],gen=0,mv=[],tip={x:195,y:380},hold=null,trail=[],glow=new Float32Array(5),bob=0,overT=0,flash=[],applause=0;
 function load(){Q=SONG[S.s];const m=seq(Q.mel);E=[];m.e.forEach(n=>E.push({b:n.b,p:n.p,l:n.l,s:n.p>=76?1:0,v:.72}));LEN=m.len;
   for(let b=0;b<LEN;b++){const u=b-Q.pick;if(u<0)continue;const bar=Q.ch[Math.floor(u/Q.m)%Q.ch.length],i=u%Q.m;
     if(Q.m===3){if(i===0)E.push({b,p:bar[0]-12,l:1,s:3,v:.62},{b,p:0,l:1,s:4,v:.32});else E.push({b,p:bar[1],l:.4,s:2,v:.26},{b,p:bar[2],l:.4,s:2,v:.26});}
     else{if(i%2===0)E.push({b,p:bar[0]-(i?5:12),l:1.8,s:3,v:.55});if(i===0)E.push({b,p:bar[1],l:3.6,s:0,v:.26},{b,p:bar[2],l:3.6,s:0,v:.26});if(S.s==='king')E.push({b,p:bar[1],l:.3,s:2,v:.22});if(b>=LEN*.5){E.push({b,p:0,l:1,s:4,v:i?.22:.42});}}}
-  E.sort((a,b)=>a.b-b.b);}
-function reset(t){PK.listen(false);gen++;st='ready';beat=-1;taps=[];queue=[];applause=0;PK.hint(t||'Your finger is the baton. Swing <b>down and up</b>. Every bounce is one beat.');ui();}
+  E.sort((a,b)=>a.b-b.b);
+  cues=[];const P=Q.m*2,n=Math.ceil((LEN-Q.pick)/P);for(let p=0;p<n;p++){const b=Q.pick+p*P,c=[0,1,2,3].filter(c=>E.some(e=>COLS[e.s]===c&&e.b>=b&&e.b<b+P));if(c.length)cues.push({b,e:Math.min(LEN,b+P),k:[2,1,0][Math.min(2,p*3/n|0)]*4+c[p%c.length]});}}
+const beatKey=()=>12+(((beat+1-Q.pick)%Q.m)+Q.m)%Q.m,cue=()=>cues.find(c=>beat+1>=c.b-1&&beat+1<c.e);
+function reset(t){PK.listen(false);gen++;sec.fill(-1);got.clear();st='ready';beat=-1;taps=[];queue=[];applause=0;PK.hint(t||(dv&&PK.live()?'The next beat <b>rises</b> in the bottom row. Press it, and the next, and the next.':'Your finger is the baton. Swing <b>down and up</b>. Every bounce is one beat.'));ui();}
 const TONE=[(p,o)=>PK.sound('soft',p,{...o,vel:o.vel*1.25}),(p,o)=>PK.sound('glass',p,{...o,vel:o.vel*.72}),(p,o)=>PK.sound('pluck',p,{...o,vel:o.vel*.8}),(p,o)=>PK.sound('bass',p,o),(p,o)=>PK.sound('kick',0,o)];
 function hit(vel){                              // 1拍すすめる
   const now=performance.now();if(st==='over'){if(now-overT<1500)return;reset();}
@@ -54,14 +59,22 @@ function hit(vel){                              // 1拍すすめる
   for(const n of E)if(n.b>=beat&&n.b<beat+1)queue.push({n,at:now+(n.b-beat)*ivl});
   pump();ui();
 }
-function pump(){const now=performance.now();queue=queue.filter(q=>{if(q.at>now+12)return true;const n=q.n,v=PK.clamp(n.v*(.45+force*.85),.08,1),d=Math.min(3,n.l*ivl/1000*.92);TONE[n.s](n.p,{at:q.at,vel:v,dur:d});glow[n.s]=1;
-  if(n.v>.6&&n.s<2)PK.sound('mallet',n.p,{at:q.at,vel:v*.45});if(n.s<2&&n.v>.6)PK.hit((n.p*5+3)%16,n.s?[255,205,120]:[255,120,90],{vel:v});else if(n.s===3)PK.hit((n.p*3)%16,[120,60,40],{vel:v*.7});return false;});}
+function pump(){const now=performance.now();queue=queue.filter(q=>{if(q.at>now+12)return true;const n=q.n,w=dv?COLS[n.s]:0,v=PK.clamp(n.v*(.45+force*.85)*(dv?(sec[w]<0?.62:[1.5,1.15,.85][sec[w]]):1),.08,1),d=Math.min(3,n.l*ivl/1000*.92);TONE[n.s](n.p,{at:q.at,vel:v,dur:d});glow[n.s]=1;
+  if(n.v>.6&&n.s<2)PK.sound('mallet',n.p,{at:q.at,vel:v*.45});if(PK.live()){const r=sec[w];if(n.b%1===0&&(dv?r<0&&cue()?.k%4!==w:true)&&(n.v>.6||n.s===2))PK.hit(COLS[n.s]+4,[[255,120,90],[255,205,120],[255,160,60],[150,70,45]][COLS[n.s]],{vel:v*.7,strike:n.s<2});return false;}if(n.s<2&&n.v>.6)PK.hit((n.p*5+3)%16,n.s?[255,205,120]:[255,120,90],{vel:v});else if(n.s===3)PK.hit((n.p*3)%16,[120,60,40],{vel:v*.7});return false;});}
 function finish(){st='over';overT=performance.now();PK.listen(false);applause=1;const m=taps.length>3?taps.slice(2):taps.length?taps:[ivl],a=m.reduce((x,y)=>x+y,0)/Math.max(1,m.length),sd=Math.sqrt(m.reduce((x,y)=>x+(y-a)**2,0)/Math.max(1,m.length))/a,g=gen;
   for(let i=0;i<46;i++)PK.sound(i%3?'snare':'hat',0,{at:performance.now()+500+i*52+Math.random()*50,vel:.10*Math.sin(i/46*Math.PI)+.02});
-  setTimeout(()=>{if(g===gen)PK.hint('Bravo. You led it at <b>'+Math.round(60000/a)+' beats a minute</b>, '+(sd<.08?'as steady as a clock.':sd<.18?'with a gentle sway.':'wild and free.')+' Swing to play again.');},600);ui();}
+  setTimeout(()=>{if(g===gen)PK.hint('Bravo. You led it at <b>'+Math.round(60000/a)+' beats a minute</b>, '+(sd<.08?'as steady as a clock.':sd<.18?'with a gentle sway.':'wild and free.')+(dv?' <b>'+got.size+' of '+cues.length+'</b> entries were yours. Press to play again.':' Swing to play again.'));},600);ui();}
 // 振りの検出: 下へ動いてから上へ返った点が拍
 let dir=0,peak=0,low=0;
-function press(o){if(o.k!=null){tip={x:195+(o.k%4-1.5)*30,y:430};hit(.65);return;}hold=o.id;tip={x:o.x,y:o.y};dir=0;peak=low=o.y;if(st!=='run')mv=[{y:o.y,t:performance.now()}];}
+function press(o){if(o.id[0]==='d')return baton(o.k);dv=false;if(o.k!=null){tip={x:195+(o.k%4-1.5)*30,y:430};hit(.65);return;}hold=o.id;tip={x:o.x,y:o.y};dir=0;peak=low=o.y;if(st!=='run')mv=[{y:o.y,t:performance.now()}];}
+// 本体の鍵: 下の段は拍、上の3段は席
+function baton(k){
+  dv=true;if(st==='over'){if(performance.now()-overT>1500)reset();return;}
+  if(k>11){if(k!==beatKey()){PK.sound('wood',50,{vel:.1});return;}tip={x:195+(k%4-1.5)*46,y:440};hit(.65);if(st==='run'&&beat===1)PK.hint('Raised above: a section is about to enter. <b>Hold it</b> with your other hand.');return;}
+  if(st!=='run'){PK.hint('First, the beat: press the raised key in the bottom row.');return;}
+  sec[k&3]=k>>2;const c=cue();if(c&&(c.k&3)===(k&3)&&beat+1<=c.b+Q.m)got.add(c);}
+function lift(k){if(st==='over')return 0;if(k===beatKey())return beat+1<LEN?5:0;if(st!=='run')return 0;const c=cue();if(k<12&&sec[k&3]===k>>2&&c&&(c.k&3)===(k&3))return 2;return c&&c.k===k&&sec[k&3]<0?3:0;}
+function light(k){const b=[[70,20,14],[64,46,20],[66,36,8],[40,16,10]][k&3];if(k>11)return st!=='over'&&k===beatKey()?[90,78,50]:k-12<Q.m?[16,12,6]:null;const on=sec[k&3]===k>>2,c=cue();return b.map(v=>v*(on?2.4:st==='run'&&c&&c.k===k?1.6:.18));}
 function move(o){
   if(o.id!==hold)return;tip={x:o.x,y:o.y};const y=o.y,t=performance.now();mv.push({y,t});while(mv.length>30)mv.shift();
   if(dir>=0){if(y>low){low=y;}if(low-peak>26&&low-y>7){const sz=PK.clamp((low-peak)/210,.15,1);dir=-1;hit(sz);peak=y;}else if(low-peak<=26&&y<peak)peak=low=y;}
@@ -69,7 +82,8 @@ function move(o){
 }
 const G=PK.game({title:'MAESTRO',palette:['2a1218','5a1f26','e0a050','1a0c14','ffedd2'],ink:'ffedd2',hint:'',w:390,h:560,
   foot:`<div class="row"><div><span class="big" id="bpm" style="font-size:38px"></span><span style="font-size:12px"> bpm</span></div><select id="s" aria-label="Music">${Object.entries(SONG).map(([k,v])=>`<option value="${k}" style="color:#222">${v.n}</option>`).join('')}</select></div>`,
-  press,move,release(o){if(o.id===hold)hold=null;},frame(dt){pump();if(st==='run'&&beat>=LEN-2&&performance.now()-lastBeat>ivl*2.4)finish();for(let i=0;i<5;i++)glow[i]*=Math.exp(-dt*3.4);bob*=Math.exp(-dt*5);applause*=Math.exp(-dt*.35);},back,draw,stop(){PK.cut();reset();}});
+  pony:'<b>Raised below</b>: the next beat, press it. <b>Raised above</b>: hold it to lead them in.',lift,led:light,
+  press,move,release(o){if(o.id===hold)hold=null;if(o.id[0]==='d'&&o.k<12&&sec[o.k&3]===o.k>>2)sec[o.k&3]=-1;},frame(dt){pump();if(st==='run'&&beat>=LEN-2&&performance.now()-lastBeat>ivl*2.4)finish();for(let i=0;i<5;i++)glow[i]*=Math.exp(-dt*3.4);bob*=Math.exp(-dt*5);applause*=Math.exp(-dt*.35);},back,draw,stop(){PK.cut();reset();}});
 $('s').value=S.s;$('s').onchange=e=>{S.s=e.target.value;db.set(S);PK.cut();load();reset();e.target.blur();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();queue=[];hold=null;}});
 function ui(){$('bpm').textContent=st==='run'&&taps.length?Math.round(60000/ivl):'–';}

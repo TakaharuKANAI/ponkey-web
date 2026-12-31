@@ -19,6 +19,8 @@
 <script src="play.js"></script>
 <script>
 // MELT — 氷1つが1分のタイマー。5の氷を触ると5分。1つずつ溶けて、全部溶けたら鳴る。数字が読めなくても、残りが目で分かる。
+//   本体: 光っている鍵の数 = 残りの分。いま溶けている氷の鍵は、なくなる12秒前に浮いて知らせ、落ちて溶ける。その鍵を握るように押しつづけると、押し返して震え、手の中で溶けて1分減る (最後の1つなら止まる)。
+//         となりの消えた鍵を押すと1分ふえる。終わりは四隅の鍵が浮いて震え、4つとも押し下げると止まる (両手か、みんなで)。5分以上触っていなくても、終わりの合図だけは PK.call() で動く。
 //   時刻は Date.now() の「終わる時」だけで数える。裏に回っても、開き直しても、ずれない。
 const $=PK.$,db=PK.store('ponkey_melt_v01'),MIN=60000;
 let end=0,offAt=-9999,past=0,gen=0,ringing=false,prev=0,done=0;const ice=new Float32Array(16),wet=new Float32Array(16),tap=new Float32Array(16);
@@ -32,10 +34,10 @@ function set(m){                                                 // m 分にし�
 }
 const ago=ms=>{const m=Math.round(ms/MIN);return m<1?'Time was up a moment ago.':'Time was up '+m+(m===1?' minute ago.':' minutes ago.');};
 function off(text){if(ringing)offAt=performance.now();gen++;ringing=false;end=0;PK.awake(false);PK.cut();db.set({end:0});if(text)PK.hint(text);ui();}
-function ring(){
-  gen++;const g=gen;ringing=true;end=0;done=Date.now();db.set({end:0});PK.hint('<b>Time is up.</b> Touch anywhere to stop.');ui();
+function ring(){PK.call();left4=new Set(FOUR);grip=null;
+  gen++;const g=gen;ringing=true;end=0;done=Date.now();db.set({end:0});PK.hint(PK.live()?'<b>Time is up.</b> Press down all four corners.':'<b>Time is up.</b> Touch anywhere to stop.');ui();
   let r=0;const go=()=>{if(g!==gen)return;if(r++>=6){off('Time was up. Touch a number to start again.');return;}const t=performance.now()+40;
-    [[0,79],[1,83],[2,86],[3,91],[2,86],[3,91]].forEach(([k,p],i)=>PK.note(k+4,'glass',p,{at:t+i*170,vel:.34+.05*Math.min(r,4),color:[255,240,190]}));setTimeout(go,3200);};go();
+    [[0,79],[1,83],[2,86],[3,91],[2,86],[3,91]].forEach(([k,p],i)=>PK.note(PK.live()?(left4.has(FOUR[k])?FOUR[k]:null):k+4,'glass',p,{at:t+i*170,vel:.34+.05*Math.min(r,4),color:[255,240,190]}));setTimeout(go,3200);};go();
 }
 function tick(){
   if(!end)return;const l=left();
@@ -51,10 +53,23 @@ function press(k){
   tap[k]=1;PK.note(k,'glass',N(k%10)+12,{vel:.22,color:ICE,strike:false});
   if(k>=Math.ceil(left()/MIN))PK.hint('To set a new time, press Stop first.');
 }
+// ── 本体
+const FOUR=[0,3,12,15];let left4=new Set(),grip=null,sh=0;const cur=()=>Math.ceil(left()/MIN)-1;
+function hand(k,s){
+  if(ringing){if(left4.delete(k)){PK.sound('wood',72+left4.size*4,{vel:.3});if(!left4.size)off('Done.');}return;}
+  if(end){const c=cur();if(k===c){PK.awake(true);grip={k,s,t:performance.now()};tap[k]=1;PK.sound('glass',N(k%10)+12,{vel:.2});PK.hint('It is melting in your hand. Let go to keep it.');return;}
+    if(k===c+1){$('plus').onclick();PK.hint('One more cube. '+(c+2)+' now.');PK.hit(k,ICE,{strike:false});return;}}
+  press(k);}
+function off1(s){if(grip&&grip.s===s){grip=null;}}
+setInterval(()=>{if(!PK.live())return;const n=performance.now(),l=left();
+  if(grip){if(!end||grip.k!==cur())grip=null;else{tap[grip.k]=1;if(n-grip.t>1600){const k=grip.k;grip=null;if(!k){off('The last cube melted in your hand.');PK.sound('wood',60,{vel:.3});return;}end=Date.now()+k*MIN;prev=k;db.set({end});PK.sound('glass',N(k%10)+12,{vel:.3});PK.sound('wood',84,{vel:.2});PK.hint('One minute gone. '+k+(k===1?' cube':' cubes')+' left.');ui();}}}
+  if(n>sh&&(ringing||grip||end&&l%MIN<3500&&l%MIN>200)){sh=n+(grip?230:380);PK.shiver(grip?200:260,grip?52+(n-grip.t)/110:66);}},60);
+function lift(k){if(ringing)return left4.has(k)?9:0;if(!end||k!==cur())return 0;return grip&&grip.k===k?2:left()%MIN<12000?1:0;}
 PK.mount({title:'MELT',palette:['2f55cf','2443ae','4a78ea','1b3390','0e1c56'],ink:'eef6ff',hint:'Each cube is one minute. Touch the number you need.',
   foot:`<style>#big{font:700 52px/1 Arial,sans-serif;letter-spacing:-3px;font-variant-numeric:tabular-nums}.cell b{font:900 22px/1 Arial,sans-serif;color:#fff;transition:opacity .4s,color .4s;letter-spacing:-1px}</style>
   <div class="row"><div><div id="big"></div><div id="lb" style="font-size:11px;margin-top:4px"></div></div><div style="display:flex;gap:18px;align-items:center"><button class="txt" id="plus">+1 min</button><button class="pill" id="go" style="background:#eef6ff;color:#1b3390">Stop</button></div></div>`,
-  down:press,stop(){if(end||ringing)off('Stopped.');},led(k){const v=end?ice[k]:.25;return v>.02?[6+20*v|0,14+60*v|0,24+110*v|0]:[0,0,0];}});
+  pony:'<b>Press a key</b>: that many minutes. Hold the last lit cube and it melts in your hand.',lift,
+  down(k,s){if(s[0]==='d')hand(k,s);else press(k);},up(k,s){off1(s);},stop(){if(end||ringing)off('Stopped.');},led(k){if(ringing)return left4.has(k)?[120,100,60]:[6,14,24];const v=end?ice[k]:.25;return v>.02?[6+20*v|0,14+60*v|0,24+110*v|0]:[0,0,0];}});
 PK.cells.forEach((c,k)=>{c.innerHTML='<b>'+(k+1)+'</b>';c.setAttribute('aria-label',(k+1)+(k?' minutes':' minute'));});
 $('go').onclick=()=>off('Each cube is one minute. Touch the number you need.');
 $('phone').addEventListener('pointerdown',e=>{if(ringing&&!e.target.closest('#board,button'))off('Done.');});

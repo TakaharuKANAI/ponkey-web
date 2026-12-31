@@ -21,6 +21,8 @@
 // ORBIT — 16個の衛星。どれも少しずつ速さが違い、てっぺんを通るたびに自分の鍵を鳴らす。
 // 1周期のあいだに 段 d の衛星は (N+d) 回まわるので、ずれて波になり、半分・3分の1の所で模様が揃い、最後に全員がてっぺんで会う。
 // 位置はいつも「周期のどこにいるか」から計算する → 途中で鍵を足しても、揃う時刻は変わらない。
+// 本体: てっぺんに近い衛星の鍵から浮き、通る時に落ちて鳴る。押さえて待つと衛星をつかまえ、鍵が押し返して震えながら響きつづける。離すと元の道へ戻る (揃う時刻は変わらない)。
+//       3つ以上つかまえると和音がひらく (両手か、みんなで)。沈んでいる衛星の鍵を短く押すと止まる。揃う直前は全部の浮いた鍵が震える。
 const LEN={30:12,60:24,120:48};          // 周期(秒) → N。どれも1周 1.1〜2.5 秒になる
 const db=PK.store('ponkey_orbit_v01'),S=db.get({len:60,on:[]});if(!LEN[S.len])S.len=60;
 const on=Array(16).fill(false);(Array.isArray(S.on)?S.on:[]).forEach(k=>{if(k>=0&&k<16)on[k]=true;});
@@ -31,23 +33,37 @@ let t0=performance.now();                    // 周期の始まり (全員がて
 const done=new Float64Array(16);             // 鳴らし終えた周回の番号 (鍵ごと)
 const count=ex=>on.filter((v,k)=>v&&k!==ex).length;
 const turns=(d,t)=>(t-t0)/1000/S.len*(LEN[S.len]+d);
+// ── 本体: 衛星をつかまえる
+const hands=new Map(),got=new Map(),back=new Float32Array(16);let hum=0,open3=0;
+const per=d=>1000*S.len/(LEN[S.len]+d),frac=(k,t=performance.now())=>{const x=turns(PK.degOf(k),t)%1;return x<0?x+1:x;},toTop=(k,t)=>(1-frac(k,t))*per(PK.degOf(k));
+function take(k,at){if(got.has(k))return;got.set(k,at);const d=PK.degOf(k);PK.sound('glass',note(d,(at-t0+5)/1000/S.len)+12,{at,vel:.3});
+  if(got.size>2&&performance.now()>open3){open3=performance.now()+6000;[0,2,4,7].forEach((x,i)=>PK.sound('soft',NOTE[0](x),{at:at+i*70,vel:.4,dur:1.4}));PK.hint('<b>'+got.size+' in hand.</b> Let go together.');}}
+function hand(k,s){const t=performance.now(),h={k,t,on:on[k]};hands.set(s,h);if(!on[k])return flip(k);const f=frac(k,t)*per(PK.degOf(k));if(t>t0&&(f<140||toTop(k,t)<60))take(k,t);}
+function off(s){const h=hands.get(s);if(!h)return;hands.delete(s);if([...hands.values()].some(x=>x.k===h.k))return;const t=performance.now();
+  if(got.has(h.k)){got.delete(h.k);back[h.k]=frac(h.k,t);PK.sound('pluck',note(PK.degOf(h.k),(t-t0+5)/1000/S.len)+12,{vel:.3});if(got.size>1)PK.hint('');return;}
+  if(h.on&&on[h.k]&&t-h.t<300)flip(h.k);}
+setInterval(()=>{const t=performance.now();if(!PK.live()||t<hum)return;const n=count(),f=((t-t0)/1000/S.len%1+1)%1,near=n>2&&t>t0&&(1-f)*S.len<1.6;
+  if(got.size){hum=t+360;PK.shiver(220,52+got.size*3);let i=0;for(const k of got.keys())PK.sound('glass',note(PK.degOf(k),(t-t0+5)/1000/S.len),{at:t+i++*40,vel:.13});}else if(near){hum=t+260;PK.shiver(260,66);}},50);
+function lift(k){if(!on.some(Boolean))return k===9||k===6?1:0;if(got.has(k))return 2;if(!on[k])return 0;const t=performance.now(),m=toTop(k,t);return t>t0&&m<430&&m>70?3+1/(1+m):0;}
+const flip=k=>{on[k]=!on[k];if(on[k]&&!count(k))t0=performance.now();changed(k);PK.hit(k,COL(PK.degOf(k)),{strike:false,glow:.5});};
 PK.mount({title:'ORBIT',palette:['c9d8f2','ffd9a8','9fc4ff','f0c4d8','141a33'],
   hint:'Tap keys to launch them. Each circles at its own speed, and they all meet again.',
   foot:`<div class="row"><span class="big" id="left">1:00</span><div class="seg" id="len" role="group" aria-label="Meet every"><button data-v="30">30 s</button><button data-v="60">1 min</button><button data-v="120">2 min</button></div></div>
   <div class="row"><span>until they meet</span><div style="display:flex;gap:22px"><button class="txt" id="clear">Clear</button><button class="pill" id="all">Launch all</button></div></div>`,
-  down(k){on[k]=!on[k];if(on[k]&&!count(k))t0=performance.now();changed(k);PK.hit(k,COL(PK.degOf(k)),{strike:false,glow:.5});},
-  stop(){on.fill(false);changed();},
-  led:k=>on[k]?COL(PK.degOf(k)).map(v=>v*.1):null});
+  pony:'<b>Tap</b> to launch. When a key rises, <b>hold it</b>: you catch that moon. Let go to free it.',lift,
+  down(k,s){if(s[0]==='d')hand(k,s);else flip(k);},up(k,s){if(s[0]==='d')off(s);},
+  stop(){hands.clear();got.clear();on.fill(false);changed();},
+  led:k=>on[k]?COL(PK.degOf(k)).map(v=>v*(got.has(k)?.6:lift(k)?.35:.1)):lift(k)?[40,34,22]:null});
 function changed(only){PK.listen(on.some(Boolean));S.on=on.flatMap((v,k)=>v?[k]:[]);db.set(S);const t=performance.now();for(let k=0;k<16;k++)if(only==null||k===only)done[k]=Math.floor(turns(PK.degOf(k),t));}      // 触った鍵だけ数え直す (ほかの衛星の予約に触らない)
 PK.seg('len',S.len,v=>{S.len=+v;t0=performance.now();changed();});
 PK.$('all').onclick=()=>{PK.audio();on.fill(true);t0=performance.now()+600;changed();done.fill(-1);};
-PK.$('clear').onclick=()=>{on.fill(false);changed();};
+PK.$('clear').onclick=()=>{got.clear();on.fill(false);changed();};
 changed();
 // 50ms 先までにてっぺんを通る衛星を予約する。大勢が同時なら、ほんの少しずらして小さめに (ハープのように)
 setInterval(()=>{
   if(!on.some(Boolean))return;const due=[],now=performance.now(),to=now+(document.hidden?1500:50);
   for(let d=0;d<16;d++){const k=PK.keyOf(d),n=Math.floor(turns(d,to));
-    if(n>done[k]){done[k]=n;const at=t0+n*1000*S.len/(LEN[S.len]+d);if(on[k]&&at>now-500)due.push([k,d,at]);}}
+    if(n>done[k]){done[k]=n;const at=t0+n*1000*S.len/(LEN[S.len]+d);if(on[k]&&at>now-500&&!got.has(k)){due.push([k,d,at]);if([...hands.values()].some(h=>h.k===k&&h.on))take(k,at);}}}
   const many=due.length>5;
   due.forEach(([k,d,at],i)=>PK.note(k,d<5?'mallet':'glass',note(d,(at-t0+5)/1000/S.len),{at:at+(many?i*14:0),vel:(.72-.02*d)*(many?.6:1),color:COL(d)}));
 },16);
@@ -75,7 +91,7 @@ vec3 paint(vec2 uv,vec2 p){
  col=mix(col,ink,smoothstep(.012,-.016,d));
  return mix(col,vec3(1.,.98,.92),G.x*.5*exp(-length(p-2.)*.35));
 }`,(dt,t,now)=>{
-  for(let k=0;k<16;k++){PK.x[k*4]=(turns(PK.degOf(k),now)%1)*Math.PI*2;PK.x[k*4+1]=PK.ease(PK.x[k*4+1],on[k]?1:0,dt,.12);}
+  for(let k=0;k<16;k++){back[k]*=Math.exp(-dt/.25);PK.x[k*4]=got.has(k)?0:((turns(PK.degOf(k),now)-back[k])%1)*Math.PI*2;PK.x[k*4+1]=PK.ease(PK.x[k*4+1],on[k]?1:0,dt,.12);}
   const f=((now-t0)/1000/S.len%1+1)%1,near=Math.min(f,1-f)*S.len;PK.g[0]=count()>1&&now>t0?Math.max(0,1-near/.8):0;
   const s=now<t0||!count()?S.len:Math.ceil((1-f)*S.len),x=(s/60|0)+':'+String(s%60).padStart(2,'0');if(PK.$('left').textContent!==x)PK.$('left').textContent=x;
 });

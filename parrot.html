@@ -21,9 +21,13 @@
 <script>
 // PARROT — 耳で犯人をさがす推理。オウムだけが犯人の鼻歌を聞いていた。みんなに歌ってもらい、同じ節の人を長押しで名指しする。
 //   オウムに聞き直せるのは1件3回まで (残った回数が点になる)。まちがい3回で終わり。
+//   本体: 上の2段 = 画面の人の並び (奥の人が1段目、手前が2段目)。まだ聞いていない人の鍵が浮く (オウムに聞き直すと、また全員)。下の2段 = 節の譜面 (左下が低く、右上が高い) で、押せばオウムに聞く。
+//         歌うと譜面の鍵が節のとおりに跳ねるので、オウムと人の節を目と手でもくらべられる。人の鍵を押しつづけると押し返して震え、押し切ると名指し。
+//         1人を押さえたまま別の人を押すと、2人が1音ずつ交互に歌う (名指しにはならない)。
 //   事件が進むと: 節が似てくる → オウムが違う高さで歌う (rel) → オウムが1音忘れる (gap)。
 const $=PK.$,db=PK.store('ponkey_parrot_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,SC=[60,62,64,67,69,72,74,76],TONE=['soft','pluck','mallet','glass','box','pluck'],COL=['#e8705a','#f0b545','#6fbf8a','#5fa8d8','#a98be0','#ef8fb5'],LOOT=['the golden bell','the big cheese','the moon lamp','the silver spoon','the last cake','the blue vase'],HOLD=1.5,R=Math.random,now=()=>performance.now();
+let dv=false,duo=null;const dkey=i=>{const s=sus[i],b=s.k<1;return(b?0:4)+sus.slice(0,i).filter(q=>(q.k<1)===b).length;},at16=k=>sus.findIndex((_,i)=>dkey(i)===k),note8=v=>v<4?12+v:4+v;      // 本体での並び
 let st='intro',lv=1,lives=3,score=0,sus=[],par,tune=[],thief=0,asks=3,hold=null,t=0,rt=0,b0=0,overT=0,right=false,order=[],conf=[];
 const count=()=>lv<2?3:lv<5?4:lv<9?5:6,len=()=>lv<4?4:lv<10?5:6;
 const sig=(a,g,rel)=>{const b=a.filter((_,i)=>i!==g).map(v=>SC[v]);return b.map(v=>rel?v-b[0]:v).join();};
@@ -34,33 +38,38 @@ function round(){
   do{tune=mkTune(L);const seen=new Set([sig(tune,gap,rel)]);list=[tune];for(let k=0;k<400&&list.length<n;k++){const b=vary(tune),s=sig(b,gap,rel);if(!seen.has(s)){seen.add(s);list.push(b);}}}while(list.length<n&&tries++<50);
   const who=[0,1,2,3,4,5].sort(()=>R()-.5),ix=list.map((_,i)=>i).sort(()=>R()-.5),back=n>3?n-3+(n===4?1:0):0,front=n-back;
   sus=ix.map((q,i)=>{const b=i<back,m=b?back:front,j=b?i:i-back;return{tn:list[q],c:who[i],bad:q===0,x:195+(j-(m-1)/2)*(m===2?136:118),y:b?338:500,k:b?.8:1,h:.88+R()*.26,s:[],j:0,out:0,seen:0,e:R()*9};});
-  thief=sus.findIndex(s=>s.bad);par={tn:tune,gap,up:rel?[5,-5,7][R()*3|0]:0,s:[],j:0};asks=3;hold=null;st='intro';rt=0;order=LOOT[(lv*5+1)%6];
+  thief=sus.findIndex(s=>s.bad);par={tn:tune,gap,up:rel?[5,-5,7][R()*3|0]:0,s:[],j:0};asks=3;hold=duo=null;st='intro';rt=0;order=LOOT[(lv*5+1)%6];
   PK.hint('Someone took <b>'+order+'</b>, humming. '+(rel&&gap>=0?'The parrot sings it <b>off key</b> and forgot a note.':rel?'The parrot sings in <b>another key</b>. Follow the shape.':gap>=0?'The parrot <b>forgot one note</b>.':lv===1?'Only the parrot heard.':'Ask the parrot.'));ui();}
 function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;lv=1;lives=3;score=0;conf=[];round();}
 function keep(){if(score>S.best){S.best=score;db.set(S);}}
 const quiet=()=>{PK.cut();par.s=[];for(const s of sus)s.s=[];};
 const STEP=()=>lv<4?360:330;
-function say(o,tn,tone,add,gap,col){quiet();const n=now()+50;o.s=tn.map((v,i)=>({a:n+i*STEP(),v,g:i===gap}));tn.forEach((v,i)=>{const at=n+i*STEP();if(i===gap){PK.sound('hush',0,{at,vel:.3,dur:.1});return;}PK.note((v*2+1)%16,tone,SC[v]+add,{at,vel:.75,dur:.3,color:PK.rgb(col)});});}
-function ask(){hold=null;if(asks<=0){PK.sound('buzz',50,{vel:.1});PK.hint('The parrot is <b>tired</b>. Trust your ears.');return;}asks--;par.j=1;say(par,par.tn,'box',12+par.up,par.gap,'#7fdf7a');if(st==='intro'){st='run';PK.listen(true);PK.hint('Touch someone to hear them hum. <b>Hold</b> to accuse.');}ui();}
-function press(o){
+function say(o,tn,tone,add,gap,col){quiet();const n=now()+50;o.s=tn.map((v,i)=>({a:n+i*STEP(),v,g:i===gap}));tn.forEach((v,i)=>{const at=n+i*STEP();if(i===gap){PK.sound('hush',0,{at,vel:.3,dur:.1});return;}PK.note(PK.live()?note8(v):(v*2+1)%16,tone,SC[v]+add,{at,vel:.75,dur:.3,color:PK.rgb(col)});});}
+function ask(){hold=null;if(asks<=0){PK.sound('buzz',50,{vel:.1});PK.hint('The parrot is <b>tired</b>. Trust your ears.');return;}asks--;par.j=1;for(const s of sus)s.hs=0;say(par,par.tn,'box',12+par.up,par.gap,'#7fdf7a');if(st==='intro'){st='run';PK.listen(true);PK.hint(dv?'Now the people, top two rows. Press to hear, <b>press on and on</b> to accuse.':'Touch someone to hear them hum. <b>Hold</b> to accuse.');}ui();}
+function press(o){dv=o.id[0]==='d';
   if(st==='over'){if(now()-overT>1300)fresh();return;}if(st==='reveal'){return;}
-  if(st==='intro')return ask();if(o.id==='space'||(o.k!=null&&o.k>=12))return ask();
-  let s=null;if(o.k!=null)s=sus[o.k];else{if(o.y<205)return ask();s=sus.filter(q=>!q.out).sort((a,b)=>b.k-a.k).find(q=>Math.abs(o.x-q.x)<46*q.k&&o.y>q.y-(112*q.h+32)*q.k&&o.y<q.y+12)||null;let m=74;if(!s)for(const q of sus){const d=Math.hypot((o.x-q.x)*1.15,(o.y-(q.y-50*q.k))*.8);if(d<m){m=d;s=q;}}}
-  if(!s||s.out)return;s.j=1;s.seen=1;say(s,s.tn,TONE[s.c],0,-1,COL[s.c]);hold={s,id:o.id,t:0};}
+  if(st==='intro')return ask();if(o.id==='space'||(o.k!=null&&o.k>=(dv?8:12)))return ask();
+  let s=null;if(o.k!=null)s=dv?sus[at16(o.k)]:sus[o.k];else{if(o.y<205)return ask();s=sus.filter(q=>!q.out).sort((a,b)=>b.k-a.k).find(q=>Math.abs(o.x-q.x)<46*q.k&&o.y>q.y-(112*q.h+32)*q.k&&o.y<q.y+12)||null;let m=74;if(!s)for(const q of sus){const d=Math.hypot((o.x-q.x)*1.15,(o.y-(q.y-50*q.k))*.8);if(d<m){m=d;s=q;}}}
+  if(!s||s.out)return;if(dv&&(duo||hold&&hold.id[0]==='d')&&(duo||hold).s!==s&&PK.isHeld(dkey(sus.indexOf((duo||hold).s))))return both((duo||hold).s,s);duo=null;s.j=1;s.seen=s.hs=1;say(s,s.tn,TONE[s.c],0,-1,COL[s.c]);hold={s,id:o.id,t:0};}
+// 2人が1音ずつ交互に
+function both(a,b){hold=null;duo={s:a};a.seen=b.seen=a.hs=b.hs=1;quiet();const n=now()+50,D=STEP()*.8;a.s=[];b.s=[];a.tn.forEach((v,i)=>[[a,0],[b,1]].forEach(([p,j])=>{const w=p.tn[i],at=n+(i*2+j)*D;p.s.push({a:at,v:w,g:false});PK.note(note8(w),TONE[p.c],SC[w],{at,vel:.7,dur:.28,color:PK.rgb(COL[p.c])});}));PK.hint('One note each, in turn. Where do they part?');}
+let buz=0;function lift(k){if(st==='over')return now()-overT>1300&&k>11?1:0;if(st==='intro')return k>11?1:0;if(st!=='run')return 0;if(k>7)return 0;const i=at16(k);if(i<0||sus[i].out)return 0;if(hold&&hold.s===sus[i])return hold.t>.35?2:0;if(duo&&PK.isHeld(k))return 2;return sus[i].hs?0:1;}
+function light(k){if(st==='over'||st==='reveal'){const i=k<8?at16(k):-1;return i>=0&&sus[i].pick?[120,96,30]:null;}if(k>7)return k-12>=0&&k-12<asks?[14,50,14]:[4,12,4];const i=at16(k);if(i<0||sus[i].out)return null;return PK.rgb(COL[sus[i].c]).map(v=>v*(sung(sus[i])>=0?.6:hold&&hold.s===sus[i]?.2+.4*hold.t/HOLD:.13));}
 function move(o){if(hold&&hold.id===o.id&&o.x!=null&&Math.hypot(o.x-hold.s.x,o.y-(hold.s.y-50*hold.s.k))>95)hold=null;}
-function release(o){if(hold&&hold.id===o.id)hold=null;}
-function accuse(s){hold=null;quiet();st='reveal';rt=0;right=s.bad;s.pick=1;PK.sound('kick',0,{vel:.5});
-  if(right){const p=1+asks;score+=p;keep();s.loot=1;const n=now()+260;s.tn.forEach((v,i)=>PK.note((v*2+1)%16,'mallet',SC[v]+12,{at:n+i*120,vel:.5,color:[255,220,130]}));for(let i=0;i<34;i++)conf.push({x:s.x,y:s.y-80*s.k,vx:(R()-.5)*300,vy:-120-R()*230,c:COL[i%6],l:1.5,r:R()*6});PK.hint('<b>Caught!</b> +'+p+(p>1?', the parrot is proud.':'.'));}
-  else{lives--;s.out=1;PK.sound('buzz',44,{vel:.25});if(lives<=0){st='over';overT=now();PK.listen(false);sus[thief].loot=1;sus[thief].pick=1;const rec=score>b0;keep();say(sus[thief],tune,TONE[sus[thief].c],0,-1,'#ffffff');PK.hint('It was <b>this one</b>, all along. '+score+' points.'+(rec?' Your best yet.':'')+' Touch to try again.');}else PK.hint(lives===1?'Not that one. <b>One more mistake</b> and the thief is gone.':'Not that one. They go home, hurt.');}ui();}
+function release(o){if(o.id[0]==='d')duo=null;if(hold&&hold.id===o.id)hold=null;}
+function accuse(s){hold=null;duo=null;quiet();if(PK.live())PK.hit(dkey(sus.indexOf(s)),[255,220,130],{vel:.8});st='reveal';rt=0;right=s.bad;s.pick=1;PK.sound('kick',0,{vel:.5});
+  if(right){const p=1+asks;score+=p;keep();s.loot=1;const n=now()+260;s.tn.forEach((v,i)=>PK.note(PK.live()?note8(v):(v*2+1)%16,'mallet',SC[v]+12,{at:n+i*120,vel:.5,color:[255,220,130]}));for(let i=0;i<34;i++)conf.push({x:s.x,y:s.y-80*s.k,vx:(R()-.5)*300,vy:-120-R()*230,c:COL[i%6],l:1.5,r:R()*6});PK.hint('<b>Caught!</b> +'+p+(p>1?', the parrot is proud.':'.'));}
+  else{lives--;s.out=1;for(const q of sus)q.hs=0;PK.sound('buzz',44,{vel:.25});if(lives<=0){st='over';overT=now();PK.listen(false);sus[thief].loot=1;sus[thief].pick=1;const rec=score>b0;keep();say(sus[thief],tune,TONE[sus[thief].c],0,-1,'#ffffff');PK.hint('It was <b>this one</b>, all along. '+score+' points.'+(rec?' Your best yet.':'')+(dv?' Press':' Touch')+' to try again.');}else PK.hint(lives===1?'Not that one. <b>One more mistake</b> and the thief is gone.':'Not that one. They go home, hurt.');}ui();}
 function step(dt){
   t+=dt;par.j*=Math.exp(-dt*4);for(const s of sus){s.j*=Math.exp(-dt*5);if(s.out&&st!=='over')s.x+=(s.x<195?-1:1)*dt*150*Math.min(1,rt);}
   for(const c of conf){c.l-=dt;c.x+=c.vx*dt;c.y+=c.vy*dt;c.vy+=420*dt;c.r+=dt*6;}conf=conf.filter(c=>c.l>0);
   if(st==='run'||st==='reveal')rt+=dt;
-  if(st==='run'&&hold){hold.t+=dt;if(hold.t>=HOLD)accuse(hold.s);}
+  if(st==='run'&&hold){hold.t+=dt;if(hold.t>.5&&hold.id[0]==='d'&&now()>buz){buz=now()+240;PK.shiver(90+hold.t*90,50+hold.t*13);}if(hold.t>=HOLD)accuse(hold.s);}
   if(st==='reveal'&&rt>(right?2.3:1.2)){if(right){lv++;round();}else{st='run';rt=9;}}}
 const G=PK.game({title:'PARROT',palette:['2c3a5e','3f527e','1f2a47','f0b545','f5ead6'],ink:'f5ead6',hint:'',w:W,h:H,hintRoom:44,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#33446e');s.addColorStop(1,'#1f2a47');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},led:k=>k>=12?[8,22,8]:sus[k]&&!sus[k].out?PK.rgb(COL[sus[k].c]).map(v=>v*.09):null});
+  pony:'<b>Bottom keys</b>: ask the parrot. Then find the raised person who plays the same steps.',lift,
+  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#33446e');s.addColorStop(1,'#1f2a47');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},led:light});
 $('re').onclick=()=>{fresh();};document.addEventListener('visibilitychange',()=>{if(document.hidden){hold=null;quiet();PK.listen(false);}else if(st==='run'||st==='reveal')PK.listen(true);});
 function ui(){$('sc').textContent=score;$('b').textContent='case '+lv+'  '+'●'.repeat(Math.max(0,lives))+'  best '+S.best;}
 const sung=o=>{const n=now();return o.s.findIndex(q=>n>=q.a&&n<q.a+260);};

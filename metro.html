@@ -21,6 +21,8 @@
 // METRO — 16の駅を線でつなぐ路線図。電車が駅に着くと、その駅の音が鳴る。
 //   線は3本。速さが 2:3:4 でちがうので、つなぎ方しだいで重なり方が変わりつづける。始点に戻ると環状線、戻らなければ折り返し。
 //   同じ瞬間に同じ駅へ2本着くと Transfer (乗り換え) の和音。
+//   本体: 16鍵 = 16の駅。止まっている時は短く押して線をつなぎ、駅の長押しで発車 (線の始発駅が浮いている)。走っている時は、電車が次に着く駅の鍵が浮く。
+//         押さえていると電車はそこで待ち (鍵が押し返して震える)、離すと出る。待たせている駅へ別の線が着けば乗り換え。3本を何人かで受け持てる。上のパートの鍵1〜3 = 線をえらぶ。
 const $=PK.$,db=PK.store('ponkey_metro_v01');
 const NAME=['Bell Hill','Paper Mill','North Gate','Star Street','Owl Road','Old Market','Clock Tower','Kite Park','Fern Lane','Middle Town','Tin Bridge','Lantern Row','Harbor','Low Bridge','Drum Yard','Last Stop'];
 const LN=[{n:'Red',c:'#e0402f',rgb:[224,64,47],sp:2,tone:'mallet',up:0,v:.7},{n:'Blue',c:'#2468d8',rgb:[60,120,240],sp:3,tone:'pluck',up:12,v:.55},{n:'Green',c:'#17925a',rgb:[40,190,110],sp:4,tone:'bass',up:-24,v:.75}];
@@ -45,13 +47,23 @@ function on(pts,f){const ls=pts.slice(1).map((p,i)=>Math.hypot(p[0]-pts[i][0],p[
 function step(li){                                               // 次の駅の番号
   const l=L[li],t=T[li],n=l.s.length;if(l.o)return(t.i+1)%n;if(t.i+t.d>=n||t.i+t.d<0)t.d*=-1;return Math.max(0,Math.min(n-1,t.i+t.d));
 }
+// ── 本体: 駅の鍵を押さえて電車を待たせる
+const hands=new Map();let goT=0;const kept=k=>[...hands.values()].some(h=>h.k===k);
+function lift(k){const now=performance.now();if(!run)return L.some(l=>l.s.length>1&&l.s[0]===k)?1:0;let v=0;T.forEach((t,li)=>{if(L[li].s.length<2||t.a<0)return;if(t.wait){if(t.b===k)v=2;}else if(v!==2&&t.to===k&&t.t1-now<700&&t.t1-now>90)v=3;});return v;}
+function light(k){const c=[0,0,0],now=performance.now();L.forEach((l,i)=>{const t=T[i],on=run&&t.a>=0&&l.s.length>1&&(t.wait?t.b===k:t.to===k&&t.t1-now<900);if(on||l.s.includes(k))LN[i].rgb.forEach((v,j)=>c[j]=Math.max(c[j],on?v*.55|0:v/9|0));});return c;}
+function grab(k,s){const t=performance.now(),h={k,t};hands.set(s,h);if(run){PK.hit(k,[120,110,90],{strike:false,glow:.4});return;}PK.sound('wood',64,{vel:.2});clearTimeout(goT);goT=setTimeout(()=>{if(hands.get(s)===h&&!run){h.go=1;start();}},600);}
+function free(k,s,cancel){const h=hands.get(s);if(!h)return;hands.delete(s);if(cancel||run||h.go||performance.now()-h.t>550)return;clearTimeout(goT);touch(k);}
+setInterval(()=>{if(run&&PK.live()&&T.some(t=>t.wait))PK.shiver(170,56);},560);
 const clk=PK.clock(()=>140,(n,at)=>{
   const g=gen,here=[];
   T.forEach((t,li)=>{const l=L[li];if(l.s.length<2){t.next=n+1;t.a=-1;return;}if(n<t.next)return;
     if(t.i>=l.s.length)t.i=l.s.length-1;
     if(t.b>=0){const j=l.s.indexOf(t.b);if(j>=0)t.i=j;}          // 走っているあいだに線を変えても、着く駅は変えない
-    const k=l.s[t.i],nx=step(li),b=l.s[nx],w=dist(k,b)*LN[li].sp;here.push([li,k]);
+    const k=l.s[t.i],nx=step(li),b=l.s[nx],w=dist(k,b)*LN[li].sp;
+    if(t.wait){if(kept(k)){t.next=n+1;return;}t.wait=0;PK.sound('hush',0,{at,vel:.5,dur:.3});}
+    else{here.push([li,k]);T.forEach((u,j)=>{if(j!==li&&u.wait&&L[j].s[u.i]===k)here.push([j,k]);});
     PK.note(k,LN[li].tone,pitch(li,k),{at,vel:LN[li].v,color:LN[li].rgb,dur:li===2?.5:.3});
+    if(kept(k)&&t.b>=0){t.wait=1;t.next=n+1;return;}}
     t.next=n+w;const t0=at,t1=at+w*140;setTimeout(()=>{if(g===gen){t.a=k;t.t0=t0;t.t1=t1;t.to=b;}},Math.max(0,at-performance.now()));
     t.b=b;t.i=nx;});
   if(n%4===2)PK.sound('hat',0,{at,vel:.07});if(n%8===0)PK.sound('wood',52,{at,vel:.10});
@@ -59,8 +71,8 @@ const clk=PK.clock(()=>140,(n,at)=>{
     [0,2,4].forEach((s,q)=>PK.sound('glass',N(PK.degOf(k)+s)+12,{at:at+q*70,vel:.24}));
     setTimeout(()=>{if(g===gen){PK.hint('Transfer at <b>'+NAME[k]+'</b>. '+(++meet)+(meet===1?' meeting so far.':' meetings so far.'));ring(k);}},Math.max(0,at-performance.now()));}
 });
-function start(){if(!L.some(l=>l.s.length>1)){PK.msg('Connect two stations first.');return;}PK.audio();PK.awake(true);gen++;run=true;meet=0;T.forEach(t=>{t.i=0;t.d=1;t.next=0;t.a=t.b=-1;});clk.start(120);PK.hint('Red is fast, blue is steady, green is slow. Watch where they meet.');ui();}
-function halt(){PK.awake(false);gen++;run=false;clk.stop();PK.cut();T.forEach(t=>t.a=-1);ui();}
+function start(){if(!L.some(l=>l.s.length>1)){PK.msg('Connect two stations first.');return;}PK.audio();PK.awake(true);gen++;run=true;meet=0;T.forEach(t=>{t.i=0;t.d=1;t.next=0;t.a=t.b=-1;t.wait=0;});clk.start(120);PK.hint(PK.live()&&hands.size?'<b>Hold</b> a rising station and its train waits. Can you make two of them meet?':'Red is fast, blue is steady, green is slow. Watch where they meet.');ui();}
+function halt(){PK.awake(false);gen++;run=false;clk.stop();PK.cut();T.forEach(t=>{t.a=-1;t.wait=0;});clearTimeout(goT);ui();}
 function touch(k){
   const l=L[cur],n=l.s.length;PK.note(k,LN[cur].tone,pitch(cur,k),{vel:.6,color:LN[cur].rgb});
   if(l.o){PK.hint(LN[cur].n+' is a loop. Undo to open it, or pick another line.');return;}
@@ -73,8 +85,10 @@ function touch(k){
 PK.mount({title:'METRO',palette:['f3ead6','f8f1e2','cfe3ea','d5e3c3','e7dabf'],ink:'26231f',hint:'Pick a color, then touch the stations in order to draw its line.',slide:.34,
   foot:`<style>#ln{display:flex;gap:8px}#ln button{width:44px;height:44px;border-radius:50%;border:0;padding:0;background:var(--c);opacity:.42;transition:.2s;box-shadow:inset 0 0 0 3px #f3ead6,0 0 0 0 var(--c)}#undo:disabled,#clr:disabled{opacity:.35}#ln button[aria-pressed=true]{opacity:1;box-shadow:inset 0 0 0 3px #f3ead6,0 0 0 3px var(--c)}</style>
   <div class="row"><div id="ln" role="group" aria-label="Line">${LN.map((l,i)=>`<button data-v="${i}" aria-label="${l.n} line" style="--c:${l.c}"></button>`).join('')}</div><div style="display:flex;gap:18px"><button class="txt" id="undo">Undo</button><button class="txt" id="clr">Clear</button></div></div><div class="row" style="margin-top:8px"><span id="st" style="font-size:12px"></span><button class="pill" id="go" style="background:#26231f;color:#f3ead6"></button></div>`,
-  down:touch,stop(){halt();},led(k){const c=[0,0,0];L.forEach((l,i)=>{if(l.s.includes(k))LN[i].rgb.forEach((v,j)=>c[j]=Math.max(c[j],v/9|0));});return c;}});
-PK.seg('ln',0,v=>{cur=+v;PK.hint(LN[cur].n+' line. '+(L[cur].s.length?'Touch a new station to extend it.':'Touch its first station.'));draw();});
+  pony:'<b>Hold a station</b> to send the trains out. Then hold a raised one: its train waits.',lift,
+  down(k,s){if(s[0]==='d')grab(k,s);else touch(k);},up(k,s,cancel){if(s[0]==='d')free(k,s,cancel);},part(p){if(p<3){lines(p);pick(p);}},
+  stop(){hands.clear();halt();},led:light});
+const lines=PK.seg('ln',0,pick);function pick(v){cur=+v;PK.hint(LN[cur].n+' line. '+(L[cur].s.length?'Touch a new station to extend it.':'Touch its first station.'));draw();}
 $('go').onclick=()=>run?halt():start();
 $('undo').onclick=()=>{const l=L[cur];if(l.o)l.o=false;else if(l.s.pop()===T[cur].b)T[cur].a=-1;save();draw();};
 $('clr').onclick=()=>{L[cur]={s:[],o:false};T[cur].a=T[cur].b=-1;T[cur].i=0;T[cur].d=1;save();draw();PK.hint(LN[cur].n+' line cleared. Touch its first station.');};
@@ -92,7 +106,7 @@ function draw(){
   svg.innerHTML=h+'<g id="rg"></g>'+LN.map((l,i)=>`<g id="tr${i}" visibility="hidden"><rect x="-.17" y="-.085" width=".34" height=".17" rx=".06" fill="${l.c}" stroke="#fffdf6" stroke-width=".03"/><path d="M-.10-.025h.05v.05h-.05zM-.02-.025h.05v.05h-.05zM.06-.025h.05v.05h-.05z" fill="#fffdf6"/></g>`).join('');
   ui();
 }
-function ring(k){const g=$('rg'),[x,y]=xy(k);if(!g)return;g.innerHTML=`<circle cx="${x}" cy="${y}" r=".2" fill="none" stroke="#26231f" stroke-width=".05"/>`;g.firstChild.animate([{r:'.2px',opacity:.9},{r:'.62px',opacity:0}],{duration:900,easing:'ease-out',fill:'forwards'});}
+function ring(k){const g=$('rg'),[x,y]=xy(k);if(!g)return;g.innerHTML=`<circle cx="${x}" cy="${y}" r=".2" fill="none" stroke="#26231f" stroke-width=".05"/>`;g.firstChild.animate?.([{r:'.2px',opacity:.9},{r:'.62px',opacity:0}],{duration:900,easing:'ease-out',fill:'forwards'});}
 function ui(){const l=L[cur],n=l.s.length;$('st').textContent=LN[cur].n+': '+(n?n+(n>1?' stations':' station')+(l.o?', loop':''):'no stations yet');$('go').textContent=run?'Stop':'Go';$('undo').disabled=$('clr').disabled=!L[cur].s.length;}
 PK.fall=.35;
 PK.art(`
