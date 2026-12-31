@@ -18,7 +18,9 @@
 <script src="ponkey.js"></script>
 <script src="play.js"></script>
 <script>
-// TIDE — 波に合わせて息をする。吸うあいだ波が上がり、吐くあいだ引いていく。鍵も下の段から上へ、上から下へ、1息に1回ずつ動く。
+// TIDE — 波に合わせて息をする。吸うあいだ波が上がり、吐くあいだ引いていく。光も下の段から上へ、上から下へ動く。
+//   本体: どれかの鍵で始まる。吸う間は、波のいる段の4鍵が浮いて下から上へ手のひらを持ち上げ、止める間は上の段が浮いたまま、吐く間は上から下へ沈む。休む間は全部下りる。
+//     浮いた段に手をそえると音が重なり、左半分と右半分を両方 (両手・向かい合う2人) でそえると、息がそろったしるしに震えて応える。
 const $=PK.$,db=PK.store('ponkey_tide_v01'),S=db.get({p:'55',m:3});
 const PAT={'55':[5,0,5,0],'box':[4,4,4,4],'478':[4,7,8,0]},WORD=['Breathe in','Hold','Breathe out','Rest'];   // 秒: 吸う・止める・吐く・休む
 if(!Object.hasOwn(PAT,S.p))S.p='55';if(![1,3,5].includes(+S.m))S.m=3;
@@ -30,17 +32,22 @@ function where(t){const P=PAT[S.p],c=sum(),x=Math.max(0,t-t0)/1000,n=Math.floor(
 function begin(){PK.audio();gen++;on=true;ph=-1;cyc=0;t0=performance.now()+1500;seen=performance.now();PK.awake(true);PK.hint('Get comfortable. Breathe with the water.');ui();}
 function halt(text){gen++;on=false;ph=-1;PK.cut();PK.awake(false);PK.hint(text||BASE);ui();}
 const BASE='In as the water comes up, out as it goes back.';
+// 本体: いま浮いている段 (-1 = なし)
+const rowAt=()=>{if(!on||performance.now()<t0)return-1;const w=where(performance.now());return w.n>=total()||w.i===3?-1:w.i===1?0:w.i===0?3-Math.min(3,w.u*4|0):[1,2,3,-1][Math.min(3,w.u*4|0)];};      // 吐き始めは上の段がすとんと落ち、吐き終わりは全部下りる
+let met=-1,done=-1e9;const lift=k=>rowAt()===k>>2?2:0;
+function hand(k){const r=rowAt();if(r!==k>>2){PK.sound('box',N(PK.degOf(k)),{vel:.12});return;}PK.sound('box',N([0,3,1,4][cyc%4]+(3-r)*2)+12,{vel:.3});
+  const h=s=>[0,1].some(j=>PK.isHeld(r*4+s*2+j));if(h(0)&&h(1)&&met!==cyc*4+r){met=cyc*4+r;PK.sound('glass',N([0,3,1,4][cyc%4]+(3-r)*2+4),{vel:.2});PK.shiver(500,52);}}
 function phase(i,n){                                                // 息の変わり目に1回
   const g=gen,d=PAT[S.p][i],at=(ms,fn)=>setTimeout(()=>{if(g===gen)fn();},ms),c=[0,3,1,4][n%4];
   PK.hint(`<b>${WORD[i]}</b>`);if(i%2)return;
   PK.sound('hush',0,{dur:d,vel:i?.55:.8});if(!i)[0,2,4].forEach(x=>PK.sound('soft',N(c+x),{vel:.2,dur:d*.8}));
   for(let r=0;r<4;r++)for(let j=0;j<4;j++){const row=i?r:3-r,k=row*4+(i?3-j:j);
-    at(d*1000*(r+.35)/4+j*70,()=>{PK.hit(k,SEA,{vel:.25,glow:.7});if(!j)PK.sound('box',N(c+(i?6-r*2:r*2))+12,{vel:.3});});}
+    at(d*1000*(r+.35)/4+j*70,()=>{PK.hit(k,SEA,{vel:.25,glow:.7,strike:false});if(!j)PK.sound('box',N(c+(i?6-r*2:r*2))+12,{vel:.3});});}
 }
 setInterval(()=>{
   if(!on)return;const t=performance.now();if(t<t0)return;
   if(t-seen>2000){halt('Paused. Start again when you are ready.');return;}seen=t;
-  const w=where(t);if(w.n>=total()){halt('Done. Stay a moment.');PK.sound('temple',50,{vel:.35});return;}
+  const w=where(t);if(w.n>=total()){done=t;halt('Done. Stay a moment.');PK.sound('temple',50,{vel:.35});return;}
   if(w.i!==ph||w.n!==cyc){ph=w.i;cyc=w.n;phase(ph,cyc);ui();}
   $('sec').textContent=Math.max(1,Math.ceil(w.left));
 },40);
@@ -49,8 +56,8 @@ PK.mount({title:'TIDE',palette:['ecd6b4','f6e6c4','2f8fa0','d9b98f','12323c'],hi
   foot:`<style>.foot{--ink:#f6fffb;color:#f6fffb;text-shadow:0 1px 8px #0c3a48aa}.foot .pill{background:#f6fffb;color:#12323c;text-shadow:none}@media(orientation:landscape) and (max-height:500px){.foot{background:#12323cb8;border-radius:16px;padding:10px 16px!important}}</style><div class="row"><div><span class="big" id="sec">–</span></div><span id="br"></span></div>
   <div class="row"><div class="seg" id="pat" role="group" aria-label="Pattern, in seconds"><button data-v="55">5·5</button><button data-v="box">4·4·4·4</button><button data-v="478">4·7·8</button></div><div class="seg" id="min" role="group" aria-label="Minutes"><button data-v="1">1</button><button data-v="3">3</button><button data-v="5">5 min</button></div></div>
   <div class="row"><span></span><button class="pill" id="go">Start</button></div>`,
-  down(k){PK.note(k,'box',N(PK.degOf(k)),{vel:.4,color:SEA});},stop(){halt();},
-  led:k=>{const y=(k>>2)+.5,e=PK.clamp((line-y)*-1.2+.5,0,1);return on?[4*e,26*e,40*e]:null;}});
+  down(k,s){if(s&&s[0]==='d'){if(on)hand(k);else if(performance.now()-done>2500)begin();return;}PK.note(k,'box',N(PK.degOf(k)),{vel:.4,color:SEA});},stop(){halt();},lift,pony:'Press any key to begin. Rest your hands on the keys: they <b>rise</b> as you breathe in.',
+  led:k=>{const y=(k>>2)+.5,e=PK.clamp((line-y)*-1.2+.5,0,1);return on?rowAt()===k>>2?[40,140,190]:[6*e,36*e,56*e]:null;}});
 let line=6;const wide=matchMedia('(orientation:landscape) and (max-height:500px)');      // 横向きでは、引いても波が画面に残るように
 $('go').onclick=()=>on?halt():begin();
 PK.seg('pat',S.p,v=>{S.p=v;db.set(S);if(on)halt();ui();});PK.seg('min',S.m,v=>{S.m=+v;db.set(S);if(on)halt();ui();});

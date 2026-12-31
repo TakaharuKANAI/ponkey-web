@@ -20,46 +20,52 @@
 <script src="game.js"></script>
 <script>
 // TIPTOE — だるまさんがころんだ。オルゴールが鳴っているあいだだけ歩ける。音が止まるとクマが目をあける。
+//   本体: いちばん下の段から上の段へ4段の廊下。浮いた鍵 = 次の足場で、押さえている間だけ歩く (指を押し返す)。1人は左の列と右の列を交互に、2人は左の列と右の列に分かれて上る。
+//     足場がストンと落ちたら曲が止まった合図 = 手を離す。クマが目をあけている間は、上の段のまん中の2鍵 (目) が浮いて震える。まん中の4鍵はオルゴールの音で跳ねる。
 //   押している間だけ進む。1人は3回見つかると終わり、面が進むと速さが変わり、だまし (短い間) がまじる。2人は左右で競走。
 const $=PK.$,db=PK.store('ponkey_tiptoe_v01'),S=db.get({m:'1',best:0});if(!['1','2'].includes(S.m))S.m='1';if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=580,GOAL=196,START=520,COL=['#ff9a5c','#5cc8b4'];
 const TUNE=[72,76,79,76,74,77,81,77,76,79,84,79,77,74,71,74,72,76,79,84,83,79,74,79,81,77,74,77,76,72,67,72],BASS=[48,55,50,57,48,55,53,55];
-let pl=[],lv=1,lives=3,st='ready',t=0,gen=0,mus='off',nt=0,ni=0,left=0,eye=0,look=0,overT=0,wins=[0,0],puff=[],gap=.26,fake=0,mult=1,sun=0,warn=0,sp=[],seen=-9,winT=0;
+let pl=[],lv=1,lives=3,st='ready',t=0,gen=0,mus='off',nt=0,ni=0,left=0,eye=0,look=0,overT=0,wins=[0,0],puff=[],gap=.26,fake=0,mult=1,sun=0,warn=0,sp=[],seen=-9,winT=0,sv=0;
 const two=()=>S.m==='2',NIGHT=()=>Math.max(15,24-lv*.35);      // 1人の時は朝になる前に着く (少しずつ歩くだけでは間に合わない)
 const mk=i=>({i,x:two()?(i?275:115):195,y:START,v:0,w:0,on:false,back:0,sh:-9,got:0});
 function round(){sun=0;warn=0;pl=two()?[mk(0),mk(1)]:[mk(0)];mus='off';eye=0;look=0;ni=0;st='ready';gap=Math.max(.17,.275-lv*.011);PK.hint(two()?'Hold <b>your side</b> to tiptoe. When the music box stops, freeze. First to the honey wins.':lv===1?'<b>Hold</b> to tiptoe while the music plays. When it stops, <b>let go</b>.':'Night '+lv+'. '+(lv===3?'The music box sometimes stumbles.':'Back for more honey.'));ui();}
 function fresh(){gen++;PK.cut();PK.listen(false);lv=1;lives=3;wins=[0,0];round();}
+// 本体の廊下: 段 = 進み、列 = 足 (1人は左右交互)
+const D=new Set(),foot=p=>{const r=3-PK.clamp((START-p.y)/81|0,0,3);return r*4+(two()?(p.i?3:0):r&1?0:3);};
+function walks(p){const s=two()?(p.i?1:-1):0,d=[...D].filter(k=>!s||((k&3)<2?-1:1)===s);if(!d.length)return G.held(s);return D.has(p.fk)||D.has(p.pk)&&t-p.ft<.45;}
+function lift(k){if(st!=='run')return 0;if(mus==='play')return pl.some(p=>!(p.back>0)&&!p.stuck&&foot(p)===k)?2:0;return mus==='look'&&(k===1||k===2)?2:0;}
 const who=o=>two()?pl[o.side<0?0:1]:pl[0];
-function press(o){if(st==='over'||st==='win'){if(performance.now()-overT>1300){if(st==='win'){if(!two())lv++;round();}else fresh();}return;}
+function press(o){if(o.k!=null&&o.id[0]==='d')D.add(o.k);if(st==='over'||st==='win'){if(performance.now()-overT>1300){if(st==='win'){if(!two())lv++;round();}else fresh();}return;}
   if(st==='ready'){st='run';PK.listen(true);begin();}}
 function begin(){mus='play';left=Math.max(3,Math.round(8.500-lv*.6))+(Math.random()*12|0);nt=.05;mult=lv<4?1:.8+Math.random()*.5;fake=lv>=3&&Math.random()<Math.min(.65,.2+lv*.06)?2+(Math.random()*(left-3)|0):-1;}
-function note(){const n=TUNE[ni%TUNE.length],slow=left<=2;PK.note((ni*5)%16,'glass',n,{vel:.42,color:[255,220,150]});PK.sound('pluck',n,{vel:.14});if(ni%4===0)PK.sound('soft',BASS[(ni>>2)%8]+12,{vel:.22,dur:.5});ni++;return slow;}
+function note(){const n=TUNE[ni%TUNE.length],slow=left<=2;PK.note(n<74?9:n<77?10:n<81?5:6,'glass',n,{strike:!(ni&1),vel:.42,color:[255,220,150]});PK.sound('pluck',n,{vel:.14});if(ni%4===0)PK.sound('soft',BASS[(ni>>2)%8]+12,{vel:.22,dur:.5});ni++;return slow;}
 function step(dt){
   t+=dt;look+=((mus==='look'?1:0)-look)*Math.min(1,dt*(mus==='look'?16:5));for(const p of puff){p.l-=dt*1.8;p.y-=dt*8;}puff=puff.filter(p=>p.l>0);
   if(st==='run'&&!two()){sun+=dt/NIGHT();if(sun>.62&&!warn){warn=1;PK.hint('The sky is turning. <b>Hurry</b>, before the sun is up.');}if(sun>=1){PK.sound('buzz',44,{vel:.22});lives--;if(lives<=0)end('The sun is up, and so is the bear.');else{const l=lives;round();PK.hint('The sun came up. '+(l===1?'One more chance.':'Try that night again.'));}return;}}
   if(st==='run'){
-    nt-=dt;
+    if(mus==='look'&&(sv-=dt)<=0){sv=.4;PK.shiver(350,56);}nt-=dt;
     if(mus==='play'&&nt<=0){if(left<=0){mus='hush';nt=two()?.38:Math.max(.2,.68-lv*.036);}else{note();left--;nt=gap*mult*(left<2?1.35:1);if(left===fake)nt+=gap*1.9;}}
     else if(mus==='hush'&&nt<=0){mus='look';nt=.9+Math.random()*1.2;PK.sound('wood',48,{vel:.35});}
     else if(mus==='look'&&nt<=0){begin();nt=.25;}
   }
   for(const p of two()&&Math.random()<.5?[pl[1],pl[0]]:pl){      // 同着で片方だけ得をしないように
     if(p.back>0){p.back-=dt;p.y+=(p.by-p.y)*Math.min(1,dt*5);p.v=0;continue;}
-    const h=G.held(two()?(p.i?1:-1):0);if(!h)p.stuck=0;const on=st==='run'&&h&&!p.stuck;      // 見つかったら、いったん離すまで歩けない
+    const fk=foot(p);if(fk!==p.fk){p.pk=p.fk;p.ft=t;p.fk=fk;}const h=walks(p);if(!h)p.stuck=0;const on=st==='run'&&h&&!p.stuck;      // 見つかったら、いったん離すまで歩けない
     p.on=on;p.v+=((on?46+lv*1.6:0)-p.v)*Math.min(1,dt*(on?7:15));p.y-=p.v*dt;p.w+=p.v*dt*.22;
     if(on&&Math.floor(p.w/Math.PI)!==p.s){p.s=Math.floor(p.w/Math.PI);puff.push({x:p.x+(p.s%2?7:-7),y:p.y+4,l:1});PK.sound('hush',0,{vel:.16,dur:.05});}
     if(st!=='run')continue;
     if(mus==='look'&&p.v>7&&look>.55)caught(p);else if(p.y<=GOAL){p.y=GOAL;reach(p);}
   }
 }
-function caught(p){seen=t;p.stuck=1;p.sh=t;p.back=1;p.v=0;p.by=Math.min(START,p.y+(two()?120:95));PK.sound('buzz',44,{vel:.28});PK.sound('kick',0,{vel:.5});PK.hit(p.i*3,COL[p.i],{vel:.8});nt=Math.max(nt,two()?.4:1.2);
+function caught(p){seen=t;p.stuck=1;p.sh=t;p.back=1;p.v=0;p.by=Math.min(START,p.y+(two()?120:95));PK.sound('buzz',44,{vel:.28});PK.sound('kick',0,{vel:.5});PK.hit(foot(p),COL[p.i],{vel:.8});nt=Math.max(nt,two()?.4:1.2);
   if(!two()){lives--;if(lives<=0){end('The bear is wide awake.');}else PK.hint(lives===1?'It saw you. One more chance.':'It saw you. Let go the moment the music stops.');}else PK.hint('<b>'+(p.i?'Right':'Left')+'</b> was seen, and scurries back.');ui();}
 function end(m){st='over';overT=performance.now();PK.listen(false);const n=lv-1,rec=n>S.best;if(rec){S.best=n;db.set(S);}PK.hint(m+' <b>'+n+(n===1?' jar':' jars')+'</b> of honey.'+(rec?' Your best yet.':'')+' Touch to try again.');ui();}
-function reach(p){st='win';overT=performance.now();winT=t;p.got=1;mus='off';PK.listen(false);const now=overT;[72,76,79,84].forEach((n,i)=>PK.note((i*5+p.i)%16,'mallet',n,{at:now+i*100,vel:.55,color:PK.rgb(COL[p.i])}));PK.sound('soft',60,{at:now+400,dur:.9,vel:.4});for(let i=0;i<26;i++)sp.push({x:p.x,y:GOAL-20,vx:(Math.random()-.5)*240,vy:-Math.random()*220,t,c:i%2?'#ffc93c':COL[p.i]});
+function reach(p){st='win';overT=performance.now();winT=t;p.got=1;mus='off';PK.listen(false);const now=overT;[72,76,79,84].forEach((n,i)=>PK.note((3-i)*4+(p.i?3:0),'mallet',n,{at:now+i*100,vel:.55,color:PK.rgb(COL[p.i])}));PK.sound('soft',60,{at:now+400,dur:.9,vel:.4});for(let i=0;i<26;i++)sp.push({x:p.x,y:GOAL-20,vx:(Math.random()-.5)*240,vy:-Math.random()*220,t,c:i%2?'#ffc93c':COL[p.i]});
   if(two()){wins[p.i]++;PK.hint('<b>'+(p.i?'Right':'Left')+' has the honey.</b> Touch for another race.');}else{if(lv>S.best){S.best=lv;db.set(S);}PK.hint('<b>Got it.</b> '+lv+(lv===1?' jar':' jars')+' so far. Touch for the next night.');}ui();}
 const G=PK.game({title:'TIPTOE',palette:['3b3358','6a4f78','241f3c','ffc93c','f7ead8'],ink:'f7ead8',hint:'',w:W,h:H,hintRoom:44,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><div class="seg" id="m" role="group" aria-label="Players"><button data-v="1">1 player</button><button data-v="2">2 players</button></div></div>`,
-  press,step,back,draw,stop(){fresh();},led:k=>two()?PK.rgb(COL[(k&3)<2?0:1]).map(v=>v*.07):PK.rgb(COL[0]).map(v=>v*(mus==='look'?0:.07))});
+  press,release(o){D.delete(o.k);},step,lift,pony:'Hold the <b>raised key</b> to walk. When it drops, let go. The next step is on the other side.',back,draw,stop(){fresh();},led:k=>st!=='over'&&st!=='win'&&mus!=='look'&&mus!=='hush'&&pl.some(p=>foot(p)===k)?PK.rgb(COL[pl.find(p=>foot(p)===k).i]).map(v=>v*.6):mus==='look'?(k===1||k===2?[190,20,10]:null):two()?PK.rgb(COL[(k&3)<2?0:1]).map(v=>v*.07):PK.rgb(COL[0]).map(v=>v*(mus==='look'?0:.07))});
 PK.seg('m',S.m,v=>{S.m=v;db.set(S);fresh();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){st='ready';mus='off';PK.cut();PK.listen(false);PK.hint('Paused. Hold to go on.');}});
 function ui(){$('sc').textContent=two()?wins.join(' : '):st==='win'?lv:lv-1;$('b').textContent=two()?'':(('♥'.repeat(Math.max(0,lives)))+'  best '+S.best);}

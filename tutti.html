@@ -22,13 +22,19 @@
 // TUTTI — オーケストラの前を飛ぶハエ。楽器が鳴らした音が、そのまま弾になって飛んでくる。よけながら角砂糖を集める。
 //   曲は4小節で1周りし、くり返す。だから「太鼓は1拍目と3拍目」のように、聴いて覚えればよけられる。8小節ごとに楽器が1つ入る (PL)。
 //   8小節目の後半は全員が休む (息つぎ)。6つ全部がそろった後は、少しずつ弾が速くなる。3回当たると終わり。角砂糖8個で命が1つ戻り、取るほど間が 8→24個 と広がる。
-//   画面: 指を動かしたぶんだけハエが動く (指はどこに置いてもよい)。鍵 = 4×4 の向き (まん中から見た方向) へ飛ぶ。← → で横、Space を押す間は上、離すと下へ。
+//   画面: 指を動かしたぶんだけハエが動く (指はどこに置いてもよい)。鍵 = 4×4 の向き (まん中から見た方向) へ飛ぶ。
+//   本体: 鍵盤のまん中がハエ。浮いた鍵 = 弾が来る方向で、そちらへ押すと押し返す (当たる寸前は震える)。明るい鍵 = 砂糖の方向。上の2段は楽器の持ち場で、鳴らした楽器の場所が跳ねる。
+//   ← → で横、Space を押す間は上、離すと下へ。
 const $=PK.$,db=PK.store('ponkey_tutti_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,R=Math.random,now=()=>performance.now(),BPM=104,ST=60/BPM/4,CH=[[48,55,60,64],[45,57,60,64],[53,57,60,65],[43,55,59,62]],
 // 楽器: 名前, x, y, 色, 鍵
-PL=[['drum',195,112,'#ff7a5a',13],['bell',300,84,'#ffd85a',3],['trumpet',74,104,'#ffa83a',4],['violin',330,146,'#c88aff',7],['flute',118,66,'#6ae0c0',1],['tuba',240,60,'#6aa8ff',14]],
+PL=[['drum',195,112,'#ff7a5a',5],['bell',300,84,'#ffd85a',3],['trumpet',74,104,'#ffa83a',4],['violin',330,146,'#c88aff',7],['flute',118,66,'#6ae0c0',1],['tuba',240,60,'#6aa8ff',2]],
 ME=[72,74,76,79,76,74,72,69,72,76,74,72,71,69,71,74];
 let st='ready',B=[],p={x:195,y:430},tg=null,hold={},t=0,T=0,sp=0,bar=0,sc=0,hp=3,inv=0,sq=[0,0,0,0,0,0],sug=null,fx=[],lt=now(),overT=0,b0=0,n=0,sn=0,vx=0,shk=0,got=0;
+// 本体: 当たりそうな弾の来る方向 (外まわりの12鍵、近い順に3つまで)
+const RIM=[0,1,2,3,4,7,8,11,12,13,14,15],dirK=(x,y)=>{const a=Math.atan2(y,x);let b=0,m=-9;for(const k of RIM){const c=Math.cos(a-Math.atan2((k>>2)-1.5,(k&3)-1.5));if(c>m){m=c;b=k;}}return b;};let dg=[],dT=0;
+function danger(){const c=[];for(const b of B){const x=b.x-p.x,y=b.y-p.y,v2=b.vx*b.vx+b.vy*b.vy||1,u=-(x*b.vx+y*b.vy)/v2;if(u<=0||u>1.1)continue;if(Math.hypot(x+b.vx*u,y+b.vy*u)<b.r+18)c.push([u,dirK(x,y)]);}c.sort((a,b)=>a[0]-b[0]);dg=[...new Set(c.map(q=>q[1]))].slice(0,3);if(c.length&&c[0][0]<.4)PK.shiver(160,62);}
+const lift=k=>st==='run'&&dg.includes(k)?2:0;
 const nPl=()=>Math.min(6,1+Math.floor(bar/8)),spd=()=>Math.min(1,.72+bar*.009)+Math.max(0,bar-44)*.012;
 const HOW='Every note they play <b>flies at you</b>. Drag to dodge, and grab the sugar.';let nl=8;      // nl: 次に命が戻る数
 function fresh(){nl=8;PK.cut();PK.listen(false);B=[];p={x:195,y:430};tg=null;hold={};T=sp=bar=sc=n=sn=got=0;hp=3;inv=0;fx=[];b0=S.best;st='ready';sug={x:120,y:360,t:0};PK.hint(HOW);ui();}
@@ -40,32 +46,33 @@ function shot(i,a,v,r=6,o={}){const q=PL[i];v*=spd();B.push({x:q[1],y:q[2]+16,vx
 const aim=i=>Math.atan2(p.y-PL[i][2]-16,p.x-PL[i][1]);
 function step16(s){const b=bar&3,c=CH[b],m=nPl(),rest=(bar&7)===7&&s>=8;if(s===0&&(bar&7)===0&&m>Math.min(6,Math.floor((bar-1)/8)+1)||bar===0&&s===0)fx.push({x:PL[m-1][1],y:PL[m-1][2]+52,vy:12,l:2.2,s:PL[m-1][0]});if(rest)return;
   // 太鼓: 1拍目と3拍目に、下半分の輪。偶数小節はずらす
-  if(s===0||s===8){sq[0]=1;PK.note(s?10:13,'kick',0,{vel:.3,color:[255,120,80]});PK.sound('bass',c[0]-12,{vel:.2,dur:.25});const k=m<2?6:m>3?7:8,of=(b&1)*.5+(s?.25:0);for(let i=0;i<k;i++)shot(0,.25+(i+of)/k*2.65,92,6);}
+  if(s===0||s===8){sq[0]=1;PK.note(5,'kick',0,{vel:.3,strike:!PK.lifted(5),color:[255,120,80]});PK.sound('bass',c[0]-12,{vel:.2,dur:.25});const k=m<2?6:m>3?7:8,of=(b&1)*.5+(s?.25:0);for(let i=0;i<k;i++)shot(0,.25+(i+of)/k*2.65,92,6);}
   // 鈴: 2拍目と4拍目に、いまいる所へ1つ
-  if(m>1&&(s===4||s===12)){sq[1]=1;PK.note(s>8?6:3,'glass',c[3]+12+(s>8?3:0),{vel:.16,color:[255,220,100]});shot(1,aim(1),165,5);}
+  if(m>1&&(s===4||s===12)){sq[1]=1;PK.note(3,'glass',c[3]+12+(s>8?3:0),{vel:.16,strike:!PK.lifted(3),color:[255,220,100]});shot(1,aim(1),165,5);}
   // ラッパ: 付点の3連打、3方向
-  if(m>2&&(s===0||s===3||s===6)&&b!==3){sq[2]=1;const j=s/3;PK.note([4,8,5][j],'pluck',c[1+j]+12,{vel:.2,color:[255,170,70]});const a=j?n:(n=aim(2));for(const d of[-.34,0,.34])shot(2,a+d+j*.05,118+j*8,5.5);}
+  if(m>2&&(s===0||s===3||s===6)&&b!==3){sq[2]=1;const j=s/3;PK.note(4,'pluck',c[1+j]+12,{vel:.2,strike:!j&&!PK.lifted(4),color:[255,170,70]});const a=j?n:(n=aim(2));for(const d of[-.34,0,.34])shot(2,a+d+j*.05,118+j*8,5.5);}
   // バイオリン: 1拍に2つ、向きがゆっくりゆれる
   if(m>3&&s%2===0){sq[3]=Math.max(sq[3],.5);const u=bar*16+s;PK.note(7,'soft',c[1+(s>>1)%3]+12,{vel:.09,dur:.16,strike:false});shot(3,2.2+Math.sin(u*.098)*.85,104,4.5);}
   // 笛: 旋律。ふらふら落ちる
-  if(m>4&&(s%4===2)){sq[4]=1;PK.note(1,'mallet',ME[(b*4+(s>>2))&15],{vel:.17,strike:s===2,color:[110,230,200]});shot(4,1.1+R()*.5,84,5,{w:(s&4)?1:-1});}
+  if(m>4&&(s%4===2)){sq[4]=1;PK.note(1,'mallet',ME[(b*4+(s>>2))&15],{vel:.17,strike:s===2&&!PK.lifted(1),color:[110,230,200]});shot(4,1.1+R()*.5,84,5,{w:(s&4)?1:-1});}
   // チューバ: 2小節に1つ、大きい玉
-  if(m>5&&s===4&&(b&1)){sq[5]=1;PK.note(14,'bass',c[0],{vel:.3,dur:.5,color:[110,170,255]});shot(5,aim(5),66,21);}
+  if(m>5&&s===4&&(b&1)){sq[5]=1;PK.note(2,'bass',c[0],{vel:.3,strike:!PK.lifted(2),dur:.5,color:[110,170,255]});shot(5,aim(5),66,21);}
   if(m>5&&s===10)PK.sound('hat',0,{vel:.08});}
 function step(dt){t+=dt;shk*=Math.exp(-dt*7);for(let i=0;i<6;i++)sq[i]*=Math.exp(-dt*7);for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;}fx=fx.filter(f=>f.l>0);if(st!=='run')return;if(now()-lt>40000&&!tg&&!Object.keys(hold).length){halt('Resting. Touch to go on.');return;}
   T+=dt;if(T>5.500&&T<5.500+dt*2)PK.hint('');while(T>=sp*ST){bar=sp>>4;step16(sp&15);sp++;if(!(sp&15))ui();}
   // 鍵と矢印
   let wx=0,wy=0,g=0;for(const i in hold){const h=hold[i];if(h.k!=null){wx+=(h.k&3)-1.5;wy+=(h.k>>2)-1.5;g=1;}}const ar=hold.left||hold.right||hold.space;if(g){const d=Math.hypot(wx,wy)||1;wx/=d;wy/=d;}else if(ar||kb){kb=1;wx=(hold.right?1:0)-(hold.left?1:0);wy=hold.space?-1:.55;}if(tg||g)kb=0;const ox=p.x;p.x=PK.clamp(p.x+wx*235*dt,14,W-14);p.y=PK.clamp(p.y+wy*235*dt,212,H-14);vx+=((p.x-ox)/dt/235-vx)*Math.min(1,dt*10);inv=Math.max(0,inv-dt);
+  if(PK.live()&&(dT-=dt)<=0){dT=.05;danger();}
   for(const b of B){b.t+=dt;b.x+=(b.vx+(b.w?Math.sin(b.t*3.2)*70*b.w:0))*dt;b.y+=b.vy*dt;}B=B.filter(b=>b.y<H+30&&b.y>-40&&b.x>-40&&b.x<W+40);
   if(inv<=0)for(const b of B)if(Math.hypot(b.x-p.x,b.y-p.y)<b.r+4.5){hit(b);break;}
   if(sug){sug.t+=dt;if(Math.hypot(sug.x-p.x,sug.y-p.y)<25)grab();}else if((sn-=dt)<=0){let x,y,z=0;do{x=36+R()*318;y=235+R()*290;}while(Math.hypot(x-p.x,y-p.y)<105&&z++<20);sug={x,y,t:0};}}
 let kb=0;
-function grab(){sc++;got++;const q=[0,2,4,7,9,12,14,16][(sc-1)&7];PK.note([12,9,6,3,2,5,8,15][(sc-1)&7],'glass',72+q,{vel:.24,color:[255,255,255]});for(let i=0;i<8;i++)fx.push({x:sug.x,y:sug.y,vx:(R()-.5)*120,vy:(R()-.5)*120,l:.5,c:'#fff'});if(hp<3&&sc>=nl){hp++;nl=sc+Math.min(24,8+(sc/16|0)*4);fx.push({x:p.x,y:p.y-26,vy:-22,l:1.4,s:'+1'});}sug=null;sn=.75;if(sc>S.best){S.best=sc;db.set(S);}ui();}
-function hit(b){hp--;inv=2;shk=1;PK.sound('box',45,{vel:.26});PK.sound('buzz',52,{vel:.1,dur:.2});for(const q of B)if(Math.hypot(q.x-p.x,q.y-p.y)<95){q.gone=1;fx.push({x:q.x,y:q.y,l:.4,c:PL[q.i][3]});}B=B.filter(q=>!q.gone);ui();if(hp<=0){st='over';overT=now();hold={};tg=null;PK.listen(false);[72,67,64,60].forEach((k,i)=>PK.note([3,6,9,12][i],'mallet',k,{vel:.2,at:now()+350+i*150,color:[255,170,120],strike:i%2===0}));PK.hint('<b>'+sc+(sc===1?' lump':' lumps')+'</b> of sugar'+(sc>b0&&b0?', your best yet':'')+'. '+(nPl()<6?'Next to join was the <b>'+PL[nPl()][0]+'</b>.':'You met the whole band!')+' Touch to play again.');ui();}}
+function grab(){sc++;got++;const q=[0,2,4,7,9,12,14,16][(sc-1)&7];PK.note(8+((sc-1)&7),'glass',72+q,{vel:.24,color:[255,255,255]});for(let i=0;i<8;i++)fx.push({x:sug.x,y:sug.y,vx:(R()-.5)*120,vy:(R()-.5)*120,l:.5,c:'#fff'});if(hp<3&&sc>=nl){hp++;nl=sc+Math.min(24,8+(sc/16|0)*4);fx.push({x:p.x,y:p.y-26,vy:-22,l:1.4,s:'+1'});}sug=null;sn=.75;if(sc>S.best){S.best=sc;db.set(S);}ui();}
+function hit(b){hp--;inv=2;shk=1;PK.sound('box',45,{vel:.26});PK.sound('buzz',52,{vel:.1,dur:.2});for(const q of B)if(Math.hypot(q.x-p.x,q.y-p.y)<95){q.gone=1;fx.push({x:q.x,y:q.y,l:.4,c:PL[q.i][3]});}B=B.filter(q=>!q.gone);ui();if(hp<=0){st='over';overT=now();hold={};tg=null;PK.listen(false);[72,67,64,60].forEach((k,i)=>PK.note([1,5,9,13][i],'mallet',k,{vel:.2,at:now()+350+i*150,color:[255,170,120],strike:i%2===0}));PK.hint('<b>'+sc+(sc===1?' lump':' lumps')+'</b> of sugar'+(sc>b0&&b0?', your best yet':'')+'. '+(nPl()<6?'Next to join was the <b>'+PL[nPl()][0]+'</b>.':'You met the whole band!')+' Touch to play again.');ui();}}
 function halt(s){PK.cut();PK.listen(false);hold={};tg=null;if(st==='run'){st='hold';PK.hint(s);}}
 const G=PK.game({title:'TUTTI',palette:['5a2a3a','ffd8a0','2a1220','ff7a5a','fff0e0'],ink:'fff0e0',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#7a3440');s.addColorStop(.3,'#4a2036');s.addColorStop(1,'#26121f');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led:k=>{if(st!=='run')return null;if(!sug)return[5,5,8];const a=Math.atan2(sug.y-p.y,sug.x-p.x),q=Math.atan2((k>>2)-1.5,(k&3)-1.5);return Math.cos(a-q)>.9?[90,85,75]:[5,5,8];}});
+  press,move,release,step,lift,pony:'Hold a key to fly that way. <b>Raised</b> keys are where notes come from. Bright ones, sugar.',back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#7a3440');s.addColorStop(.3,'#4a2036');s.addColorStop(1,'#26121f');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led:k=>{if(st!=='run')return null;if(!sug)return[5,5,8];const a=Math.atan2(sug.y-p.y,sug.x-p.x),q=Math.atan2((k>>2)-1.5,(k&3)-1.5);return Math.cos(a-q)>.9?[90,85,75]:[5,5,8];}});
 $('re').onclick=()=>{lt=now();fresh();};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt('Paused. Touch to go on.');});
 function ui(){$('sc').textContent=sc;$('b').textContent='sugar  best '+Math.max(S.best,sc);}
 const E=(g,c,x,y,a,b,r=0)=>{g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,b,r,0,7);g.fill();},Q=(g,c,x,y,w,h,r=0)=>{g.fillStyle=c;g.beginPath();r?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h);g.fill();},Z=(g,c,...q)=>{g.fillStyle=c;g.beginPath();g.moveTo(q[0],q[1]);for(let i=2;i<q.length;i+=2)g.lineTo(q[i],q[i+1]);g.fill();},FC=(g,x,y,s,o)=>{for(const q of[-1,1])E(g,'#2a1220',x+q*6*s,y,2.300*s,3*s);if(o>.2)E(g,'#2a1220',x,y+8*s,3.500*s,4.500*s*o+1);else{g.strokeStyle='#2a1220';g.lineWidth=2;g.beginPath();g.arc(x,y+4*s,4*s,.4,2.74);g.stroke();}};

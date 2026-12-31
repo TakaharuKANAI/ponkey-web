@@ -21,27 +21,35 @@
 <script>
 // TOTEM — つり下げられてゆれる顔を、塔の上に落として積む。塔は積んだ顔を下から順に歌うので、積むほど曲が伸びる (最後の8つを歌う)。
 //   ずれて積むと塔が大きくゆれ、まん中に積むと落ち着く。まん中 (perfect) が続くとゆれが止まっていく。3つ落とすと終わり。
+//   本体: 上の段 = つり下がった顔の位置 (まん中の2鍵のどちらかが浮いたら、すぐ押すと塔の真上に落ちる)。上の段を押すと落とす。
+//     2段目 = 塔のてっぺんの傾き (押し返す浮き。大きくゆれると震える)。下の3段は、傾いた側を押さえている間だけ塔が落ち着き、逆側だとゆれる。下の2段は積んだ顔が下から歌う。
 //   ゆれは2秒で1往復 = 4拍。塔の歌も同じ拍なので、まん中を通る瞬間がいつも拍の頭に来る。耳でも合わせられる。
 const $=PK.$,db=PK.store('ponkey_totem_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,BH=46,BW=74,R=Math.random,now=()=>performance.now(),COL=['#ff6f61','#ffa24d','#ffd45e','#8ed16f','#4fc4c4','#6f9df0','#b58af0','#ff8fb8'],MEL=[0,4,7,4,9,7,4,2,0,4,7,12,9,7,4,2,5,9,12,9,7,4,7,4,2,5,9,7,5,4,2,0],TONE=['mallet','pluck','glass','soft'];
-let st='ready',T=[],cur=null,fall=null,lost=[],fx=[],t=0,ph=0,beat=0,sg=0,lives=3,cam=0,zm=1,wob=0,wa=0,comb=0,b0=0,overT=0,lt=now(),q8=0;
+let st='ready',T=[],cur=null,fall=null,lost=[],fx=[],t=0,ph=0,beat=0,sg=0,lives=3,cam=0,zm=1,wob=0,wa=0,comb=0,b0=0,overT=0,lt=now(),q8=0,sv=0;
 const BASE=486,amp=()=>Math.min(128,84+T.length*1.5),topY=()=>BASE-T.length*BH,face=()=>({c:(T.length*3+(R()*3|0))%8,f:R()*6|0,h:R()*5|0,g:0,b:0,x:0});
 // 塔のしなり: 高いほど大きくゆれる
 const lean=i=>Math.sin(wa)*wob*Math.pow((i+1)/Math.max(6,T.length),1.6);
 const hx=()=>195+Math.sin(ph)*amp();
+// 本体の地図: 0-3 = 顔 / 4-7 = 塔のてっぺん / 12-15, 8-11 = 最後の8つ
+const dv=o=>o.k!=null&&o.id[0]==='d',D=new Set(),kOf=i=>{const j=i%8;return j<4?12+j:4+j;};
+const swc=()=>{const n=T.length,x=195+Math.sin(ph+.2)*amp()-195-(n?T[n-1].x+lean(n-1):0),w=amp()*Math.sin(Math.min(1.3,.75+T.length*.009));return x<-w?0:x<0?1:x<w?2:3;};      // .2 = 浮き上がる遅れのぶん先を見る
+const twc=()=>{const l=lean(T.length-1);return l<-9?0:l<0?1:l<9?2:3;};
+function lift(k){if(st!=='run')return 0;if(k<4)return cur&&swc()===k?4:0;return k<8&&T.length&&twc()===k-4?2:0;}
 function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;T=[];lost=[];fx=[];fall=null;lives=3;wob=0;comb=0;cam=0;st='ready';ph=0;beat=0;sg=0;cur=face();PK.hint('<b>Touch</b> to drop. Stack them <b>straight</b>.');ui();}
 function keep(){if(T.length>S.best){S.best=T.length;db.set(S);}}
-function press(o){lt=now();
+function press(o){lt=now();if(dv(o))D.add(o.k);
   if(st==='over'){if(now()-overT>1300)fresh();return;}if(st==='rest'){st='run';PK.listen(true);PK.hint('');return;}
   if(st==='ready'){st='run';PK.listen(true);PK.hint('');}
+  if(dv(o)&&o.k>3&&T.length)return;      // 本体の下の3段は塔を支える手
   if(fall||!cur)return;fall={...cur,x:hx(),y:topY()-150,v:0,a:0};cur=null;PK.sound('wood',64,{vel:.2});}
 const note=i=>55+MEL[i%32]+(Math.floor(i/32)%2?5:0);
-function sing(i,v){const q=T[i];if(!q)return;q.g=1;PK.note((i*5)%16,TONE[(i>>3)%4],note(i),{vel:v,color:PK.rgb(COL[q.c])});}
+function sing(i,v){const q=T[i];if(!q)return;q.g=1;PK.note(kOf(i),TONE[(i>>3)%4],note(i),{vel:v,color:PK.rgb(COL[q.c])});}
 function land(){
   const f=fall,n=T.length,tx=195+(n?T[n-1].x+lean(n-1):0),d=f.x-tx,a=Math.abs(d);fall=null;
   if(n?a>BW*.56:a>80){lost.push({...f,vx:d*1.6,vy:-60,s:Math.sign(d)*3});lives--;comb=0;wob=Math.min(46,wob+5);PK.sound('buzz',48,{vel:.13});PK.sound('hush',0,{vel:.25,dur:.3,at:now()+80});if(lives<=0){end();return;}PK.hint('Off it goes. <b>'+lives+(lives===1?' chance':' chances')+'</b> left.');cur=face();ui();return;}
   const p=n&&a<7;f.x=n?(p?T[n-1].x:T[n-1].x+d):f.x-195;f.g=1;f.b=1;T.push(f);if(p){comb++;wob*=.55;}else{comb=0;wob=Math.min(46,wob+a*.42);}
-  PK.note((n*5)%16,TONE[(n>>3)%4],note(n),{vel:.42,color:PK.rgb(COL[f.c])});PK.sound('box',45,{vel:.2});
+  PK.note(kOf(n),TONE[(n>>3)%4],note(n),{vel:.42,color:PK.rgb(COL[f.c])});PK.sound('box',45,{vel:.2});
   if(p){PK.sound('glass',note(n)+12,{vel:.2,at:now()+80});if(comb>1)PK.sound('glass',note(n)+19,{vel:.18,at:now()+160});fx.push({x:195+f.x,y:topY()+10,l:1.1,s:comb>1?'straight x'+comb:'straight'});for(let i=0;i<8+comb*2;i++)fx.push({x:195+f.x+(R()-.5)*BW,y:topY()+BH/2,vx:(R()-.5)*170,vy:-R()*120,l:.7,c:'#ffe98a'});}
   if(n===0)PK.hint('');else if(n===4)PK.hint('Listen. They sing from the <b>bottom up</b>.');else if(n===6)PK.hint('');else if((n+1)%10===0){PK.hint('<b>'+(n+1)+' tall.</b>');[0,4,7,12].forEach((q,i)=>PK.sound('mallet',67+q,{vel:.2,at:now()+150+i*80}));}
   cur=face();keep();ui();}
@@ -54,13 +62,14 @@ function step(dt){
   cam+=((st==='over'?0:Math.max(0,T.length-4)*BH)-cam)*Math.min(1,dt*(st==='over'?1.6:4));
   zm+=((st==='over'?Math.max(.07,Math.min(1,370/(T.length*BH+20))):1)-zm)*Math.min(1,dt*(st==='over'?1.8:6));
   if(st!=='run')return;if(now()-lt>90000){st='rest';PK.listen(false);PK.hint('Resting. Touch to go on.');return;}
-  const sp=1+Math.min(.45,T.length*.012);wa+=dt*2.1;wob=Math.max(wob-dt*.25,Math.min(9,T.length*.32));beat+=dt*2*sp;ph=beat*Math.PI/2;      // 4拍で1往復、まん中は偶数拍
+  const sp=1+Math.min(.45,T.length*.012);wa+=dt*2.1;{let h=0;if(T.length)for(const k of D)if(k>3)h+=((k&3)<2)===(lean(T.length-1)<0)?1:-1;const lo=Math.min(9,T.length*.32);wob=h>0?Math.max(wob-dt*1.6,lo):Math.max(Math.min(46,wob-dt*(h<0?-7:.25)),PK.live()&&wob<lo?Math.min(lo,wob+dt*3):lo);}
+  if(wob>16&&(sv-=dt)<=0){sv=.5;PK.shiver(200,50+wob*.4);}beat+=dt*2*sp;ph=beat*Math.PI/2;      // 4拍で1往復、まん中は偶数拍
   const b=Math.floor(beat*2);if(b!==q8){q8=b;if(b%4===0)PK.sound('kick',0,{vel:.2});else if(b%2===0)PK.sound('hat',0,{vel:.12});const n=T.length;if(n){const w=Math.min(8,n),s=n-w,i=b%8;if(i<w&&!(T[s+i].g>.5))sing(s+i,.2);}}
   if(fall){fall.v+=1500*dt;fall.y+=fall.v*dt;if(fall.y>=topY()-BH)land();}
 }
 const G=PK.game({title:'TOTEM',palette:['2f8f6a','ffe2a0','14503c','ff8a5a','fff6e0'],ink:'fff6e0',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,step,back(g,v){const u=PK.clamp(cam/2400,0,1),s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,PK.mix('#1f7a78','#1a1c50',u));s.addColorStop(1,PK.mix('#4aa878','#5a4a98',u));g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){if(st==='run'){st='rest';PK.cut();PK.listen(false);keep();PK.hint('Stopped. Touch to go on.');}else if(st!=='rest')fresh();},led:k=>{for(let i=Math.max(0,T.length-8);i<T.length;i++)if((i*5)%16===k)return PK.rgb(COL[T[i].c]).map(v=>v*(.05+T[i].g*.6));return null;}});
+  press,release(o){D.delete(o.k);},lift,pony:'Top row: the raised key is the <b>swinging face</b>. Press a <b>middle</b> key as it rises.',step,back(g,v){const u=PK.clamp(cam/2400,0,1),s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,PK.mix('#1f7a78','#1a1c50',u));s.addColorStop(1,PK.mix('#4aa878','#5a4a98',u));g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){if(st==='run'){st='rest';PK.cut();PK.listen(false);keep();PK.hint('Stopped. Touch to go on.');}else if(st!=='rest')fresh();},led:k=>{if(st==='run'&&k<4)return cur&&swc()===k?PK.rgb(COL[cur.c]).map(v=>v*.5):null;if(st==='run'&&k<8)return T.length&&twc()===k-4?PK.rgb(COL[T[T.length-1].c]).map(v=>v*.3):null;for(let i=Math.max(0,T.length-8);i<T.length;i++)if(kOf(i)===k)return PK.rgb(COL[T[i].c]).map(v=>v*(.05+T[i].g*.6));return null;}});
 $('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();PK.listen(false);keep();if(st==='run'){st='rest';PK.hint('Paused. Touch to go on.');}}});
 function ui(){$('sc').textContent=T.length;$('b').textContent='tall  best '+Math.max(S.best,T.length);}
 function head(g,q,x,y,a,time){

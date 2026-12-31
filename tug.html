@@ -21,6 +21,8 @@
 // TUG — 向かい合ってやる綱引き。上の8鍵が青、下の8鍵がオレンジ。
 //   両方の陣地で同じ場所が同時に光る。先に押したほうへ、境目が進む。
 //   白いバツは「ひっかけ」: 押すと自分が下がる。光る前に押しても下がる。相手の端まで押しきれば勝ち。
+//   本体: 合図は光と同時に両方の陣地の同じ場所が浮く。先に押し下げた方の勝ちで、負けた方の浮きは指の下で落ちる。白い光だけで浮かないのが ひっかけ。
+//     光の境目 = 綱の位置。端に近づくと浮きが震える。始める・もう一度 = 両方の陣地の鍵を同時に押す (ロボット相手なら下の8鍵のどれか)。
 const $=PK.$,db=PK.store('ponkey_tug_v01'),S=db.get({m:'2'});if(!['2','easy','hard'].includes(String(S.m)))S.m='2';
 const WIN=6,note=PK.scale(48,[0,3,5,7,10]);
 const C2=[[60,130,255],[255,128,40]];            // 0 = 上 (青) / 1 = 下 (オレンジ)
@@ -35,9 +37,12 @@ const clk=PK.clock(e8,(n,at)=>{
   if(on&&!cue&&at>=due){setTimeout(show,Math.max(0,at-performance.now()));due=Infinity;}
 });
 const wait=()=>{due=performance.now()+650+Math.random()*1500;};
+const lift=k=>on&&cue&&!cue.trap&&cue.k.includes(k)?1:0;
+function ask(k){if(performance.now()-ended<1500)return;const h=s=>[...Array(8).keys()].some(i=>PK.isHeld(i+s*8));if(S.m==='2'?h(0)&&h(1):side(k))start();}
 function show(){
   if(!on)return;const k=Math.random()*8|0,trap=round>=3&&Math.random()<.22;round++;cue={k:[k,mirror(k)],trap,id:round};cueAt=performance.now();
   const col=trap?[230,230,240]:null;for(const s of [0,1])PK.note(cue.k[s],trap?'wood':'pluck',trap?90:note(10),{vel:.55,color:col||C2[s],strike:false});
+  if(!trap&&Math.abs(front)>=WIN-2)setTimeout(()=>{if(cue)PK.shiver(900,60);},160);
   const id=round;if(trap){setTimeout(()=>{if(cue&&cue.id===id){cue=null;wait();}},950);if(S.m==='easy'&&Math.random()<.12)bot(id,600);}
   else{setTimeout(()=>{if(cue&&cue.id===id){cue=null;wait();}},2600);if(S.m!=='2')bot(id,S.m==='easy'?560+Math.random()*420:300+Math.random()*190);}
 }
@@ -55,15 +60,16 @@ function press(k){
 function win(s){
   on=false;cue=null;wins[s]++;clk.stop();ended=performance.now();front=s?WIN:-WIN;
   const ks=s?[12,13,14,15,11,10,9,8]:[3,2,1,0,4,5,6,7];ks.forEach((k,i)=>setTimeout(()=>{if(!on)PK.note(k,'mallet',note(i+3),{vel:.7,color:C2[s]});},150+i*110));
-  PK.hint(`<b>${s?'Orange':'Blue'} wins!</b> Press Start to go again.`);ui();
+  PK.hint(`<b>${s?'Orange':'Blue'} wins!</b> ${PK.live()?(S.m==='2'?'Press a key in both halves':'Press a key in your half'):'Press Start'} to go again.`);ui();
 }
 function start(){PK.audio();on=true;front=0;round=0;cue=null;flash=[0,0];clk.start(150);due=performance.now()+2400;PK.hint('Ready… watch your half.');ui();}
 const rule='Sit face to face. When a key lights in your half, hit it first to push. White crosses are traps.';
 PK.mount({title:'TUG',palette:['3f7fe0','ff8a3c','6fc3ff','ffc46a','1f2340'],ink:'fffbe8',hint:rule,
   foot:`<div class="row"><div class="seg" id="m" role="group" aria-label="Opponent"><button data-v="2">2 players</button><button data-v="easy">Easy robot</button><button data-v="hard">Fast robot</button></div></div>
   <div class="row"><span class="big" id="sc"></span><span id="sub">Blue – Orange</span><button class="pill" id="go" style="color:#1f2340"></button></div>`,
-  down(k){if(S.m!=='2'&&side(k)===0&&on)return;press(k);},
-  stop(){halt();},led:k=>cue&&cue.k.includes(k)?(cue.trap?[60,60,66]:C2[side(k)]):on?C2[side(k)].map(v=>v*.05):null});
+  lift,pony:'Hold a key in <b>both halves</b> to start. Push the key that <b>rises</b>. White is a trap.',
+  down(k,s){if(!on&&s&&s[0]==='d'){ask(k);if(on)return;}if(S.m!=='2'&&side(k)===0&&on)return;press(k);},
+  stop(){halt();},led:k=>cue&&cue.k.includes(k)?(cue.trap?[60,60,66]:C2[side(k)]):on?C2[(k>>2)+.5>2-front/WIN*2.35?1:0].map(v=>v*.09):null});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(on||clk.on)){halt();PK.cut();}});      // 裏に回ったら試合をやめる (ロボットだけが押し続けないように)
 function halt(){on=false;cue=null;front=0;clk.stop();PK.hint(rule);ui();}
 function ui(){$('sc').textContent=`${wins[0]} – ${wins[1]}`;$('go').textContent=on?'Stop':'Start';}

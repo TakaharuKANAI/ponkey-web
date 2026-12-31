@@ -20,17 +20,27 @@
 <script src="game.js"></script>
 <script>
 // TANDEM — 1本の板の両端を2人で持ち、玉をころがして星まで運ぶ。左の人が左端、右の人が右端 (1人なら両手)。
-//   画面は指の上下で端が動く。鍵は上2段 = あげる、下2段 = さげる。星を取るたびに旋律が1音。8つで次の壁へ。
+//   画面は指の上下で端が動く。
+//   本体: 左2列 = 左の端、右2列 = 右の端。押している間、端がその段の高さへ動く。左右の外の列で浮いている鍵 = いまの端の高さで、指を押し返す。
+//     光は板の上の地図 (明るさの比で間の位置もわかる): 白 = 玉、色 = 次の星、暗い赤 = 穴。穴が近いと、穴のある側の端だけが浮いて震える (そちらを上げると玉が逃げる)。落ちるとどちらもストンと下がる。PC のキーは上2段 = あげる、下2段 = さげる。
+//   星を取るたびに旋律が1音。8つで次の壁へ。
 const $=PK.$,db=PK.store('ponkey_tandem_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=590,X0=22,X1=368,BR=11,HR=18,TILT=120,HOLD=17.5,R=Math.random;
 const TUNE=[[60,64,67,64,69,67,64,72],[65,69,72,69,74,72,69,77],[62,65,69,65,72,69,67,74],[55,59,62,67,64,62,59,67]],COL=['#e8604c','#2f9c95','#f2a93b','#6a7fd1'];
-let lv=1,lives=3,score=0,holes=[],star=[],si=0,ye=[0,0],tg=[0,0],b,st='ready',t=0,own=new Map(),fall=null,overT=0,fx=[],roll=0,gen=0,got=[],hint2=0;
+let lv=1,lives=3,score=0,holes=[],star=[],si=0,ye=[0,0],tg=[0,0],b,st='ready',t=0,own=new Map(),fall=null,overT=0,fx=[],roll=0,gen=0,got=[],hint2=0,sv=0,hz=-1;
 function wall(){const n=Math.min(17,3+lv*2),r=PK.rnd(lv*331+5);holes=[];let g=0;while(holes.length<n&&g++<3000){const h={x:52+r()*286,y:56+r()*400};if(holes.every(q=>Math.hypot(q.x-h.x,q.y-h.y)>72))holes.push(h);}
   star=[];g=0;while(star.length<8&&g++<4000){const i=star.length,p={x:48+r()*294,y:i<1?430-r()*60:46+r()*430,g:0};if(holes.every(q=>Math.hypot(q.x-p.x,q.y-p.y)>40)&&(!i||Math.hypot(star[i-1].x-p.x,star[i-1].y-p.y)>95))star.push(p);}si=0;}
 const hold0=()=>{for(const q of own.values())q.y0=null;};      // 指を置いたままでも、つぎの玉でそのまま動かせる
 function home(){ye=[H-34,H-34];tg=[H-34,H-34];b={x:195,v:0};fall=null;hold0();}
 function fresh(){if(score>S.best){S.best=score;db.set(S);}own.clear();gen++;PK.listen(false);lv=1;lives=3;score=0;fx=[];wall();home();st='ready';PK.hint('One plank, two people. Each lifts one end. Roll to the <b>star</b>.');ui();}
-function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);}const i=o.side<0?0:1;if(o.k==null)for(const[id,q]of own)if(q.i===i&&q.k==null)own.delete(id);own.set(o.id,{i,y0:o.y,s0:tg[i],k:o.k});}
+// 本体の地図
+const ROW=[24,199,377,H-34],rowY=y=>y<112?0:y<288?1:y<466?2:3,cx=x=>PK.clamp(x/97.5|0,0,3),cyy=y=>PK.clamp((y-20)/134|0,0,3);
+function lift(k){if(st!=='run')return 0;const c=k&3;if(hz>=0&&c!==hz*3)return 0;return c===0&&rowY(ye[0])===k>>2||c===3&&rowY(ye[1])===k>>2?2:0;}
+const soft=(u,i)=>Math.max(0,1-Math.abs(u-i));      // 2つの鍵の明るさの比で、玉が間のどこにいるかがわかる
+function led(k){const c=k&3,r=k>>2,base=PK.rgb(COL[c<2?0:1]).map(v=>v*(k<8?.10:.04));if(st!=='run')return base;const s=star[si],by=yAt(b.x)-BR-4,o=[0,0,0],yy=y=>PK.clamp((y-87)/134,0,3);
+  if(holes.some(h=>cx(h.x)===c&&cyy(h.y)===r)){o[0]=26;}if(s){const w=soft(PK.clamp((s.x-49)/97.5,0,3),c)*soft(yy(s.y),r);if(w>.06)PK.rgb(COL[si%4]).forEach((v,i)=>o[i]=Math.max(o[i],v*w*.7));}
+  const w=soft(PK.clamp((b.x-49)/97.5,0,3),c)*soft(yy(by),r);return w>.12&&!(o[0]+o[1]+o[2]>90&&t*3%1<.4)?[255*w,255*w,255*w]:o;}
+function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);}const i=o.side<0?0:1;if(o.k==null)for(const[id,q]of own)if(q.i===i&&q.k==null)own.delete(id);own.set(o.id,{i,y0:o.y,s0:tg[i],k:o.k,d:o.k!=null&&o.id[0]==='d'});}
 const put=(i,v)=>{tg[i]=PK.clamp(PK.clamp(v,tg[1-i]-TILT,tg[1-i]+TILT),20,H-34);};      // 上限で止まるのは動かした側だけ
 function move(o){const q=own.get(o.id);if(!q||q.k!=null||st!=='run')return;if(q.y0==null){q.y0=o.y;q.s0=tg[q.i];}put(q.i,q.s0+(o.y-q.y0)*1.25);}
 function release(o){own.delete(o.id);}
@@ -40,18 +50,19 @@ function step(dt){
   if(st==='fall'){fall.e+=dt;if(fall.e>1.1){if(lives<=0){st='over';overT=performance.now();PK.listen(false);const rec=score>S.best;if(rec){S.best=score;db.set(S);}PK.hint('<b>'+score+(score===1?' star':' stars')+'</b> together.'+(rec?' Your best yet.':'')+' Touch to play again.');ui();}else{home();st='run';}}return;}
   if(st==='next'){fall.e+=dt;if(fall.e>1.9){lv++;wall();home();st='run';PK.hint('Wall '+lv+'. More holes.');ui();}return;}
   if(st!=='run')return;
-  for(const q of own.values())if(q.k!=null)put(q.i,tg[q.i]+(q.k<8?-95:95)*dt);
+  for(const q of own.values())if(q.d){const g=ROW[q.k>>2]-tg[q.i];put(q.i,tg[q.i]+PK.clamp(g,-95*dt,95*dt));}else if(q.k!=null)put(q.i,tg[q.i]+(q.k<8?-95:95)*dt);
   for(let i=0;i<2;i++){const d=tg[i]-ye[i];ye[i]+=PK.clamp(d*Math.min(1,dt*14),-260*dt,260*dt);}
   {const d=ye[0]-ye[1];if(Math.abs(d)>TILT){const f=(Math.abs(d)-TILT)/2*Math.sign(d);ye[0]-=f;ye[1]+=f;}}
   const a=Math.atan2(ye[1]-ye[0],X1-X0);b.v+=Math.sin(a)*620*dt;b.v*=Math.exp(-dt*.75);b.x+=b.v*Math.cos(a)*dt;if(b.x<X0+BR+4){b.x=X0+BR+4;if(b.v<-60)PK.sound('wood',60,{vel:Math.min(.4,-b.v/500)});b.v=Math.abs(b.v)*.3;}if(b.x>X1-BR-4){b.x=X1-BR-4;if(b.v>60)PK.sound('wood',62,{vel:Math.min(.4,b.v/500)});b.v=-Math.abs(b.v)*.3;}
   roll+=b.v*dt/BR;const y=yAt(b.x)-BR-4;
+  if((sv-=dt)<=0){sv=.1;let m=36,q=null;for(const h of holes){const d=Math.hypot(h.x-b.x,h.y-y);if(d<m){m=d;q=h;}}hz=q?(q.x<b.x?0:1):-1;if(q)PK.shiver(180,50+(36-m)*.6);}
   for(const h of holes){const d=Math.hypot(h.x-b.x,h.y-y);if(d<HOLD-3){st='fall';lives--;fall={x:b.x,y,h,e:0};const now=performance.now();[62,57,52,47].forEach((p,i)=>PK.sound('mallet',p,{at:now+i*90,vel:.4}));PK.sound('wood',45,{vel:.5});if(lives>0)PK.hint(lives===1?'Last ball. Slowly, together.':'Into a hole. '+lives+' balls left.');ui();return;}}
-  const s=star[si];if(s&&Math.hypot(s.x-b.x,s.y-y)<BR+14){s.g=1;s.ok=1;score++;const T=TUNE[(lv-1)%4],p=T[si%8],now=performance.now();PK.note((si*5+lv)%16,'glass',p+12,{vel:.6,color:PK.rgb(COL[si%4])});PK.sound('mallet',p,{vel:.55});PK.sound('bass',T[0]-12,{vel:.3});if(si%2)PK.sound('pluck',p+7-12,{at:now+110,vel:.3});for(let i=0;i<14;i++)fx.push({x:s.x,y:s.y,vx:(R()-.5)*220,vy:-R()*200,t,c:COL[i%4]});si++;
-    if(si===1&&lv===1)PK.hint('Tilt gently. The next star is lit.');if(si>=star.length){st='next';fall={e:0};T.forEach((q,i)=>PK.note((i*5+lv)%16,'mallet',q,{at:now+350+i*130,vel:.5,color:PK.rgb(COL[i%4])}));PK.hint('<b>The whole tune.</b> On to the next wall.');}ui();}
+  const s=star[si];if(s&&Math.hypot(s.x-b.x,s.y-y)<BR+14){s.g=1;s.ok=1;score++;const T=TUNE[(lv-1)%4],p=T[si%8],now=performance.now();PK.note(cyy(s.y)*4+cx(s.x),'glass',p+12,{vel:.6,color:PK.rgb(COL[si%4])});PK.sound('mallet',p,{vel:.55});PK.sound('bass',T[0]-12,{vel:.3});if(si%2)PK.sound('pluck',p+7-12,{at:now+110,vel:.3});for(let i=0;i<14;i++)fx.push({x:s.x,y:s.y,vx:(R()-.5)*220,vy:-R()*200,t,c:COL[i%4]});si++;
+    if(si===1&&lv===1)PK.hint('Tilt gently. The next star is lit.');if(si>=star.length){st='next';fall={e:0};T.forEach((q,i)=>PK.note(PK.keyOf(i*2),'mallet',q,{at:now+350+i*130,vel:.5,color:PK.rgb(COL[i%4])}));PK.hint('<b>The whole tune.</b> On to the next wall.');}ui();}
 }
 const G=PK.game({title:'TANDEM',palette:['f3d9b8','fbeed8','e6bd90','e8604c','3a2b33'],ink:'3a2b33',hint:'',w:W,h:H,hintRoom:48,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,move,release,step,back,draw,stop(){PK.cut();fresh();},led:k=>PK.rgb(COL[(k&3)<2?0:1]).map(v=>v*(k<8?.10:.04))});
+  press,move,release,step,back,draw,stop(){PK.cut();fresh();},led,lift,pony:'Left and right keys lift the ends. Higher key, higher end. If one <b>shakes</b>, lift that end.'});
 $('re').onclick=()=>{PK.cut();fresh();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){own.clear();PK.cut();if(st==='run'){st='ready';PK.listen(false);PK.hint('Paused. Touch to go on.');}if(score>S.best){S.best=score;db.set(S);}}});
 function ui(){$('sc').textContent=score;$('b').textContent=(score===1?'star':'stars')+'  '+'●'.repeat(lives)+'  best '+S.best;}

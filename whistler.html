@@ -20,36 +20,47 @@
 <script src="game.js"></script>
 <script>
 // WHISTLER — 夜の町から何かが消えた。目撃者が聞いたのは犯人の口笛だけ。ならんだ容疑者に吹かせて、同じ旋律の子を当てる。
+//   本体: 上の2段 = 目撃者の窓。旋律が高さの順の8鍵 (左下が低い) で跳ねて見える。下の2段 = 容疑者 (画面と同じ並び)。浮いている鍵はまだ吹いていない子で、押すと沈んで吹く。
+//     押し続けると指を押し返して震え、1.35秒で「あなたです」。上の段を押さえたまま容疑者を押すと、2つの旋律が同時に鳴る (同じなら1つの鍵、ちがえば別々の鍵が跳ねる)。
+//     4件目からは光の色が帽子 (白 = なし、青 = 高い帽子、赤 = 野球帽、桃 = リボン)。窓の色が目撃者の見た帽子。
 //   触る = 吹いてもらう / 長く押す (または下のボタン) = 「あなたです」。4件目からは見た目の手がかりも加わり、耳と目の両方がいる。3回まちがえると終わり。
 const $=PK.$,db=PK.store('ponkey_whistler_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,N=PK.scale(67,[0,2,4,7,9]),R=Math.random,pick=a=>a[R()*a.length|0],STEP=250;
 const LOOT=['The moon','The last pie','The town bell','The big umbrella','The mayor’s left shoe','The lighthouse lamp','The red balloon','The snowman’s nose','The gold teapot','The library cat'];
 const COL=['#f2a65a','#7fc8b8','#e58ba0','#8fa8ee','#d8cf7a','#b594dc'],HAT=['none','top','cap','bow'],HATN={none:'no hat',top:'a tall hat',cap:'a cap',bow:'a bow'},EAR=['cat','bear','rabbit','horn'];
-let no=1,miss=0,sus=[],tune=[],guilty=0,sel=-1,st='play',clue=null,loot='',playing=null,press0=null,doneT=0,t=0,gen=0,heard=0,wrongT=-9,star=[],bag=[];
+let no=1,miss=0,sus=[],tune=[],guilty=0,sel=-1,st='play',clue=null,loot='',playing=null,press0=null,doneT=0,t=0,gen=0,heard=0,wrongT=-9,star=[],bag=[],sv=0;
+// 本体の地図
+const D=new Set(),HC={none:[210,210,200],top:[40,50,255],cap:[255,40,16],bow:[255,60,150]},tk=d=>d<4?4+d:d<8?d-4:3;
+const place=i=>{const n=sus.length,top=rows()===1?n:Math.ceil(n/2),a=i<top?0:1,m=a?n-top:top;return[rows()===1?3:2+a,a?i-top:i,m];};
+const skey=i=>{const[r,j,m]=place(i);return r*4+(m>2?[0,1,3][j]:j*3);};
+const at=k=>{const r=rows()===1?3:k>>2,c=k&3;return sus.findIndex((_,i)=>{const[R0,j,m]=place(i);return R0===r&&j===(m>2?[0,1,1,2][c]:c>>1);});};
+function lift(k){if(st!=='play'||!started)return 0;if(press0&&press0.k===k)return 2;return k>7&&sus.some((s,i)=>!s.out&&!s.ask&&skey(i)===k)?1:0;}
+function led(k){if(k<8){if(clue)return HC[clue].map(v=>v*.22);return[40,30,10];}const i=at(k);if(i<0||sus[i].out||(skey(i)!==k&&rows()>1))return null;const s=sus[i],c=clue?HC[s.h]:PK.rgb(s.c);return c.map(v=>v*(sel===i?.7:.28));}
 function level(){gen++;st='play';sel=-1;heard=0;press0=null;playing=null;const n=Math.min(6,3+Math.floor((no-1)/2)),len=no<6?4:5,hard=no<3?0:no<7?1:2;if(!bag.length)bag=LOOT.slice().sort(()=>R()-.5);loot=bag.pop();
   const make=()=>{const a=[2+(R()*4|0)];while(a.length<len){const d=pick([-2,-1,1,2,0,1,-1]),v=a.at(-1)+d;if(v>=0&&v<=8&&!(d===0&&a.at(-1)===a.at(-2)))a.push(v);}return a;};
   const key=a=>a.join();tune=make();const used=new Set([key(tune)]),alt=()=>{for(let i=0;i<200;i++){let a;if(hard===0)a=make();else{a=tune.slice();const m=hard===1?2:1;for(let j=0;j<m;j++){const q=(R()*len)|0;a[q]=PK.clamp(a[q]+pick([-2,-1,1,2]),0,8);}}const df=a.reduce((s,v,i)=>s+(v!==tune[i]),0);if(!used.has(key(a))&&df>=(hard===0?3:hard===1?2:1)){used.add(key(a));return a;}}return make();};
   const cols=COL.slice().sort(()=>R()-.5),ears=EAR.concat(EAR).sort(()=>R()-.5);guilty=R()*n|0;clue=no>=4?pick(HAT):null;sus=Array.from({length:n},(_,i)=>({c:cols[i],e:ears[i],h:pick(HAT),a:i===guilty?tune.slice():null,sing:-9,sh:-9,out:0,g:.92+R()*.14}));
   if(clue){sus[guilty].h=clue;const ot=sus.map((_,i)=>i).filter(i=>i!==guilty).sort(()=>R()-.5);sus[ot[0]].a=tune.slice();sus[ot[0]].h=pick(HAT.filter(h=>h!==clue));sus[ot[1]].h=clue;}      // 同じ旋律だが見た目がちがう子を1人、見た目は同じで旋律がちがう子を1人
   sus.forEach(s=>{if(!s.a)s.a=alt();});
-  PK.hint('<b>'+loot+' is gone.</b> A neighbor heard someone whistling'+(clue?', and saw <b>'+HATN[clue]+'</b>':'')+'.');ui();const g=gen;setTimeout(()=>{if(g===gen&&st==='play'&&started&&!heard)witness();},900);}
+  PK.hint('<b>'+loot+' is gone.</b> A neighbor heard someone whistling'+(clue?', and saw <b>'+HATN[clue]+'</b>':'')+'.');ui();const g=gen;setTimeout(()=>{if(g===gen&&st==='play'&&started&&!heard&&!document.hidden)witness();},900);}
 let started=false;
-function sing(a,who){const now=performance.now()+60;PK.cut();a.forEach((d,i)=>{const at=now+i*STEP,last=i===a.length-1;PK.note((d*2+i)%16,'soft',N(d),{at,dur:last?.55:.24,vel:.62,color:PK.rgb(who<0?'#ffe9a8':sus[who].c)});PK.sound('glass',N(d),{at,vel:.13});});playing={who,t:now,n:a.length};}
+function sing(a,who){const now=performance.now()+60;PK.cut();a.forEach((d,i)=>{const at=now+i*STEP,last=i===a.length-1;PK.note(tk(d),'soft',N(d),{at,dur:last?.55:.24,vel:.62,color:PK.rgb(who<0?'#ffe9a8':sus[who].c)});PK.sound('glass',N(d),{at,vel:.13});});playing={who,t:now,n:a.length};}
+function duet(i){sing(tune,-1);const t0=playing.t;sus[i].a.forEach((d,j)=>PK.note(tk(d),'soft',N(d),{at:t0+j*STEP,dur:.24,vel:.5,strike:d!==tune[j],color:PK.rgb(sus[i].c)}));playing.who=i;}      // 窓の旋律と重ねて聴く
 function witness(){sing(tune,-1);}
-function ask(i){if(st!=='play'||!sus[i]||sus[i].out)return;sel=i;heard++;sus[i].sing=t;sing(sus[i].a,i);if(no===1&&heard===1)PK.hint('Same tune as the neighbor heard? Then <b>hold</b> to accuse. The window plays it again.');ui();}
-function accuse(i){if(st!=='play'||i<0||!sus[i]||sus[i].out)return;PK.cut();playing=null;const now=performance.now();if(i===guilty){st='won';doneT=now;tune.forEach((d,j)=>PK.note((j*5)%16,'mallet',N(d),{at:now+j*130,vel:.7,color:[255,225,140]}));[0,2,4].forEach(d=>PK.sound('glass',N(d+3),{at:now+tune.length*130+80,vel:.3}));for(let k=0;k<30;k++)star.push({x:pos(i)[0],y:pos(i)[1]-40,vx:(R()-.5)*280,vy:-R()*300,t,c:pick(COL)});PK.hint('<b>Case closed.</b> '+loot+' is back. Touch for the next one.');if(no>S.best){S.best=no;db.set(S);}}
+function ask(i){if(st!=='play'||!sus[i]||sus[i].out)return;sel=i;heard++;sus[i].sing=t;sus[i].ask=1;if([...D].some(k=>k<8))duet(i);else sing(sus[i].a,i);if(no===1&&heard===1)PK.hint('Same tune as the neighbor heard? Then <b>hold</b> to accuse. The window plays it again.');ui();}
+function accuse(i){if(st!=='play'||i<0||!sus[i]||sus[i].out)return;PK.cut();playing=null;const now=performance.now();if(i===guilty){st='won';doneT=now;tune.forEach((d,j)=>PK.note(tk(d),'mallet',N(d),{at:now+j*130,vel:.7,color:[255,225,140]}));[0,2,4].forEach(d=>PK.sound('glass',N(d+3),{at:now+tune.length*130+80,vel:.3}));for(let k=0;k<30;k++)star.push({x:pos(i)[0],y:pos(i)[1]-40,vx:(R()-.5)*280,vy:-R()*300,t,c:pick(COL)});PK.hint('<b>Case closed.</b> '+loot+' is back. Touch for the next one.');if(no>S.best){S.best=no;db.set(S);}}
   else{miss++;wrongT=t;sus[i].out=1;sus[i].sh=t;PK.sound('buzz',46,{vel:.28});sel=-1;const same=sus[i].a.join()===tune.join();if(miss>=3){st='over';doneT=now;PK.hint('It was the one in the light. You closed <b>'+(no-1)+'</b> '+(no===2?'case':'cases')+'. Touch to start again.');sel=guilty;}else PK.hint(same?'Right tune, but look again. The neighbor saw <b>'+HATN[clue]+'</b>.':'Not this one. Listen to the window again.');}ui();}
 const rows=()=>sus.length<=3?1:2;
 function pos(i){const n=sus.length,r=rows(),top=r===1?n:Math.ceil(n/2),a=i<top?0:1,m=a?n-top:top,j=a?i-top:i;return[W/2+(j-(m-1)/2)*(m>2?122:142),r===1?452:a?500:352,r===1?1.12:.98];}
 const hitS=(x,y)=>{let b=-1,bd=1e9;sus.forEach((s,i)=>{const[px,py]=pos(i),d=Math.hypot(x-px,(y-(py-50))*.9);if(d<66&&d<bd){bd=d;b=i;}});return b;};
-function press(o){started=true;const now=performance.now();if(st==='won'){if(now-doneT>1100){no++;level();}return;}if(st==='over'){if(now-doneT>1500){no=1;miss=0;level();}return;}
-  if(o.k!=null){if(o.k<4){witness();return;}const i=(o.k-4)%4+((o.k-4)>>2)*4;const j=o.k<8?o.k-4:sus.length>4?4+(o.k%4):o.k%4;if(j<sus.length){press0={id:o.id,i:j,t};ask(j);}return;}
+function press(o){started=true;if(o.k!=null&&o.id[0]==='d')D.add(o.k);const now=performance.now();if(st==='won'){if(now-doneT>1100){no++;level();}return;}if(st==='over'){if(now-doneT>1500){no=1;miss=0;level();}return;}
+  if(o.k!=null){if(o.k<8){if(D.has(o.k)&&press0&&press0.k!=null)duet(press0.i);else witness();return;}const j=at(o.k);if(j>=0&&!sus[j].out){press0={id:o.id,i:j,t,k:o.k};ask(j);}return;}
   if(o.y<206){witness();return;}const i=hitS(o.x,o.y);if(i>=0){press0={id:o.id,i,t};ask(i);}}
-function release(o){if(press0&&press0.id===o.id)press0=null;}
-function step(dt){t+=dt;if(press0&&t-press0.t>1.35){const i=press0.i;press0=null;accuse(i);}}
+function release(o){D.delete(o.k);if(press0&&press0.id===o.id)press0=null;}
+function step(dt){t+=dt;if(press0&&t-press0.t>.3&&(sv-=dt)<=0){sv=.25;PK.shiver(230,50+(t-press0.t)*13);}if(press0&&t-press0.t>1.35){const i=press0.i;press0=null;accuse(i);}}
 const G=PK.game({title:'WHISTLER',palette:['2a2140','4a3a68','1a1530','ffd98a','f6ecd8'],ink:'f6ecd8',hint:'',w:W,h:H,hintRoom:30,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="pill" id="go" style="background:#ffd98a;color:#2a2140">It was you</button></div>`,
-  press,release,step,back,draw,stop(){PK.cut();no=1;miss=0;level();},led:k=>k<4?[40,30,10]:PK.rgb(COL[k%6]).map(v=>v*.05)});
+  press,release,step,back,draw,stop(){PK.cut();gen++;press0=null;playing=null;if(st==='play')PK.hint('Quiet for now. Touch the window or a suspect to go on.');},led,lift,pony:'Top keys: the tune. <b>Raised</b> keys: suspects. Same tune, same color? Hold to accuse.'});
 $('go').onclick=()=>{PK.audio();if(sel>=0)accuse(sel);else PK.msg('Touch someone first, and let them whistle.');};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();press0=null;playing=null;}});
 function ui(){$('sc').textContent=st==='won'?no:no-1;$('b').textContent='solved, '+(3-miss)+(3-miss===1?' guess':' guesses')+' left, best '+S.best;$('go').style.opacity=sel>=0&&st==='play'?1:.4;$('go').style.visibility=st==='play'?'visible':'hidden';}

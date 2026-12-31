@@ -20,19 +20,24 @@
 <script src="game.js"></script>
 <script>
 // TRAIN — 右で加速、左でブレーキ。曲は時間でなく「走った距離」ですすむので、速さ = テンポ。駅の停止線にどれだけ近く止められるか。
+//   本体: いちばん上の段 = 前の線路。駅の停止線が近づくと、浮いた鍵が右から左へ渡ってくる (170m・80m・35m・10m)。線を過ぎるとストンと落ちる。
+//     下の3段 = 右2列がアクセル、左2列がブレーキ。下の段ほど強い。効いているブレーキの鍵は指を押し返して震え、止まると落ちる。
 //   5駅で1往復。誤差 50cm 以内 = Perfect。止まると発車メロディが鳴り、お客さんが乗る。行きすぎ (8m) は乗れない人が残る。
 const $=PK.$,db=PK.store('ponkey_train_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const NAME=['Harbor','Willow Hill','Clocktower','Lakeside','Pinewood','Seaview'],PX=9,LEN=60,NOTE=9;   // PX = 1m の画面の長さ / NOTE = 1音ごとの距離(m)
 const CH=[[60,64,67,71],[57,60,64,67],[62,65,69,72],[55,59,62,65],[52,55,59,62],[57,60,64,69],[53,57,60,64],[55,59,62,67]],ARP=[0,2,1,3,2,1,3,2],MELO=[4,2,3,1,2,0,1,3];
 const JING=[[72,76,79,84,79,76],[67,71,74,79,74,71],[69,72,76,81,79,76],[65,69,72,77,74,72],[67,72,76,79,84,88]];
-let paused=false,x=0,v=0,leg=0,st='ready',score=0,stops=[],res=[],step0=0,dwell=0,overT=0,gen=0,doors=0,ppl=[],shake=0,puff=[],best=0,lever=0,msgT=0,big=null,legT=0,dark=null;
+let paused=false,x=0,v=0,leg=0,st='ready',score=0,stops=[],res=[],step0=0,dwell=0,overT=0,gen=0,doors=0,ppl=[],shake=0,puff=[],best=0,lever=0,msgT=0,big=null,legT=0,dark=null,sv=0;
 const R=PK.rnd(21),city=Array.from({length:70},()=>({k:R(),w:30+R()*44,h:26+R()*90,c:R()})),trees=Array.from({length:60},()=>({k:R(),s:.7+R()*.7,o:R()*40}));
+const dv=o=>o.k!=null&&o.id[0]==='d',D=new Set(),pow=s=>{let m=0;for(const k of D)if(k>3&&((k&3)<2?-1:1)===s)m=Math.max(m,[0,.35,.65,1][k>>2]);return m;};
+const near=()=>{if(st!=='run')return-1;const d=stops[leg]-x;return d<=0||d>170?-1:d>80?3:d>35?2:d>10?1:0;};      // 停止線がいま上の段のどこにいるか
+function lift(k){if(paused)return 0;if(k<4)return near()===k?3:0;return st==='run'&&v>.4&&(k&3)<2&&D.has(k)?2:0;}
 function crowd(){ppl=Array.from({length:7},(_,i)=>({o:-30+i*8.5+Math.random()*4,c:['#e8604c','#3c7dc4','#f0b13c','#4ba36f','#8a62b8','#dd7fa0'][Math.random()*6|0],h:.86+Math.random()*.26,b:0,p:Math.random()*6}));}
 function fresh(){PK.listen(false);paused=false;gen++;PK.cut();x=0;v=0;leg=0;score=0;res=[];stops=[];let d=0;for(let i=0;i<5;i++){d+=330+i*45+Math.round(Math.random()*90);stops.push(d);}st='ready';doors=0;step0=0;big=null;crowd();PK.hint('Hold the <b>right</b> side to speed up, the <b>left</b> side to brake.');ui();}
-function press(o){if(paused){paused=false;PK.listen(true);PK.hint(st==='run'?'Next stop, <b>'+NAME[leg+1]+'</b>.':'<b>'+NAME[leg+1]+'</b>.');return;}if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';legT=0;PK.listen(true);PK.sound('soft',55,{dur:.5,vel:.5});PK.sound('soft',62,{dur:.5,vel:.4});PK.hint('Next stop, <b>'+NAME[1]+'</b>. Stop on the line.');ui();}}
+function press(o){if(dv(o))D.add(o.k);if(paused){paused=false;PK.listen(true);PK.hint(st==='run'?'Next stop, <b>'+NAME[leg+1]+'</b>.':'<b>'+NAME[leg+1]+'</b>.');return;}if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';legT=0;PK.listen(true);PK.sound('soft',55,{dur:.5,vel:.5});PK.sound('soft',62,{dur:.5,vel:.4});PK.hint('Next stop, <b>'+NAME[1]+'</b>. Stop on the line.');ui();}else if(st==='run'&&dv(o)&&o.k<4)PK.sound('soft',67,{vel:.2,dur:.3});}
 function step(dt){
   if(paused)return;
-  if(st==='run'){legT+=dt;const go=G.held(1),br=G.held(-1);lever=br?-1:go?1:0;v+=(br?-7.2:go?3.6*(1-v/34):-.16-.006*v)*dt;if(v<0)v=0;x+=v*dt;
+  if(st==='run'){legT+=dt;const go=D.size?pow(1):+G.held(1),br=D.size?pow(-1):+G.held(-1);if(br&&PK.live()&&v>1&&(sv-=dt)<=0){sv=.3;PK.shiver(220,50+v*.6);}lever=br?-1:go?1:0;v+=(br?-7.2*br:go?3.6*go*(1-v/34):-.16-.006*v)*dt;if(v<0)v=0;x+=v*dt;
     const n=Math.floor(x/NOTE);if(n!==step0){step0=n;tone(n);}
     if(br&&v>3){shake=Math.min(1.6,v*.05);if(Math.random()<dt*20)puff.push({x:x-6-Math.random()*40,y:0,l:1});}
     const d=stops[leg]-x;if(v===0&&legT>1&&Math.abs(d)<=24)arrive(d);else if(d<-24)miss();else if(v===0&&d>24&&d<120&&performance.now()-msgT>4000){msgT=performance.now();PK.hint('A little further. <b>'+Math.round(d)+' m</b> to go.');}}
@@ -41,18 +46,18 @@ function step(dt){
 }
 function tone(n){                               // 走った距離で1音
   const c=CH[(n>>3)%8],i=n&7,sp=PK.clamp(v/28,.1,1),t=performance.now();PK.sound('wood',i%2?70:66,{vel:.05+.12*sp});PK.sound('wood',i%2?68:64,{vel:.04+.10*sp,at:t+Math.min(120,1400/Math.max(4,v))});
-  PK.note((n*5)%16,'pluck',c[ARP[i]],{vel:.28+.30*sp,color:[255,190,90]});if(i===0)PK.sound('bass',c[0]-24,{vel:.5});if(i===4)PK.sound('bass',c[2]-24,{vel:.35});if(v>13&&(i===0||i===3||i===6))PK.sound('mallet',c[MELO[i]%4]+12,{vel:.42});if(v>20){if(i%4===0)PK.sound('kick',0,{vel:.38});PK.sound('hat',0,{vel:i%2?.26:.12});}
+  PK.note(7-(n&3),'pluck',c[ARP[i]],{vel:.28+.30*sp,color:[255,190,90]});if(i===0)PK.sound('bass',c[0]-24,{vel:.5});if(i===4)PK.sound('bass',c[2]-24,{vel:.35});if(v>13&&(i===0||i===3||i===6))PK.sound('mallet',c[MELO[i]%4]+12,{vel:.42});if(v>20){if(i%4===0)PK.sound('kick',0,{vel:.38});PK.sound('hat',0,{vel:i%2?.26:.12});}
 }
 function arrive(d){
   st='stop';dwell=0;const cm=Math.round(Math.abs(d)*100),pt=cm<=50?100:Math.max(5,Math.round(95-cm/22)),t=performance.now();score+=pt;res.push(cm);big={t,s:cm<=50?'Perfect':cm<=200?'Lovely stop':cm<=800?'Nice':'Bumpy',n:(cm<100?cm+' cm':(cm/100).toFixed(1)+' m')+(d>=0?' short':' past')};if(cm===0)big.n='dead on';
-  JING[leg].forEach((p,i)=>PK.note((i*3+leg)%16,'glass',p,{at:t+350+i*190,vel:.5,color:[150,225,255]}));PK.sound('soft',JING[leg][0]-12,{at:t+350,dur:1.4,vel:.4});if(cm<=50)PK.sound('mallet',JING[leg][3]+12,{at:t+80,vel:.6});
+  JING[leg].forEach((p,i)=>PK.note(PK.keyOf(PK.clamp(Math.round((p-65)*.65),0,15)),'glass',p,{at:t+350+i*190,vel:.5,color:[150,225,255]}));PK.sound('soft',JING[leg][0]-12,{at:t+350,dur:1.4,vel:.4});if(cm<=50)PK.sound('mallet',JING[leg][3]+12,{at:t+80,vel:.6});
   if(cm>800){ppl.forEach((p,i)=>{if(i>4)p.left=1;});}PK.hint('<b>'+NAME[leg+1]+'</b>. '+(leg<4?'Mind the doors.':'End of the line.'));ui();
 }
 function miss(){res.push(null);big={t:performance.now(),s:'Missed it',n:'they wave'};PK.sound('buzz',45,{vel:.3});ppl.forEach(p=>p.wave=1);if(leg>=4){finish();return;}leg++;legT=0;crowd();PK.hint('Too fast. Next stop, <b>'+NAME[leg+1]+'</b>.');ui();}
 function finish(){st='over';overT=performance.now();PK.listen(false);v=0;const ok=res.filter(r=>r!=null),av=ok.length?ok.reduce((a,b)=>a+b,0)/ok.length:0,rec=score>S.best;if(rec){S.best=score;db.set(S);}PK.hint('End of the line. <b>'+score+' of 500</b>'+(ok.length?', '+(av<100?Math.round(av)+' cm':(av/100).toFixed(1)+' m')+' off on average':'')+'.'+(rec?' Your best yet.':'')+' Touch to run again.');ui();}
 const G=PK.game({title:'TRAIN',palette:['a9d8e6','ffe4bd','78b5c9','f2b58c','20384a'],ink:'20384a',hint:'',
   foot:`<div class="row" style="color:#fff8ea"><div style="display:flex;align-items:baseline;gap:8px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><div style="text-align:right;font-size:12px"><b id="km" style="font-size:22px;font-family:Arial"></b> km/h</div></div>`,
-  press,step,draw,frame(){const k=Math.round(v*3.6);$('km').textContent=k;const P=x/(stops.at(-1)||1)*5,n=P>2.9;if(n!==dark){dark=n;for(const e of[document.querySelector('header'),$('hint')]){e.style.color=n?'#fff3d8':'';e.style.setProperty('--ink',n?'#fff3d8':'#20384a');}}},stop(){fresh();},led:k=>(k&3)<2?[lever<0?90:18,4,4]:[4,lever>0?90:18,10]});
+  press,release(o){D.delete(o.k);},lift,pony:'Top row: the <b>stop line</b> rolls in from the right. Left keys brake, lower is harder.',step,draw,frame(){const k=Math.round(v*3.6);$('km').textContent=k;const P=x/(stops.at(-1)||1)*5,n=P>2.9;if(n!==dark){dark=n;for(const e of[document.querySelector('header'),$('hint')]){e.style.color=n?'#fff3d8':'';e.style.setProperty('--ink',n?'#fff3d8':'#20384a');}}},stop(){fresh();},led:k=>{if(k<4){if(st==='stop')return[150,225,255].map(v=>v*doors*.4);return near()===k?[200,60,30]:[6,6,12];}const q=(k>>2)/3,s=(k&3)<2;return s?[(lever<0&&(!D.size||D.has(k))?120:14)*q,3,3]:[3,(lever>0&&(!D.size||D.has(k))?120:14)*q,8];}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(st==='run'||st==='stop')){paused=true;PK.cut();PK.listen(false);PK.hint('Paused. Touch to go on.');}});
 function ui(){$('sc').textContent=score;$('b').textContent='points  best '+S.best;}
 const SKY=[['#8fcfe4','#ffe9c6'],['#86c5ea','#f6f0d2'],['#f2a98a','#ffe0a8'],['#7d6fb8','#f59f8c'],['#232a5e','#6a5a9c'],['#171c48','#4a4a8c']];

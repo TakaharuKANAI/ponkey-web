@@ -20,17 +20,22 @@
 <script src="game.js"></script>
 <script>
 // TOPS — 喧嘩ゴマ。すり鉢の上で2つのコマが回る。押すと相手へ飛びこむ (回転を少し使う)。場外に出すか、先に止まった方が負け。
+//   本体: 16鍵 = 土俵を上から見た地図。コマのいる鍵が浮き、色で赤と青がわかる。ぶつかるとその場所の鍵が跳ね、相手が飛びこんだ直後のすきは相手の鍵だけが浮いて震える。
+//     1人: 相手のいる鍵を押すと体当たり、ほかの鍵を押すとそこへ飛ぶ (よける・まわりこむ)。2人: 左2列が赤、右2列が青で、押すと体当たり。
 //   うなりの高さ = のこりの回転。1人は相手のコマと、2人は左右で。3本先取。
 const $=PK.$,db=PK.store('ponkey_tops_v01'),S=db.get({m:'1',lv:1});if(!['1','2'].includes(S.m))S.m='1';if(!Number.isInteger(S.lv)||S.lv<1)S.lv=1;
 const W=390,H=560,CX=195,CY=282,R=166,r0=25,WIN=3,COL=['#e2493b','#2f7fb8'],NM=[['Red','Blue']][0];
 const K={v:215,hi:1.2,lo:.7,pull:3.4,cost:.06,w0:1.45,w1:.95,open:1.4,dmg:.17,own:.03};      // 体当たりの速さ・当てた側の強さ・ふつうの強さ・真ん中へもどる力・使う回転・飛びやすさ (回転が減るほど飛ぶ)・飛びこんだ直後のすき・当てた傷・当たった自分の傷
-let T=[],st='ready',t=0,w=[0,0],overT=0,wait=0,fx=[],hum=0,think=0,ring=0,kick=0;
+let T=[],st='ready',t=0,w=[0,0],overT=0,wait=0,fx=[],hum=0,think=0,ring=0,kick=0,sv=0;
 const two=()=>S.m==='2';
+// 本体の地図
+const cell=a=>PK.clamp((a.y-CY+R)/83|0,0,3)*4+PK.clamp((a.x-CX+R)/83|0,0,3),open=a=>a&&!a.out&&a.cd>0&&a.dash<=0;
+function lift(k){if(st!=='run')return 0;const[a,b]=T;if(!two()&&open(b))return cell(b)===k?4:0;return !b.out&&cell(b)===k?3:!a.out&&cell(a)===k?2:0;}
 function set(){T=[0,1].map(i=>({i,x:CX+(i?80:-80),y:CY+(i?-30:30),vx:i?-30:30,vy:i?-60:60,s:1,a:i,cd:0,dash:0,out:0,tilt:0}));think=.8;fx=[];}
 function fresh(){PK.listen(false);w=[0,0];st='ready';set();PK.hint(two()?'Touch <b>your side</b> to charge. Knock the other top out of the ring.':'Touch to <b>charge</b>. Knock the blue top out of the ring.');ui();}
-function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);PK.sound('wood',72,{vel:.5});return;}if(st!=='run')return;charge(two()?(o.side<0?0:1):0);}
-function charge(i){const a=T[i],b=T[1-i];if(a.cd>0||a.out||st!=='run')return;const d=Math.hypot(b.x-a.x,b.y-a.y)||1,v=K.v;a.vx=a.vx*.3+(b.x-a.x)/d*v;a.vy=a.vy*.3+(b.y-a.y)/d*v;a.cd=1.3;a.dash=.5;a.s-=K.cost;PK.sound('hush',0,{vel:.7,dur:.2});PK.note(i?10:5,'pluck',(i?55:50)+Math.round(a.s*7),{vel:.42,color:PK.rgb(COL[i])});}
-function lose(i,how){if(st!=='run')return;w[1-i]++;st='point';wait=0;T[i].out=how;const n=performance.now(),k=1-i;[0,4,7].forEach((d,j)=>PK.note((j*5+k)%16,'mallet',(k?57:62)+d,{at:n+280+j*110,vel:.5,color:PK.rgb(COL[k])}));PK.sound(how===1?'snare':'wood',how===1?0:55,{vel:.5});const who=two()?NM[k]:k?'Blue':'You',ver=k||two()?' takes':' take';PK.hint('<b>'+who+ver+' it.</b> '+(how===1?'Out of the ring.':'The other ran out of spin.'));ui();
+function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);PK.sound('wood',72,{vel:.5});return;}if(st!=='run')return;if(!two()&&o.k!=null&&o.id[0]==='d'){const c=cell(T[1]),b=T[1],near=Math.max(Math.abs((c&3)-(o.k&3)),Math.abs((c>>2)-(o.k>>2)))<1;charge(0,near?b:{x:CX+((o.k&3)-1.5)*66,y:CY+((o.k>>2)-1.5)*66});return;}charge(two()?(o.side<0?0:1):0);}
+function charge(i,b=T[1-i]){const a=T[i];if(a.cd>0||a.out||st!=='run')return;const d=Math.hypot(b.x-a.x,b.y-a.y)||1,v=K.v;a.vx=a.vx*.3+(b.x-a.x)/d*v;a.vy=a.vy*.3+(b.y-a.y)/d*v;a.cd=1.3;a.dash=.5;a.s-=K.cost;PK.sound('hush',0,{vel:.7,dur:.2});PK.note(cell(a),'pluck',(i?55:50)+Math.round(a.s*7),{vel:.42,color:PK.rgb(COL[i])});}
+function lose(i,how){if(st!=='run')return;w[1-i]++;st='point';wait=0;T[i].out=how;const n=performance.now(),k=1-i;[0,4,7].forEach((d,j)=>PK.note((k?3:0)+4*(3-j),'mallet',(k?57:62)+d,{at:n+280+j*110,vel:.5,color:PK.rgb(COL[k])}));PK.sound(how===1?'snare':'wood',how===1?0:55,{vel:.5});const who=two()?NM[k]:k?'Blue':'You',ver=k||two()?' takes':' take';PK.hint('<b>'+who+ver+' it.</b> '+(how===1?'Out of the ring.':'The other ran out of spin.'));ui();
   if(w[k]>=WIN){st='over';overT=performance.now();PK.listen(false);if(two())PK.hint('<b>'+NM[k]+' wins the match.</b> Touch to play again.');else if(!k){S.lv++;db.set(S);PK.hint('<b>You win the match.</b> Touch to face top '+S.lv+'.');}else PK.hint('Blue wins this one. Touch to spin again.');ui();}}
 function ai(dt){const a=T[1],b=T[0];think-=dt;if(think>0||a.cd>0)return;const d=Math.hypot(b.x-a.x,b.y-a.y),rb=Math.hypot(b.x-CX,b.y-CY),ra=Math.hypot(a.x-CX,a.y-CY),good=(rb>ra+12&&d<150)||(b.cd>.2&&b.dash<=0&&d<150);const p=Math.min(.95,.16+S.lv*.08);think=Math.max(.07,.42-S.lv*.03);if(good?Math.random()<p:Math.random()<Math.max(.02,.16-S.lv*.02))charge(1);}
 function step(dt){
@@ -42,12 +47,12 @@ function step(dt){
   if(L.length===2&&st==='run'){st='point';wait=0;PK.sound('wood',55,{vel:.5});PK.hint('Both at once. <b>No point.</b>');}else if(L.length)lose(L[0][0].i,L[0][1]);for(const[a,h]of L)a.out=a.out||h;      // 同時なら引き分け
   const[a,b]=T;if(!a.out&&!b.out){const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1;if(d<r0*2){const nx=dx/d,ny=dy/d,m=(r0*2-d)/2;a.x-=nx*m;a.y-=ny*m;b.x+=nx*m;b.y+=ny*m;const va=a.vx*nx+a.vy*ny,vb=b.vx*nx+b.vy*ny,rel=va-vb;if(rel>0){
       const soft=c=>c.cd>0&&c.dash<=0?K.open:1,oa=soft(a),ob=soft(b),ka=a.dash>0?K.hi:K.lo,kb=b.dash>0?K.hi:K.lo,j=rel*.98;a.vx-=nx*j*kb*(K.w0-K.w1*a.s)*oa;a.vy-=ny*j*kb*(K.w0-K.w1*a.s)*oa;b.vx+=nx*j*ka*(K.w0-K.w1*b.s)*ob;b.vy+=ny*j*ka*(K.w0-K.w1*b.s)*ob;const sw=34;a.vx-=ny*sw;a.vy+=nx*sw;b.vx+=ny*sw;b.vy-=nx*sw;
-      const p=Math.min(1,rel/380);a.s-=p*oa*(b.dash>0?K.dmg:a.dash>0?K.own:.05);b.s-=p*ob*(a.dash>0?K.dmg:b.dash>0?K.own:.05);a.dash=Math.min(a.dash,0);b.dash=Math.min(b.dash,0);kick=p;const x=(a.x+b.x)/2,y=(a.y+b.y)/2,n=[0,3,5,7,10][Math.random()*5|0];if(rel>40){PK.note((x/98|0)+4*(y/140|0),'glass',74+n,{vel:.2+p*.5,color:PK.rgb('#ffe9b0')});PK.sound('wood',86,{vel:.2+p*.5});if(p>.45)PK.sound('kick',0,{vel:.5*p+.1});for(let i=0;i<4+p*12;i++)fx.push({x,y,vx:(Math.random()-.5)*320,vy:(Math.random()-.5)*320,l:.6+Math.random()*.5});}}}}
-  if(st==='run'){hum-=dt;if(hum<=0){hum=.24;for(const a of T)PK.sound('soft',(a.i?48:41)+Math.round(Math.max(0,a.s)*12),{vel:.17,dur:.2});}if(!two())ai(dt);}
+      const p=Math.min(1,rel/380);a.s-=p*oa*(b.dash>0?K.dmg:a.dash>0?K.own:.05);b.s-=p*ob*(a.dash>0?K.dmg:b.dash>0?K.own:.05);a.dash=Math.min(a.dash,0);b.dash=Math.min(b.dash,0);kick=p;const x=(a.x+b.x)/2,y=(a.y+b.y)/2,n=[0,3,5,7,10][Math.random()*5|0];if(rel>40){PK.note(cell({x,y}),'glass',74+n,{vel:.2+p*.5,color:PK.rgb('#ffe9b0')});PK.sound('wood',86,{vel:.2+p*.5});if(p>.45)PK.sound('kick',0,{vel:.5*p+.1});for(let i=0;i<4+p*12;i++)fx.push({x,y,vx:(Math.random()-.5)*320,vy:(Math.random()-.5)*320,l:.6+Math.random()*.5});}}}}
+  if(st==='run'){const lo=T.some(a=>a.s<.22);if((sv-=dt)<=0&&(!two()&&open(T[1])||lo)){sv=.4;PK.shiver(lo&&!open(T[1])?110:300,62);}hum-=dt;if(hum<=0){hum=.24;for(const a of T)PK.sound('soft',(a.i?48:41)+Math.round(Math.max(0,a.s)*12),{vel:.17,dur:.2});}if(!two())ai(dt);}
 }
 const G=PK.game({title:'TOPS',palette:['b8452f','e8a15a','6a2a24','f3d9a4','2f7fb8'],ink:'fff3dc',hint:'',w:W,h:H,hintRoom:40,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" style="white-space:nowrap" id="sc"></span><span style="font-size:12px" id="b"></span></div><div class="seg" id="m" role="group" aria-label="Players"><button data-v="1">1 player</button><button data-v="2">2 players</button></div></div>`,
-  press,step,back(g,v){g.fillStyle='#8f3527';g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();fresh();},led:k=>PK.rgb(COL[(k&3)>1?1:0]).map(v=>v*.09)});
+  press,step,lift,pony:'The raised keys are the <b>tops</b>. Hit the blue one when it <b>shakes</b>.',back(g,v){g.fillStyle='#8f3527';g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();fresh();},led:k=>{if(st==='run'||st==='point')for(const a of[T[1],T[0]])if(!a.out&&cell(a)===k)return PK.rgb(COL[a.i]).map(v=>v*(.35+a.s*.65));return PK.rgb(COL[(k&3)>1?1:0]).map(v=>v*(two()?.09:.03));}});
 PK.seg('m',S.m,v=>{S.m=v;db.set(S);PK.cut();fresh();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(st==='run'||st==='point')){if(st==='point')set();st='ready';PK.cut();PK.listen(false);PK.hint('Paused. Touch to go on.');}});
 function ui(){$('sc').textContent=w.join(':');$('b').textContent=two()?'first to '+WIN:'top '+S.lv;}
