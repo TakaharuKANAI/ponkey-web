@@ -16,9 +16,10 @@ PK.game=function(app){
   ph.addEventListener('pointerdown',e=>{if(e.button||ui(e))return;e.preventDefault();if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();PK.audio();try{ph.setPointerCapture(e.pointerId);}catch(_){}const o=at(e);src.set(o.id,o);app.press&&app.press(o);});
   ph.addEventListener('pointermove',e=>{if(src.has('p'+e.pointerId)&&app.move)app.move(at(e));});
   for(const t of ['pointerup','pointercancel','lostpointercapture'])ph.addEventListener(t,e=>{const id='p'+e.pointerId;const o0=src.get(id);if(!o0)return;src.delete(id);app.release&&app.release({...at(e),side:o0.side,cancel:t==='pointercancel'});});
-  addEventListener('blur',()=>{for(const [id,o] of [...src])if(id[0]==='p'||id==='space'){src.delete(id);app.release&&app.release({...o,cancel:true});}});
-  addEventListener('keydown',e=>{if(e.code!=='Space'||e.repeat||/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target.tagName))return;e.preventDefault();PK.audio();const o=fromKey(0,'space');src.set('space',o);app.press&&app.press(o);});
-  addEventListener('keyup',e=>{if(e.code==='Space'&&src.delete('space'))app.release&&app.release(fromKey(0,'space'));});
+  const KEY={space:0,left:0,right:3},code=e=>({Space:'space',ArrowLeft:'left',ArrowRight:'right'})[e.code];      // Space と ← は左側、→ は右側 (画面の左右・鍵の左右と同じ)
+  addEventListener('blur',()=>{for(const [id,o] of [...src])if(id[0]==='p'||id in KEY){src.delete(id);app.release&&app.release({...o,cancel:true});}});
+  addEventListener('keydown',e=>{const c=code(e);if(!c||e.repeat||e.metaKey||e.ctrlKey||e.altKey||/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target.tagName))return;e.preventDefault();PK.audio();const o=fromKey(KEY[c],c);src.set(c,o);app.press&&app.press(o);});
+  addEventListener('keyup',e=>{const c=code(e);if(c&&src.delete(c))app.release&&app.release(fromKey(KEY[c],c));});
   ph.addEventListener('click',e=>{const b=e.detail&&e.target.closest('button');if(b)b.blur();});      // マウスで押したボタンに焦点を残さない (次の Space が遊びに届くように)
   ph.oncontextmenu=e=>e.preventDefault();
   // 盤を、題と下の操作のあいだ (横向きなら右側) に収める

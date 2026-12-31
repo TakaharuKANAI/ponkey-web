@@ -190,7 +190,7 @@ async function restore(){                    // 借りる前の状態へ戻し�
 }
 addEventListener('pagehide',()=>{if(pk)restore();});
 PK.wire=function(p){
-  p.on('keydown',e=>{if(claimed)down(e.key,'d'+e.key);});
+  p.on('keydown',e=>{if(claimed){touched=true;arm();down(e.key,'d'+e.key);}});
   p.on('keyup',e=>up(e.key,'d'+e.key));
   p.on('partdown',e=>{if(!claimed)return;if(e.key===7){A.stop&&A.stop();return;}A.part&&A.part(e.key);});
   p.on('partup',()=>{if(claimed)tx(()=>p.sendCC(0x53,0));});                       // 長押しで録音が始まるのを止める

@@ -23,11 +23,12 @@
 //   1人は相手のカエルと、2人は左右で。先に5匹。
 const $=PK.$,db=PK.store('ponkey_frogs_v01'),S=db.get({m:'1',lv:1,ms:0});if(!['1','2'].includes(S.m))S.m='1';if(!Number.isInteger(S.lv)||S.lv<1)S.lv=1;if(!Number.isFinite(S.ms)||S.ms<0)S.ms=0;
 const W=390,H=560,GOAL=5,LX=195,LY=282,COL=['#ffcf4a','#ff8fa8'],FR=[[74,424],[316,424]];
-let st='ready',t=0,pt=[0,0],fly,ph='wait',pt0=0,dur=2,out=[0,0],tong=[0,0],tgt=[null,null],cpuT=0,overT=0,res='',eat=[0,0],bz=0,yum=[0,0],rnd=0;
+let ease=0,st='ready',      // ease = 負けるたび相手が少しゆっくりになる
+  t=0,pt=[0,0],fly,ph='wait',pt0=0,dur=2,out=[0,0],tong=[0,0],tgt=[null,null],cpuT=0,overT=0,res='',eat=[0,0],bz=0,yum=[0,0],rnd=0;
 const two=()=>S.m==='2';
 function fresh(){PK.listen(false);pt=[0,0];st='ready';rnd=0;ph='wait';fly={x:LX,y:170,bee:false};out=[0,0];tong=[0,0];eat=[0,0];res='';PK.hint(two()?'When the buzzing <b>stops</b>, touch your side first.':'When the buzzing <b>stops</b>, touch. Too early and you miss.');ui();}
 function next(){rnd++;ph='fly';pt0=t;dur=1.5+Math.random()*3.2;const bee=rnd>2&&Math.random()<.24;fly={x:LX,y:-30,bee,s:Math.random()*9,gone:0,by:-1};out=[0,0];tgt=[null,null];cpuT=0;bz=0;res='';}
-const cpu=()=>Math.max(.17,.52-S.lv*.03)*(.85+Math.random()*.4);
+const cpu=()=>(Math.max(.25,.53-S.lv*.022)+ease*.035)*(.85+Math.random()*.4);
 function press(o){
   if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);next();return;}
   lick(two()?(o.side<0?0:1):0);
@@ -40,7 +41,7 @@ function lick(i){
   else{pt[i]++;eat[i]=1.2;PK.note(i?11:8,'pluck',i?71:67,{vel:.6,color:PK.rgb(COL[i])});PK.sound('kick',0,{vel:.4});[0,4].forEach((d,k)=>PK.sound('mallet',(i?71:67)+d+5,{at:now+130+k*90,vel:.4}));if(!i&&!two()&&ms>60&&(!S.ms||ms<S.ms)){S.ms=ms;db.set(S);}PK.hint(who+', in '+(ms/1000).toFixed(2)+' seconds.');}
   pt0=t;ui();if(pt[i]>=GOAL)win(i);
 }
-function win(i){st='over';overT=performance.now();PK.listen(false);[0,4,7,12].forEach((d,k)=>PK.note((k*5+i)%16,'mallet',(i?64:60)+d,{at:overT+420+k*110,vel:.5,color:PK.rgb(COL[i])}));PK.sound('bass',36,{at:overT+860,vel:.5});if(two())PK.hint('<b>'+(i?'Pink':'Yellow')+' wins.</b> Touch to play again.');else if(!i){S.lv++;db.set(S);PK.hint('<b>You win.</b> Touch to meet frog '+S.lv+', a quicker one.');}else PK.hint('Frog '+S.lv+' was quicker. Touch to try again.');ui();}
+function win(i){st='over';overT=performance.now();PK.listen(false);[0,4,7,12].forEach((d,k)=>PK.note((k*5+i)%16,'mallet',(i?64:60)+d,{at:overT+420+k*110,vel:.5,color:PK.rgb(COL[i])}));PK.sound('bass',36,{at:overT+860,vel:.5});if(two())PK.hint('<b>'+(i?'Pink':'Yellow')+' wins.</b> Touch to play again.');else if(!i){S.lv++;ease=0;db.set(S);PK.hint('<b>You win.</b> Touch to meet frog '+S.lv+', a quicker one.');}else{ease=Math.min(5,ease+1);PK.hint('Frog '+S.lv+' was quicker. Touch to try again.');}ui();}
 function step(dt){
   t+=dt;for(const i of[0,1]){tong[i]=Math.max(0,tong[i]-dt*3.4);eat[i]=eat[i]>0?Math.max(0,eat[i]-dt):Math.min(0,eat[i]+dt);}if(st!=='run')return;const e=t-pt0;
   if(ph==='fly'){const u=e/dur,w=1-Math.max(0,(u-.72)/.28);fly.x=LX+Math.sin(t*3.1+fly.s)*92*w;fly.y=e<.5?-30+e*2*(150+Math.cos(fly.s)*30+30):LY-16-(1-Math.max(0,(u-.72)/.28))*(95+Math.cos(t*4.3+fly.s)*46);if(e<.5)fly.y=PK.clamp(fly.y,-30,LY-60);

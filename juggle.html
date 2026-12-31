@@ -22,16 +22,16 @@
 // JUGGLE — タコのお手玉。落ちてくる玉に触ると投げ上がる。玉ごとに音がちがい、増えるほど曲になる。泡の線の上で触ると2点。3つ落とすと終わり。
 const $=PK.$,db=PK.store('ponkey_juggle_v01'),S=db.get({best:0});if(!Number.isFinite(S.best)||S.best<0)S.best=0;
 const W=390,H=560,LINE=400,R=21,COL=['#ff7a5c','#ffd45e','#7fe0b8','#8ec5ff','#ff9fd0','#c9a8ff'],ADD=[0,5,16,38,72,115],CH=[[0,4,7,9,12,16],[-3,0,4,7,9,12],[-7,-3,0,5,9,12],[-5,-1,2,7,11,14]];
-let bs=[],st='ready',n=0,score=0,lives=3,t=0,overT=0,fx=[],arms=[],blink=0,wait=0,sad=0,run=0,line=0,bub=[];
+let dead=0,b0=0,bs=[],st='ready',n=0,score=0,lives=3,t=0,overT=0,fx=[],arms=[],blink=0,wait=0,sad=0,run=0,line=0,bub=[];
 for(let i=0;i<16;i++)bub.push([Math.random()*W,Math.random()*700,2+Math.random()*4]);
 const G0=()=>430*(1+Math.min(1.2,n*.0034)),want=()=>ADD.filter(a=>n>=a).length;
-function fresh(){PK.listen(false);n=score=run=0;lives=3;fx=[];arms=[];wait=0;bs=[{c:0,x:195,y:LINE-6,vx:0,vy:0,rest:1,r:0}];st='ready';PK.hint('Touch a ball to throw it. <b>On the line</b>, two points.');ui();}
+function fresh(){PK.listen(false);dead=0;b0=S.best;n=score=run=0;lives=3;fx=[];arms=[];wait=0;bs=[{c:0,x:195,y:LINE-6,vx:0,vy:0,rest:1,r:0}];st='ready';PK.hint('Touch a ball to throw it. <b>On the line</b>, two points.');ui();}
 function press(o){
   if(st==='over'){if(performance.now()-overT>1100)fresh();return;}
   let b=null;const can=bs.filter(b=>b.rest||(b.y>150&&b.vy>-60));
   if(o.x!=null){let m=58;for(const c of can){const d=Math.hypot(c.x-o.x,c.y-o.y);if(d<m){m=d;b=c;}}}
-  else{const cx=o.id==='space'?null:55+(o.k&3)*93,low=can.filter(c=>c.y>250||c.rest);b=low.sort((p,q)=>cx==null?q.y-p.y:Math.abs(p.x-cx)-Math.abs(q.x-cx))[0];}
-  if(!b)return;if(st==='ready'){st='run';PK.listen(true);}
+  else{const cx=o.id==='space'?null:55+(o.k&3)*93,low=can.filter(c=>c.y>300||c.rest);if(dead>t)return;if(!low.length&&st==='run')dead=t+.25;b=low.sort((p,q)=>cx==null?q.y-p.y:Math.abs(p.x-cx)-Math.abs(q.x-cx))[0];}
+  if(st==='ready'&&(b||n)){st='run';PK.listen(true);}if(!b)return;
   toss(b,o.x==null?(195-b.x)*.10:(b.x-o.x)*1.6);
 }
 function toss(b,push){
@@ -45,7 +45,7 @@ function step(dt){
   for(const b of bs){b.vy+=g*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.r+=(b.spin||0)*dt;if(b.x<R+4){b.x=R+4;b.vx=Math.abs(b.vx);PK.sound('wood',60,{vel:.12});}if(b.x>W-R-4){b.x=W-R-4;b.vx=-Math.abs(b.vx);PK.sound('wood',60,{vel:.12});}}
   const lost=bs.find(b=>b.y>H-18);if(lost){bs.splice(bs.indexOf(lost),1);lives--;run=0;wait=-.4;sad=1.2;PK.sound('buzz',46,{vel:.3});PK.sound('kick',0,{vel:.5});for(let i=0;i<9;i++)fx.push({x:lost.x+(Math.random()-.5)*50,y:H-24-Math.random()*34,l:.5+Math.random()*.5,c:COL[lost.c]});if(lives<=0)return end();ui();}
 }
-function end(){st='over';overT=performance.now();PK.listen(false);bs=[];const rec=score>S.best;if(rec){S.best=score;db.set(S);}[7,4,0].forEach((d,i)=>PK.sound('mallet',60+d,{at:overT+250+i*170,vel:.4}));PK.hint((rec?'<b>A new best.</b> ':'')+n+' throws, '+score+' points. Touch to go again.');ui();}
+function end(){st='over';overT=performance.now();PK.listen(false);bs=[];const rec=score>b0;if(rec){S.best=score;db.set(S);}[7,4,0].forEach((d,i)=>PK.sound('mallet',60+d,{at:overT+250+i*170,vel:.4}));PK.hint((rec?'<b>A new best.</b> ':'')+n+' throws, '+score+' points. Touch to go again.');ui();}
 const G=PK.game({title:'JUGGLE',palette:['1d4e6b','2f7f95','0f3049','ff7a5c','eaf6f4'],ink:'eaf6f4',hint:'',w:W,h:H,hintRoom:40,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" id="re">Start over</button></div>`,
   press,step,back,draw,stop(){PK.cut();keep();fresh();},led:k=>PK.rgb(COL[k%6]).map(v=>v*.06)});

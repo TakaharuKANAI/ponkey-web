@@ -32,7 +32,7 @@ function fresh(){gen++;PK.cut();PK.listen(false);lv=1;lives=3;wins=[0,0];round()
 const who=o=>two()?pl[o.side<0?0:1]:pl[0];
 function press(o){if(st==='over'||st==='win'){if(performance.now()-overT>1300){if(st==='win'){if(!two())lv++;round();}else fresh();}return;}
   if(st==='ready'){st='run';PK.listen(true);begin();}}
-function begin(){mus='play';left=8+(Math.random()*12|0);nt=.05;mult=lv<4?1:.8+Math.random()*.5;fake=lv>=3&&Math.random()<Math.min(.65,.2+lv*.06)?2+(Math.random()*(left-3)|0):-1;}
+function begin(){mus='play';left=Math.max(3,Math.round(8.500-lv*.6))+(Math.random()*12|0);nt=.05;mult=lv<4?1:.8+Math.random()*.5;fake=lv>=3&&Math.random()<Math.min(.65,.2+lv*.06)?2+(Math.random()*(left-3)|0):-1;}
 function note(){const n=TUNE[ni%TUNE.length],slow=left<=2;PK.note((ni*5)%16,'glass',n,{vel:.42,color:[255,220,150]});PK.sound('pluck',n,{vel:.14});if(ni%4===0)PK.sound('soft',BASS[(ni>>2)%8]+12,{vel:.22,dur:.5});ni++;return slow;}
 function step(dt){
   t+=dt;look+=((mus==='look'?1:0)-look)*Math.min(1,dt*(mus==='look'?16:5));for(const p of puff){p.l-=dt*1.8;p.y-=dt*8;}puff=puff.filter(p=>p.l>0);
@@ -42,15 +42,16 @@ function step(dt){
     else if(mus==='hush'&&nt<=0){mus='look';nt=.9+Math.random()*1.2;PK.sound('wood',48,{vel:.35});}
     else if(mus==='look'&&nt<=0){begin();nt=.25;}
   }
-  for(const p of pl){
+  for(const p of two()&&Math.random()<.5?[pl[1],pl[0]]:pl){      // 同着で片方だけ得をしないように
     if(p.back>0){p.back-=dt;p.y+=(p.by-p.y)*Math.min(1,dt*5);p.v=0;continue;}
-    const on=st==='run'&&G.held(two()?(p.i?1:-1):0);p.on=on;p.v+=((on?46+lv*1.6:0)-p.v)*Math.min(1,dt*(on?7:15));p.y-=p.v*dt;p.w+=p.v*dt*.22;
+    const h=G.held(two()?(p.i?1:-1):0);if(!h)p.stuck=0;const on=st==='run'&&h&&!p.stuck;      // 見つかったら、いったん離すまで歩けない
+    p.on=on;p.v+=((on?46+lv*1.6:0)-p.v)*Math.min(1,dt*(on?7:15));p.y-=p.v*dt;p.w+=p.v*dt*.22;
     if(on&&Math.floor(p.w/Math.PI)!==p.s){p.s=Math.floor(p.w/Math.PI);puff.push({x:p.x+(p.s%2?7:-7),y:p.y+4,l:1});PK.sound('hush',0,{vel:.16,dur:.05});}
     if(st!=='run')continue;
     if(mus==='look'&&p.v>7&&look>.55)caught(p);else if(p.y<=GOAL){p.y=GOAL;reach(p);}
   }
 }
-function caught(p){seen=t;p.sh=t;p.back=1;p.v=0;p.by=Math.min(START,p.y+(two()?120:95));PK.sound('buzz',44,{vel:.28});PK.sound('kick',0,{vel:.5});PK.hit(p.i*3,COL[p.i],{vel:.8});nt=Math.max(nt,1.2);
+function caught(p){seen=t;p.stuck=1;p.sh=t;p.back=1;p.v=0;p.by=Math.min(START,p.y+(two()?120:95));PK.sound('buzz',44,{vel:.28});PK.sound('kick',0,{vel:.5});PK.hit(p.i*3,COL[p.i],{vel:.8});nt=Math.max(nt,two()?.4:1.2);
   if(!two()){lives--;if(lives<=0){st='over';overT=performance.now();PK.listen(false);const n=lv-1,rec=n>S.best;if(rec){S.best=n;db.set(S);}PK.hint('The bear is wide awake. <b>'+n+(n===1?' jar':' jars')+'</b> of honey.'+(rec?' Your best yet.':'')+' Touch to try again.');}else PK.hint(lives===1?'It saw you. One more chance.':'It saw you. Let go the moment the music stops.');}else PK.hint('<b>'+(p.i?'Right':'Left')+'</b> was seen, and scurries back.');ui();}
 function reach(p){st='win';overT=performance.now();winT=t;p.got=1;mus='off';PK.listen(false);const now=overT;[72,76,79,84].forEach((n,i)=>PK.note((i*5+p.i)%16,'mallet',n,{at:now+i*100,vel:.55,color:PK.rgb(COL[p.i])}));PK.sound('soft',60,{at:now+400,dur:.9,vel:.4});for(let i=0;i<26;i++)sp.push({x:p.x,y:GOAL-20,vx:(Math.random()-.5)*240,vy:-Math.random()*220,t,c:i%2?'#ffc93c':COL[p.i]});
   if(two()){wins[p.i]++;PK.hint('<b>'+(p.i?'Right':'Left')+' has the honey.</b> Touch for another race.');}else{if(lv>S.best){S.best=lv;db.set(S);}PK.hint('<b>Got it.</b> '+lv+(lv===1?' jar':' jars')+' so far. Touch for the next night.');}ui();}

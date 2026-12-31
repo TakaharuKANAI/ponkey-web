@@ -23,14 +23,14 @@
 //   はじめは吹き出しに階の色が出る。進むと「♪だけ」の人がまじり、耳で階を当てることになる。待ちきれず3人帰ると終わり。鍵1〜6 = 1〜6階。
 const $=PK.$,db=PK.store('ponkey_lift_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=600,F=6,FH=95,Y0=586,NOTE=[60,62,64,67,69,72],COL=['#e8604c','#f2963b','#e9c03a','#4fae7c','#3f93c8','#8a6cc4'],CAP=4,fy=f=>Y0-f*FH,CX=196,R=Math.random;
-let car,ppl,score,lost,st='ready',t=0,spawn=0,overT=0,gen=0,n=0,out=[],pop=[],bell=Array(F).fill(0),pass=-1;
-function fresh(){gen++;PK.listen(false);car={y:fy(0),v:0,q:[],door:1,wait:0,f:0};ppl=[];out=[];pop=[];score=0;lost=0;n=0;spawn=.6;pass=0;st='ready';bell.fill(0);PK.hint('Every floor has a note. Touch a <b>floor</b> to send the lift there.');ui();}
+let b0=0,told=0,car,ppl,score,lost,st='ready',t=0,spawn=0,overT=0,gen=0,n=0,out=[],pop=[],bell=Array(F).fill(0),pass=-1;
+function fresh(){if(score>S.best){S.best=score;db.set(S);}b0=S.best;told=0;gen++;PK.listen(false);car={y:fy(0),v:0,q:[],door:1,wait:0,f:0};ppl=[];out=[];pop=[];score=0;lost=0;n=0;spawn=.6;pass=0;st='ready';bell.fill(0);PK.hint('Every floor has a note. Touch a <b>floor</b> to send the lift there.');ui();}
 function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}let f;if(o.k!=null){if(o.k>5)return;f=o.k;}else{f=Math.floor((Y0+6-o.y)/FH);if(f<0||f>=F)return;}
   if(st==='ready'){st='run';PK.listen(true);}call(f);}
 function call(f){PK.note(f*3%16,'glass',NOTE[f],{vel:.35,color:PK.rgb(COL[f])});bell[f]=1;if(car.q.at(-1)===f)return;if(!car.q.length&&Math.abs(car.y-fy(f))<2){car.wait=.45;return;}if(car.q.length<3)car.q.push(f);else car.q[2]=f;}
 function hum(p){p.sing=t;const now=performance.now(),m=NOTE[p.to];PK.sound('soft',m+(p.hi?12:0),{at:now,vel:.5,dur:.22});PK.sound('soft',m+(p.hi?12:0),{at:now+260,vel:.55,dur:.5});}
 function add(){n++;const from=n===1?0:R()*F|0;let to;do{to=R()*F|0;}while(to===from);const same=ppl.filter(p=>p.st==='wait'&&p.f===from).length;if(same>=3)return;const ear=score>=5&&R()<Math.min(.75,.2+score*.018);
-  const p={f:from,to,st:'wait',x:-24,y:fy(from),c:['#d98a6a','#7fa8c9','#c99ac0','#8fb58a','#e0b06a','#9a8fd0'][R()*6|0],h:.86+R()*.3,hat:R()*4|0,ear,hi:R()<.3,pt:Math.max(11,34-score*.16),max:0,sing:-9,w:R()*6,e:R()*3|0};p.max=p.pt;ppl.push(p);setTimeout(()=>{if(p.st==='wait')hum(p);},650);}
+  const p={f:from,to,st:'wait',x:-24,y:fy(from),c:['#d98a6a','#7fa8c9','#c99ac0','#8fb58a','#e0b06a','#9a8fd0'][R()*6|0],h:.86+R()*.3,hat:R()*4|0,ear,hi:R()<.3,pt:Math.max(11,34-score*.16),max:0,sing:-9,w:R()*6,e:R()*3|0};p.max=p.pt;ppl.push(p);setTimeout(()=>{if(st==='run'&&p.st==='wait'&&ppl.includes(p))hum(p);},650);}
 const load=()=>ppl.filter(p=>p.st==='in').length;
 function step(dt){
   t+=dt;bell=bell.map(b=>b*Math.exp(-dt*3));
@@ -41,7 +41,7 @@ function step(dt){
       if(Math.abs(ty-car.y)<1.6&&Math.abs(car.v)<60){car.y=ty;car.v=0;car.f=pass=car.q.shift();car.wait=.55;PK.sound('glass',NOTE[car.f]+12,{vel:.32});bell[car.f]=1;}}}
   else car.door=Math.min(1,car.door+dt*5);
   const open=car.v===0&&car.door>.6;
-  if(open){for(const p of ppl)if(p.st==='in'&&p.to===car.f&&t-(p.on||0)>.2){p.st='out';p.y=fy(car.f);p.x=CX;score++;const tip=p.pt>p.max*.5;if(tip)score++;PK.note((p.to*3+1)%16,'mallet',NOTE[p.to]+12,{vel:.55,color:PK.rgb(COL[p.to])});if(score%2)PK.sound('bass',NOTE[p.to]-24,{vel:.35});pop.push({x:CX+34,y:p.y-60,t,s:tip?'+2':'+1',c:COL[p.to]});car.wait=Math.max(car.wait,.35);if(score===5)PK.hint('Some riders only hum now. Tap the <b>lit</b> note on the wall to compare.');else if(score>9)PK.hint('');ui();}
+  if(open){for(const p of ppl)if(p.st==='in'&&p.to===car.f&&t-(p.on||0)>.2){p.st='out';p.y=fy(car.f);p.x=CX;score++;const tip=p.pt>p.max*.5;if(tip)score++;PK.note((p.to*3+1)%16,'mallet',NOTE[p.to]+12,{vel:.55,color:PK.rgb(COL[p.to])});if(score%2)PK.sound('bass',NOTE[p.to]-24,{vel:.35});pop.push({x:CX+34,y:p.y-60,t,s:tip?'+2':'+1',c:COL[p.to]});car.wait=Math.max(car.wait,.35);if(score>=5&&!told){told=1;PK.hint('Some riders only hum now. Tap the <b>lit</b> note on the wall to compare.');}else if(score>9)PK.hint('');ui();}
     let slot=load();for(const p of ppl)if(p.st==='wait'&&p.f===car.f&&p.x>30&&slot<CAP){p.st='in';p.on=t;p.pt=Math.min(p.max,p.pt+8);slot++;hum(p);car.wait=Math.max(car.wait,.5);}}
   const cnt={};
   for(const p of ppl){p.w+=dt*6;if(p.st==='wait'){const i=cnt[p.f]=(cnt[p.f]||0)+1,tx=138-(i-1)*37;p.mv=Math.abs(tx-p.x)>2;p.x+=PK.clamp(tx-p.x,-100*dt,100*dt);if(st==='run'){p.pt-=dt;if(t-p.sing>7.5)hum(p);if(p.pt<=0){p.st='leave';lost++;PK.sound('buzz',45,{vel:.22});pop.push({x:p.x+10,y:p.y-60,t,s:'too slow',c:'#7a6a64'});if(lost>=3)end();else PK.hint(lost===2?'One more and the house closes.':'Someone gave up and took the stairs.');ui();}}}
@@ -49,7 +49,7 @@ function step(dt){
     else if(p.st==='out'){p.x+=92*dt;p.mv=1;if(p.x>W+30)p.st='gone';}else if(p.st==='leave'){p.x-=85*dt;p.mv=1;if(p.x<-34)p.st='gone';}}
   ppl.filter(p=>p.st==='in').forEach((p,i)=>{const tx=CX-19+(i%4)*12.6;p.x+=(tx-p.x)*Math.min(1,dt*9);p.mv=0;});ppl=ppl.filter(p=>p.st!=='gone');
 }
-function end(){st='over';overT=performance.now();PK.listen(false);car.q=[];const rec=score>S.best;if(rec){S.best=score;db.set(S);}[67,64,62,60].forEach((m,i)=>PK.sound('mallet',m-12,{at:overT+200+i*150,vel:.4}));PK.hint('Three took the stairs. <b>'+score+' points</b>.'+(rec?' Your best yet.':'')+' Touch to open again.');}
+function end(){st='over';overT=performance.now();PK.listen(false);car.q=[];const rec=score>b0;if(rec){S.best=score;db.set(S);}[67,64,62,60].forEach((m,i)=>PK.sound('mallet',m-12,{at:overT+200+i*150,vel:.4}));PK.hint('Three took the stairs. <b>'+score+' points</b>.'+(rec?' Your best yet.':'')+' Touch to open again.');}
 const G=PK.game({title:'LIFT',palette:['f1e3cf','fbf4e6','d9c0a0','e8604c','3a2c34'],ink:'3a2c34',hint:'',w:W,h:H,hintRoom:46,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
   press,step,back,draw,stop(){PK.cut();fresh();},led:k=>k<6?PK.rgb(COL[k]).map(v=>v*(car&&car.f===k?.3:.08)):null});

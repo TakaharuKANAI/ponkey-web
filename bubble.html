@@ -23,7 +23,7 @@
 //   勝ち負けなし。大きくすると中に小さな生き物が入ることがあり、割ると落下傘でおりてくる。2本以上の指でも、鍵16個でも。
 const $=PK.$,db=PK.store('ponkey_bubble_v01'),S=db.get({n:0});if(!Number.isInteger(S.n)||S.n<0)S.n=0;
 const N=PK.scale(48,[0,2,4,7,9]),R=Math.random,MAX=22,COL=['#ff9fb8','#ffd27a','#8fe0c0','#8fc4ff','#c9a8ff'],ANI=['cat','frog','chick','fish','bear'];
-let bs=[],blow=new Map(),bits=[],dn=[],t=0,wind=0,V={w:390,h:700,top:100,bottom:640},met=new Set(S.a||[]),cl=0;
+let bs=[],blow=new Map(),bits=[],dn=[],t=0,wind=0,V={w:390,h:700,top:100,bottom:640},met=new Set((Array.isArray(S.a)?S.a:[]).filter(a=>ANI.includes(a))),cl=0;
 const deg=r=>Math.round(PK.clamp(1-(r-12)/62,0,1)*14),pit=r=>N(deg(r)+1);
 function press(o){const x=o.x==null?V.w*(.14+(o.k%4)*.24):o.x,y=o.y==null?V.top+(V.bottom-V.top)*(.16+(o.k>>2)*.23):o.y;
   if(o.x!=null||o.k!=null){let hit=null;for(const b of bs)if(Math.hypot(b.x-x,b.y-y)<b.r+(o.k!=null?26:9))hit=b;if(hit){pop(hit,1);return;}}
@@ -48,7 +48,7 @@ function step(dt){
 const G=PK.game({title:'BUBBLE',palette:['a8d4ea','d8eef5','7fb8d8','ffd27a','234258'],ink:'234258',hint:'Hold to blow a bubble, let go to set it free. <b>Big ones sing low.</b> Touch to pop.',
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b">popped</span></div><button class="txt" id="cl">Pop them all</button></div>`,
   press,move,release,step,back(){},draw,resize(v){V=v;},stop(){blow.clear();bs=[];PK.cut();},led:k=>PK.rgb(COL[(k+(k>>2))%5]).map(v=>v*.06)});
-$('cl').onclick=()=>{PK.audio();const l=[...bs].sort((a,b)=>b.r-a.r);l.forEach((b,i)=>setTimeout(()=>{if(bs.includes(b))pop(b,.7);},i*95));};
+$('cl').onclick=()=>{PK.audio();const l=[...bs].sort((a,b)=>b.r-a.r);l.forEach((b,i)=>setTimeout(()=>{if(bs.includes(b)&&!document.hidden)pop(b,.7);},i*95));};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){blow.clear();PK.cut();db.set({n:S.n,a:[...met]});}});function ui(){$('sc').textContent=S.n;if(S.n%10===0)db.set({n:S.n,a:[...met]});}
 function animal(g,a,s,time){g.save();g.scale(s,s);const c={cat:'#ff9a5c',frog:'#6fbf6a',chick:'#ffd84a',fish:'#ff7a8a',bear:'#a8744f'}[a];g.fillStyle=c;if(a==='cat'){g.beginPath();g.moveTo(-15,-6);g.lineTo(-14,-22);g.lineTo(-3,-14);g.moveTo(15,-6);g.lineTo(14,-22);g.lineTo(3,-14);g.fill();}if(a==='bear'){g.beginPath();g.arc(-12,-12,6,0,7);g.arc(12,-12,6,0,7);g.fill();}if(a==='frog'){g.beginPath();g.arc(-9,-13,7,0,7);g.arc(9,-13,7,0,7);g.fill();}if(a==='fish'){g.beginPath();g.moveTo(13,0);g.lineTo(26,-10+Math.sin(time*7)*3);g.lineTo(26,10+Math.sin(time*7)*3);g.fill();}if(a==='chick'){g.strokeStyle=c;g.lineWidth=3;g.lineCap='round';g.beginPath();g.moveTo(0,-15);g.lineTo(-3,-21);g.moveTo(1,-15);g.lineTo(4,-20);g.stroke();}
   g.beginPath();g.ellipse(0,0,17,15,0,0,7);g.fill();const ey=a==='frog'?-13:-3,ex=a==='frog'?9:6.500;g.fillStyle='#fff';for(const d of[-1,1]){g.beginPath();g.arc(d*ex,ey,4.4,0,7);g.fill();}g.fillStyle='#234258';for(const d of[-1,1]){g.beginPath();g.arc(d*ex,ey+.4,2.4,0,7);g.fill();}if(a==='chick'){g.fillStyle='#ff8f3c';g.beginPath();g.moveTo(-4,3);g.lineTo(4,3);g.lineTo(0,8);g.fill();}else{g.strokeStyle='#234258';g.lineWidth=1.8;g.lineCap='round';g.beginPath();g.arc(0,3,4.500,.3,2.84);g.stroke();}g.fillStyle='#ff6f8a66';for(const d of[-1,1]){g.beginPath();g.arc(d*12,3,3,0,7);g.fill();}g.restore();}
