@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>ACORNS</title>
+<meta name="theme-color" content="#8a5a34">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ACORNS">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// ACORNS — 音の鳴るマンカラ (カラハのルール)。くぼみのどんぐりを全部取り、1粒ずつ となりへ配る。配った順がそのまま節になる (PT、ぐるりと回って上がって下がる)。
+//   自分は右の6つ。上へ配り、いちばん上が自分のかご。相手のかごには入れない。
+//   最後の1粒が自分のかご = もう1回。最後の1粒が自分の空いたくぼみで、向かいにどんぐりがある = 両方もらう (かごへ)。
+//   どちらかの6つが空になったら終わり。残りはその側の人のもの。多い方の勝ち。
+//   指を置くと、最後の1粒がどこへ行くか見える。そのまま離すと配る、ずらして離すとやめる。ひとり = 5匹に順に挑戦、2 players = 左右で対戦。
+//   鍵: 下2段 = 自分 (右の列、下から順に 6つ)、上2段 = 左の人 (2人の時。上から順)。矢印で選んで Space。光る鍵 = 配れるくぼみ、明るいのは「もう1回」になる所。
+const $=PK.$,db=PK.store('ponkey_acorns_v01'),S=db.get({w:0,i:0,two:0,g:0});for(const k of['w','i'])if(!Number.isInteger(S[k])||S[k]<0||S[k]>5)S[k]=0;S.i=Math.min(S.i,S.w,4);S.two=S.two?1:0;
+const W=390,H=560,R=Math.random,now=()=>performance.now(),PT=[57,60,62,64,67,69,72,76,74,72,69,67,64,52],
+// 相手: 名前, 読む手数, でたらめに打つ割合, 色
+FO=[['Mouse',1,.55,'#b8b0c8'],['Hedgehog',1,.18,'#c89a6a'],['Badger',2,.08,'#8a94a4'],['Fox',4,.03,'#e8743a'],['Owl',5,.05,'#8a7ab0']];
+// 盤: 0-5 右 (下→上)、6 右の人のかご (上)、7-12 左 (上→下)、13 左の人のかご (下)
+const PX=i=>i===6||i===13?195:i<6?276:114,PY=i=>i===6?66:i===13?506:i<6?443-i*63:128+(i-7)*63;
+let B=[],tn=0,st='play',hand=0,at=0,wt=0,fx=[],t=0,lt=now(),down=null,cu=-1,fly=null,sd=[],pop=Array(14).fill(0),think=0,overT=0,res=null,last=-1,op=S.i,msg='',cap=0;
+const own=(p,i)=>p?i>6&&i<13:i<6,home=p=>p?13:6,legal=(b,p)=>{const L=[];for(let i=p?7:0,e=i+6;i<e;i++)if(b[i])L.push(i);return L;};
+// ルールの本体 (相手の考えと、画面の予告にも使う)。返す: 盤, 次の番, 最後の場所, 取った数
+function sow(b,p,i){b=b.slice();let n=b[i],q=i,c=0;b[i]=0;while(n--){q=(q+1)%14;if(q===home(1-p))q=(q+1)%14;b[q]++;}if(own(p,q)&&b[q]===1&&b[12-q]>0){c=b[12-q]+1;b[home(p)]+=c;b[q]=b[12-q]=0;}let nx=q===home(p)?p:1-p,end=0;if(!legal(b,0).length||!legal(b,1).length){end=1;for(let k=0;k<13;k++)if(k!==6){b[k<6?6:13]+=b[k];b[k]=0;}}return{b,nx,q,c,end};}
+function best(b,p,d,me,a,z){const L=legal(b,p);let bv=p===me?-1e9:1e9,bm=L[0];for(const i of L.sort((x,y)=>y-x)){const r=sow(b,p,i),v=r.end||d<=1?(r.b[home(me)]-r.b[home(1-me)])*(r.end&&r.b[home(me)]>24?3:1)+(r.end?0:(r.nx===me?.6:-.6)):best(r.b,r.nx,d-1,me,a,z)[0];if(p===me?v>bv:v<bv){bv=v;bm=i;}if(p===me)a=Math.max(a,v);else z=Math.min(z,v);if(a>=z)break;}return[bv,bm];}
+const nseed=n=>Array.from({length:n},(_,j)=>[(j*2.4)%6.283,j]);
+function save(){S.g=st==='over'?0:{b:B,tn,two:S.two,op};db.set(S);}
+function fresh(){PK.cut();PK.listen(false);B=Array(14).fill(4);B[6]=B[13]=0;tn=0;st='play';hand=0;fly=null;fx=[];res=null;last=-1;op=S.i;down=null;cu=-1;S.g=0;db.set(S);tell('Pick a hollow on <b>your side</b>. Its acorns drop one by one.');ui();}
+function load(){const g=S.g;if(!g||!Array.isArray(g.b)||g.b.length!==14||!g.b.every(v=>Number.isInteger(v)&&v>=0)||g.b.reduce((a,v)=>a+v,0)!==48||(g.tn!==0&&g.tn!==1)||!legal(g.b,0).length||!legal(g.b,1).length||!Number.isInteger(g.op)||g.op<0||g.op>4||g.op>S.w)return;B=g.b;tn=g.tn;S.two=g.two?1:0;op=g.op;tell('Back to the game. '+turnText());ui();}
+function tell(s){PK.hint(s);}const turnText=()=>S.two?(tn?'<b>Left</b> to play.':'<b>Right</b> to play.'):tn?FO[op][0]+' is thinking ...':'<b>Your turn.</b>';
+const mine=()=>S.two?tn:0;
+function hit(o){if(o.x!=null){let b=-1,m=37;for(let i=0;i<13;i++)if(i!==6){const d=Math.hypot(PX(i)-o.x,PY(i)-o.y);if(d<m){m=d;b=i;}}return b;}const c=o.k&3,r=o.k>>2;return r===3?(c<4?c:-1):r===2?(c<2?4+c:-1):r===0?7+c:c<2?11+c:-1;}
+function press(o){lt=now();if(st==='over'){if(now()-overT>1700)fresh();return;}PK.listen(true);if(hand||fly||(!S.two&&tn))return;const L=legal(B,tn);if(o.id==='left'||o.id==='right'){const i=L.indexOf(cu);cu=L[i<0?0:(i+(o.id==='right'?1:L.length-1))%L.length];PK.sound('wood',PT[cu]+12,{vel:.06});return;}
+  if(o.id==='space'){if(!L.includes(cu)){cu=L[0];return;}go(cu);return;}const i=hit(o);if(i<0)return;if(!own(tn,i)){tell(S.two?(tn?'It is <b>left</b>\'s turn.':'It is <b>right</b>\'s turn.'):'Those are '+FO[op][0]+"'s. Yours are on the <b>right</b>.");return;}if(!B[i])return;if(!down){down={id:o.id,i,x:o.x,on:1};PK.sound('wood',PT[i],{vel:.06});}}
+function move(o){if(down&&down.id===o.id&&o.x!=null)down.on=hit(o)===down.i;}
+function release(o){if(!down||down.id!==o.id)return;const d=down;down=null;if(d.on&&!o.cancel&&st==='play'&&!hand&&!fly&&B[d.i])go(d.i);}
+let plan=null;function go(i){plan=sow(B,tn,i);hand=B[i];B[i]=0;at=i;last=i;wt=.12;cu=-1;pop[i]=1;tell('');PK.note(KY(i),'box',45,{vel:.15,color:tn?[120,170,220]:[230,170,90]});ui();}
+const KY=i=>i===6?[7,6][tn]:i===13?[14,15][tn]:i<6?(i<4?12+i:4+i):i<11?i-7:i-7;
+function step(dt){t+=dt;for(let i=0;i<14;i++)pop[i]*=Math.exp(-dt*7);cap*=Math.exp(-dt*3);for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;if(f.g)f.vy+=f.g*dt;}fx=fx.filter(f=>f.l>0);if(st!=='play')return;if(now()-lt>60000){lt=1e15;PK.listen(false);}
+  if(hand){wt-=dt;if(wt<=0){at=(at+1)%14;if(at===home(1-tn))at=(at+1)%14;hand--;B[at]++;pop[at]=1;wt=.2;PK.note(KY(at),at===home(tn)?'glass':'mallet',PT[at],{vel:.24,color:at===6||at===13?[255,240,170]:tn?[110,170,230]:[240,180,90]});if(!hand)wt=.32;ui();}return;}
+  if(plan){wt-=dt;if(wt>0)return;const p=plan,o=tn;plan=null;if(p.c){cap=1;B[home(o)]+=p.c;const a=p.q,z=12-p.q;for(const q of[a,z])for(let j=0;j<Math.min(10,B[q]);j++)fx.push({x:PX(q),y:PY(q),vx:(PX(home(o))-PX(q))*1.6+(R()-.5)*40,vy:(PY(home(o))-PY(q))*1.6+(R()-.5)*40,l:.6,ac:1});B[a]=B[z]=0;pop[home(o)]=1;[0,2,4,7,9,12].slice(0,Math.min(6,p.c)).forEach((d,i)=>PK.note([12,9,6,3,2,5][i],'glass',67+d,{vel:.16,at:now()+i*70,color:[255,230,140]}));}
+    B=p.b.slice();tn=p.nx;if(p.end){finish();return;}const who=S.two?(o?'Left':'Right'):o?FO[op][0]:'You',s=who==='You';tell(p.c?'<b>'+who+(s?' take ':' takes ')+p.c+'!</b> '+turnText():p.nx===o?'<b>'+who+(s?' go again!':' goes again!')+'</b> The last one fell in '+(s?'your':'the')+' basket.':turnText());think=.75+R()*.35;save();ui();return;}
+  if(!S.two&&tn&&(think-=dt)<=0){const f=FO[op],L=legal(B,1);go(R()<f[2]?L[R()*L.length|0]:best(B,1,f[1],1,-1e9,1e9)[1]);}}
+function finish(){st='over';overT=now();const a=B[6],b=B[13];res=a>b?0:a<b?1:2;const me=S.two||!res;if(!S.two&&!res){S.w=Math.max(S.w,op+1);S.i=op>3?0:op+1;}S.g=0;db.set(S);if(me||res===2)[0,4,7,12,16].forEach((d,i)=>PK.note([12,9,6,3,2][i],'mallet',60+d,{vel:.24,at:now()+300+i*120,color:[255,220,130]}));else[7,4,0].forEach((d,i)=>PK.sound('soft',52+d,{vel:.18,at:now()+300+i*180,dur:.4}));if(me&&res<2)for(let i=0;i<34;i++)fx.push({x:R()*390,y:-R()*150,vx:(R()-.5)*50,vy:80+R()*60,l:3.4,lf:R()*6});
+  PK.listen(false);tell('<b>'+Math.max(a,b)+' to '+Math.min(a,b)+'</b>. '+(res===2?'A draw! Touch to play again.':S.two?(res?'Left':'Right')+' wins! Touch to play again.':res?FO[op][0]+' wins. Touch to try again.':op>3?'You beat them all! Touch to start over.':'You win! Touch to meet <b>'+FO[op+1][0]+'</b>.'));ui();}
+function halt(){PK.cut();PK.listen(false);down=null;}
+const G=PK.game({title:'ACORNS',palette:['8a5a34','ffe0a0','2e1c10','d8843a','f8f0dc'],ink:'2e1c10',hint:'',w:W,h:H,hintRoom:0,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc" style="white-space:nowrap">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><div style="display:flex;gap:14px"><button class="txt" id="two" style="white-space:nowrap">2 players</button><button class="txt" id="re">Restart</button></div></div>`,
+  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#cfe0a0');s.addColorStop(1,'#8ab070');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt();},led:k=>{if(st!=='play'||hand||plan||(!S.two&&tn))return null;const i=hit({k});if(i<0||!own(tn,i)||!B[i])return null;const r=sow(B,tn,i),g=r.nx===tn&&!r.end||r.c;return(tn?[70,140,220]:[230,150,60]).map(v=>v*(g?.38:.12));}});
+$('re').onclick=()=>{lt=now();fresh();};$('two').onclick=()=>{lt=now();S.two=S.two?0:1;fresh();};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();});
+function ui(){$('sc').textContent=B[6]+' - '+B[13];$('b').textContent=S.two?'right / left':'vs '+FO[op][0];$('two').textContent=S.two?'1 player':'2 players';}
+const E=(g,c,x,y,a,b,r=0)=>{g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,b,r,0,7);g.fill();},Bx=(g,c,x,y,w,h,r)=>{g.fillStyle=c;g.beginPath();g.roundRect(x,y,w,h,r);g.fill();};
+function acorn(g,x,y,a,s=1){g.save();g.translate(x,y);g.rotate(a);g.scale(s,s);E(g,'#00000026',1.500,2.500,5.500,7);E(g,'#d08a3e',0,1.500,5.200,6.800);E(g,'#f0b868',-1.700,1,1.500,3.200);E(g,'#7a4c28',0,-3.600,6.200,3.600);g.fillStyle='#7a4c28';g.fillRect(-.9,-9.500,1.800,4);g.restore();}
+function heap(g,x,y,n,r){const m=Math.min(n,22);for(let j=0;j<m;j++){const a=j*2.4+.6,d=r*Math.sqrt((j+.35)/Math.max(6,m));acorn(g,x+Math.cos(a)*d,y+Math.sin(a)*d*.9,a*1.7,.92);}}
+function face(g,i,x,y,s,look){const c=FO[i][3];g.save();g.translate(x,y);g.scale(s,s);if(i===0)for(const q of[-1,1]){E(g,c,q*14,-13,10,10);E(g,'#ffb8c0',q*14,-13,6,6);}if(i===1){g.fillStyle='#7a5638';for(let k=0;k<11;k++){const a=3.050+k*.32;g.beginPath();g.moveTo(Math.cos(a-.2)*18,Math.sin(a-.2)*17);g.lineTo(Math.cos(a)*30,Math.sin(a)*28);g.lineTo(Math.cos(a+.2)*18,Math.sin(a+.2)*17);g.fill();}}if(i===2)for(const q of[-1,1])E(g,'#4a5260',q*14,-13,6,6);if(i>2)for(const q of[-1,1]){g.fillStyle=c;g.beginPath();g.moveTo(q*18,-4);g.lineTo(q*17,-28);g.lineTo(q*3,-15);g.fill();}E(g,i===2?'#f0f0f4':c,0,0,20,18);if(i===2)for(const q of[-1,1])E(g,'#4a5260',q*8,-3,5,12,q*-.2);if(i===3){E(g,'#fff4e4',0,8,13,9);}if(i===4)for(const q of[-1,1])E(g,'#fff',q*7.500,-2,7.500,7.500);for(const q of[-1,1])E(g,i===2?'#fff':'#2a1a1a',q*7.500+look*1.500,-1,i===4?3.600:2.700,i===4?3.600:3);if(i===4){g.fillStyle='#ffb03a';g.beginPath();g.moveTo(-4,4);g.lineTo(4,4);g.lineTo(0,11);g.fill();}else{E(g,'#2a1a1a',0,6,2.600,1.900);g.strokeStyle='#2a1a1a';g.lineWidth=1.600;g.beginPath();g.arc(0,8.500,3.500,.3,2.84);g.stroke();}g.restore();}
+function draw(g,v,time){for(let i=0;i<40;i++){const x=((i*149)%1300)-450,y=((i*211)%1000)-150;g.strokeStyle='#6a985a60';g.lineWidth=2;g.beginPath();g.moveTo(x,y);g.lineTo(x-4,y-9);g.moveTo(x+4,y);g.lineTo(x+7,y-8);g.stroke();}
+  // 丸太の盤
+  Bx(g,'#3a2414',55,18,280,540,54);Bx(g,'#a87040',52,10,286,536,54);Bx(g,'#bc8450',60,18,270,520,48);g.strokeStyle='#a87040';g.lineWidth=2;for(let i=0;i<5;i++){g.beginPath();g.roundRect(72+i*22,32+i*42,246-i*44,492-i*84,40);g.stroke();}
+  const L=st==='play'&&!hand&&!plan?legal(B,tn):[],my=S.two||!tn,pv=down&&down.on?sow(B,tn,down.i):cu>=0&&L.includes(cu)?sow(B,tn,cu):null;
+  for(let i=0;i<14;i++){const x=PX(i),y=PY(i),h=i===6||i===13,k=pop[i],c=i<7?'#e0843a':S.two?'#4a8ac8':FO[op][3];if(h){Bx(g,'#5a3820',x-92,y-31,184,62,31);Bx(g,'#6e4628',x-88,y-24+k*3,176,54,27);g.strokeStyle=c;g.lineWidth=4;g.beginPath();g.roundRect(x-92,y-31,184,62,31);g.stroke();const n=Math.min(B[i],34);for(let j=0;j<n;j++)acorn(g,x-58+(j%12)*8.600+(j/12|0)*3,y-9+(j/12|0)*10+(j%3)*2,j*1.9,.85);g.fillStyle='#fff';g.font='900 '+(26+k*6)+'px Arial';g.textAlign='center';g.fillText(B[i],x+69,y+9);continue;}
+    const on=my&&L.includes(i);E(g,'#5a3820',x,y,28.5,28);E(g,'#6e4628',x,y+3+k*2,26,24);heap(g,x,y+2,B[i],18);if(on){g.strokeStyle=c;g.globalAlpha=.65+.35*Math.sin(time*4);g.lineWidth=4;g.beginPath();g.ellipse(x,y,29.5,29,0,0,7);g.stroke();g.globalAlpha=1;}if(i===last&&!on){g.strokeStyle='#ffffff50';g.lineWidth=2;g.beginPath();g.ellipse(x,y,29.5,29,0,0,7);g.stroke();}g.fillStyle='#fff4d8';g.font='900 '+(17+k*6)+'px Arial';g.textAlign='center';g.fillText(B[i]||'',i<6?x+47:x-47,y+6);}
+  // 予告: 最後の1粒の行き先
+  if(pv){const i=down&&down.on?down.i:cu,x=PX(pv.q),y=PY(pv.q),h=pv.q===6||pv.q===13;g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.ellipse(PX(i),PY(i),32,31,0,0,7);g.stroke();g.setLineDash([7,6]);g.lineDashOffset=-time*26;g.beginPath();h?g.roundRect(x-96,y-35,192,70,35):g.ellipse(x,y,33,32,0,0,7);g.stroke();g.setLineDash([]);const s=pv.c?'take '+pv.c:pv.nx===tn&&!pv.end?'again!':'';if(s){const w=s.length*10+22,X=195,Y=h?y+(pv.q===6?52:-52):y;Bx(g,'#fff',X-w/2,Y-15,w,30,15);g.fillStyle='#c0521e';g.font='900 17px Arial';g.textAlign='center';g.fillText(s,X,Y+6);}}
+  // 手に持っているどんぐり
+  if(hand){const u=PK.clamp(1-wt/.2,0,1);let q=(at+1)%14;if(q===home(1-tn))q=(q+1)%14;const x=PX(at)+(PX(q)-PX(at))*u,y=PY(at)+(PY(q)-PY(at))*u-Math.sin(u*3.14)*16;for(let j=0;j<Math.min(hand,9);j++)acorn(g,x+Math.cos(j*2.4)*Math.sqrt(j)*6,y-10+Math.sin(j*2.4)*Math.sqrt(j)*5,j,1.150);}
+  if(!S.two){face(g,op,26,290+(tn&&st==='play'?Math.sin(time*6)*3:0),.95,1);for(let i=0;i<5;i++){E(g,i<S.w?FO[i][3]:'#ffffff50',26,356+i*17,5.500,5.500);if(i===op){g.strokeStyle='#2e1c10';g.lineWidth=2;g.beginPath();g.arc(26,356+i*17,7.500,0,7);g.stroke();}}}else{g.fillStyle='#2e1c10';for(const[q,x]of[[0,362],[1,28]]){g.globalAlpha=tn===q&&st==='play'?1:.2;const j=Math.sin(time*5)*4;g.beginPath();g.moveTo(x-10+(q?14:6)-0,290);const d=q?1:-1;g.moveTo(x+d*(12+j),290);g.lineTo(x-d*(6-j),276);g.lineTo(x-d*(6-j),304);g.fill();}g.globalAlpha=1;}
+  for(const f of fx){g.globalAlpha=PK.clamp(f.l*3,0,1);if(f.ac)acorn(g,f.x,f.y,f.l*9,1);else{E(g,['#e0843a','#d8b03a','#c0521e','#8aa040'][(f.lf*3|0)%4],f.x+Math.sin(time*3+f.lf)*14,f.y,8,4,time*2+f.lf);}}g.globalAlpha=1;PK.grain(g,W,H,.04);
+}
+{const g=S.g;fresh();S.g=g;load();save();}
+</script>
+</body>
+</html>
