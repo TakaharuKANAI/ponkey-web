@@ -47,12 +47,14 @@ function test(L,A){const b=born(L.sx);while(!out(b)){fly(b,A,L.log,1/120);touch(
 let pv=[],pk='';
 function foresee(){const X=drag&&drag.nw&&len(drag.nw)>=26&&drag.mv>=8?[...A,drag.nw].slice(-L.m):A,k=n+'|'+X.map(s=>[s.x1,s.y1,s.x2,s.y2].map(Math.round)).join();if(k===pk)return;pk=k;pv=[];const b=born(L.sx);let i=0;while(!out(b)&&b.a<8){fly(b,X,L.log,1/120);if(++i%7===0&&b.y<518)pv.push([b.x,b.y]);if(inb(b,L))break;}}
 function load(k){PK.cut();n=k;S.at=k;db.set(S);L=make(n);A=[];balls=[];fx=[];trail=[];sp=.5;st='play';drag=null;rest=0;idle=0;won=0;
-  PK.hint(n===0?'<b>Draw a line</b> under the ball. Bounce it into the basket.':n===1?'A <b>short</b> line sings high, a <b>long</b> one low.':n===2?'Pass through the <b>star</b> on the way.':n===4?'Two lines now. <b>Drag an end</b> to adjust it.':n===5?'The log is in the way.':n===11?'<b>Three</b> lines.':'');ui();}
-function wake(){idle=0;if(rest){rest=0;sp=.2;PK.hint('');}PK.listen(true);}
+  tell();ui();}
+function tell(){PK.hint(n===0?'<b>Draw a line</b> under the ball. Bounce it into the basket.':n===1?'A <b>short</b> line sings high, a <b>long</b> one low.':n===2?'Pass through the <b>star</b> on the way.':n===4?'Two lines now. <b>Drag an end</b> to adjust, <b>touch</b> a line to remove it.':n===5?'The log is in the way.':n===14?'<b>Three</b> lines.':'');}
+function wake(){idle=0;if(rest){rest=0;sp=.2;if(st==='play')tell();else PK.hint('');}PK.listen(true);}
 const near=o=>{let m=24,r=null;for(const s of A)for(const e of[1,2]){const d=Math.hypot(s['x'+e]-o.x,s['y'+e]-o.y);if(d<m){m=d;r={s,e};}}return r;};
 const on=o=>A.find(s=>{const dx=s.x2-s.x1,dy=s.y2-s.y1,u=PK.clamp(((o.x-s.x1)*dx+(o.y-s.y1)*dy)/(dx*dx+dy*dy||1),0,1);return Math.hypot(o.x-s.x1-dx*u,o.y-s.y1-dy*u)<17;});
-const pluck=(s,v)=>{s.g=1;const p=pitch(s);PK.note(deg(s),'pluck',p,{vel:v,color:PK.rgb(col(s))});PK.sound('glass',p+12,{vel:v*.3});};
-const lim=o=>({x:PK.clamp(o.x,6,384),y:PK.clamp(o.y,70,478)});
+const pluck=(s,v)=>{s.g=1;const p=pitch(s),w=now();if(w-(s.lh||-9e9)>900){s.lh=w;PK.note(PK.keyOf(deg(s)),'pluck',p,{vel:v,color:PK.rgb(col(s))});}else PK.sound('pluck',p,{vel:v});      // 同じ弦で本体の鍵を打つのは0.9秒に1回まで (熱)
+  PK.sound('glass',p+12,{vel:v*.3});};
+const lim=o=>({x:Math.round(PK.clamp(o.x,6,384)),y:Math.round(PK.clamp(o.y,70,478))});
 function add(s){A.push(s);while(A.length>L.m){const q=A.shift();fx.push({x:(q.x1+q.x2)/2,y:(q.y1+q.y2)/2,l:.7,s:'swapped'});}}
 function press(o){
   wake();if(st==='won'){if(won>.9)load(n+1);return;}
@@ -61,7 +63,7 @@ function press(o){
   drag={id:o.id,nw:mk(p.x,p.y,p.x,p.y),sx:o.x,sy:o.y,mv:0};}
 function move(o){const d=drag;if(!d||d.id!==o.id||o.x==null)return;idle=0;d.mv=Math.max(d.mv,Math.hypot(o.x-d.sx,o.y-d.sy));if(d.mv<8)return;const p=lim(o);
   if(d.nw){d.nw.x2=p.x;d.nw.y2=p.y;}else if(d.e){const f=d.e===1?2:1;if(Math.hypot(p.x-d.s['x'+f],p.y-d.s['y'+f])>=26){d.s['x'+d.e]=p.x;d.s['y'+d.e]=p.y;}}
-  else{const q=d.old,dx=PK.clamp(o.x-d.sx,6-Math.min(q.x1,q.x2),384-Math.max(q.x1,q.x2)),dy=PK.clamp(o.y-d.sy,70-Math.min(q.y1,q.y2),478-Math.max(q.y1,q.y2));d.s.x1=q.x1+dx;d.s.x2=q.x2+dx;d.s.y1=q.y1+dy;d.s.y2=q.y2+dy;}if(d.s)d.s.kk=null;}
+  else{const q=d.old,dx=PK.clamp(Math.round(o.x-d.sx),6-Math.min(q.x1,q.x2),384-Math.max(q.x1,q.x2)),dy=PK.clamp(Math.round(o.y-d.sy),70-Math.min(q.y1,q.y2),478-Math.max(q.y1,q.y2));d.s.x1=q.x1+dx;d.s.x2=q.x2+dx;d.s.y1=q.y1+dy;d.s.y2=q.y2+dy;}if(d.s)d.s.kk=null;}
 function release(o){const d=drag;if(!d||d.id!==o.id)return;drag=null;if(st!=='play')return;
   if(d.nw){if(!o.cancel&&len(d.nw)>=26){add(d.nw);pluck(d.nw,.28);}else if(!o.cancel&&n<3)PK.hint('<b>Drag</b> to draw a line.');}
   else if(o.cancel)Object.assign(d.s,d.old);else if(d.mv<8){A=A.filter(s=>s!==d.s);PK.sound('wood',52,{vel:.2});}else pluck(d.s,.25);ui();}
@@ -76,9 +78,9 @@ function step(dt){
   balls=balls.filter(b=>!b.end);}
 const G=PK.game({title:'TWANG',palette:['e8663c','ffe2b8','8a2c1c','ffd45e','3a1c18'],ink:'3a1c18',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">1</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><div style="display:flex;gap:14px"><button class="txt" id="cl">Clear</button><button class="txt" id="nx">Skip</button></div></div>`,
-  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#ffe9c8');s.addColorStop(1,'#ffc58a');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();PK.listen(false);drag=null;rest=1;PK.hint('Stopped. Touch to go on.');},led:k=>{const s=A.find(s=>deg(s)===PK.degOf(k));return s?PK.rgb(col(s)).map(v=>v*(.08+s.g*.5)):null;}});
+  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#ffe9c8');s.addColorStop(1,'#ffc58a');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();PK.listen(false);drag=null;balls=[];rest=1;PK.hint('Stopped. Touch to go on.');},led:k=>{const s=A.find(s=>deg(s)===PK.degOf(k));return s?PK.rgb(col(s)).map(v=>v*(.08+s.g*.5)):null;}});
 $('cl').onclick=()=>{if(st!=='play')return;A=[];drag=null;wake();ui();};$('nx').onclick=()=>{wake();load(n+1);};
-document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();PK.listen(false);drag=null;rest=1;PK.hint('Paused. Touch to go on.');}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();PK.listen(false);drag=null;balls=[];rest=1;PK.hint('Paused. Touch to go on.');}});
 function ui(){$('sc').textContent=n+1;$('b').textContent=st==='won'?'in the basket':A.length+'/'+L.m+(L.m>1?' lines':' line');$('nx').textContent=st==='won'?'Next':'Skip';}
 function line(g,s,time,a){const c=col(s),w=2+(1-deg(s)/11)*4,mx=(s.x1+s.x2)/2,my=(s.y1+s.y2)/2,l=len(s)||1,nx=-(s.y2-s.y1)/l,ny=(s.x2-s.x1)/l,o=Math.sin(time*55)*s.g*11;g.globalAlpha=a;g.lineCap='round';g.strokeStyle='#3a1c18';g.lineWidth=w+4;g.beginPath();g.moveTo(s.x1,s.y1);g.quadraticCurveTo(mx+nx*o,my+ny*o,s.x2,s.y2);g.stroke();g.strokeStyle=c;g.lineWidth=w;g.stroke();for(const e of[1,2]){g.fillStyle='#3a1c18';g.beginPath();g.arc(s['x'+e],s['y'+e],8,0,7);g.fill();g.fillStyle='#fff6e6';g.beginPath();g.arc(s['x'+e],s['y'+e],4.500,0,7);g.fill();}g.globalAlpha=1;}
 function star(g,x,y,r){g.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,q=i%2?r*.5:r;g.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q);}g.closePath();}

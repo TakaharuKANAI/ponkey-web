@@ -35,19 +35,20 @@ const SONG=[['Hot Cross Buns',[[E,2],[D,2],[C,4],[E,2],[D,2],[C,4],[C,1],[C,1],[
  ['When the Saints Go Marching In',[[C,2],[E,2],[F,2],[GG,8],[C,2],[E,2],[F,2],[GG,8],[C,2],[E,2],[F,2],[GG,4],[E,4],[C,4],[E,4],[D,8]]],
  ['Twinkle, Twinkle, Little Star',[[C,2],[C,2],[GG,2],[GG,2],[AA,2],[AA,2],[GG,4],[F,2],[F,2],[E,2],[E,2],[D,2],[D,2],[C,4]]]];
 const W=390,H=560,TOP=196,BOT=498,COL=['#ff8fa3','#ffc05a','#8fd86a','#5ad0c8','#7aa8f8','#c890f0'],now=()=>performance.now(),R=Math.random,LOW=55,RANGE=17;
-let n=S.at,name,N,B=[],cur=0,st='pour',hold=null,gl=0,t=0,fx=[],key=0,bird={s:0,x:195},seq=null,wob=0,stream=0,wt=0,tip=0,lt=now();
+let heard=0,endT=0,n=S.at,name,N,B=[],cur=0,st='pour',hold=null,gl=0,t=0,fx=[],key=0,bird={s:0,x:195},seq=null,wob=0,stream=0,wt=0,tip=0,lt=now();
 const song=()=>SONG[n%SONG.length],pit=b=>LOW+b.w*RANGE,ERR=b=>(pit(b)-b.p)*100,rate=()=>.245*(1+Math.min(.5,Math.floor(n/SONG.length)*.18)),line=b=>(b.p-LOW)/RANGE;
-function load(k){PK.cut();PK.listen(false);n=k;S.at=k;db.set(S);[name,N]=song();key=[60,62,58,60,61,59,60,57,59,60][n%10];const u=[...new Set(N.map(x=>x[0]))].sort((a,b)=>a-b),m=u.length,w=Math.min(62,346/m);B=u.map((d,i)=>({d,p:key+d,w:0,ok:0,x:195+(i-(m-1)/2)*w,r:Math.min(25,w*.42),g:0,tip:0,sl:0}));cur=0;st='pour';hold=null;seq=null;fx=[];tip=0;bird.x=B[0].x;PK.hint(n===0?'<b>Hold</b> to pour. Let go when it sounds like the bird.':'<b>'+name+'.</b>');sing(420);ui();}
+function load(k){PK.cut();PK.listen(false);n=k;S.at=k;db.set(S);[name,N]=song();key=[60,62,58,60,61,59,60,57,59,60][n%10];const u=[...new Set(N.map(x=>x[0]))].sort((a,b)=>a-b),m=u.length,w=Math.min(62,346/m);B=u.map((d,i)=>({d,p:key+d,w:0,ok:0,x:195+(i-(m-1)/2)*w,r:Math.min(25,w*.42),g:0,tip:0,sl:0}));cur=0;st='pour';hold=null;seq=null;fx=[];tip=0;bird.x=B[0].x;PK.hint(n===0?'<b>Touch</b> to hear the bird.':'<b>'+name+'.</b>');sing(420);ui();}
 function sing(at=0){const b=B[cur];if(!b||st!=='pour')return;bird.s=1;bird.at=now()+at;PK.sound('glass',b.p+12,{at:now()+at,vel:.24});PK.sound('soft',b.p,{at:now()+at,vel:.3,dur:.6});}
 function tone(b,v,at=0,d=.5){PK.note(PK.keyOf?PK.keyOf(B.indexOf(b)):B.indexOf(b),'soft',pit(b),{vel:v,at:now()+at,dur:d,color:PK.rgb(COL[B.indexOf(b)%6])});PK.sound('glass',pit(b),{vel:v*.55,at:now()+at});b.g=1;}
 function press(o){
   lt=now();PK.listen(true);
   if(st==='song')return;
-  if(st==='done'){if(o.x==null){const d=o.id==='space'?99:o.k!=null?PK.degOf(o.k):99;if(o.id==='left'||o.id==='right')return;if(d<B.length)tone(B[d],.4);else if(d>=12)load(n+1);return;}
+  if(!heard&&st==='pour'){heard=1;sing(60);PK.hint('Now <b>hold</b> to pour. Let go when it sounds like the bird.');return;}      // 最初の1回は手本を聞かせる (ページは触るまで音が出ない)
+  if(st==='done'){if(o.x==null){const d=o.id==='space'?99:o.k!=null?PK.degOf(o.k):99;if(o.id==='left'||o.id==='right')return;if(d<B.length)tone(B[d],.4);else if(d>=12&&now()-endT>1200)load(n+1);return;}
     let b=null;for(const q of B)if(Math.abs(q.x-o.x)<q.r+6&&o.y>TOP-50&&o.y<BOT+20)b=q;if(b)tone(b,.4);return;}
   if(hold||tip>0)return;if(o.x!=null&&o.y<TOP-46&&Math.abs(o.x-bird.x)<70){sing();return;}
   hold={id:o.id,t:0,w:B[cur].w};gl=0;}
-function release(o){if(!hold||hold.id!==o.id)return;const q=hold;hold=null;if(st!=='pour')return;const b=B[cur];if(q.t<.1&&b.w-q.w<.03){if(!b.w)PK.hint('<b>Hold</b> to pour.');return;}judge(b);}
+function release(o){if(!hold||hold.id!==o.id)return;const q=hold;hold=null;if(st!=='pour')return;const b=B[cur];if(q.t<.1&&b.w-q.w<.03&&ERR(b)<-60){PK.hint('<b>Hold</b> to pour.');return;}judge(b);}
 function judge(b){
   const e=ERR(b),a=Math.abs(e);tone(b,.36,60,.4);if(e<-60){PK.hint(e<-250?'More water.':'A little <b>more</b>.');return;}
   if(e>60){tip=1.1;b.tip=.001;PK.hint('Too <b>high</b>. Pour it again.');PK.sound('hush',0,{vel:.35,dur:.5,at:now()+300});return;}
@@ -57,7 +58,7 @@ function step(dt){
   t+=dt;for(const f of fx){f.l-=dt;f.y+=(f.vy||0)*dt;if(!f.s){f.x+=f.vx*dt;f.vy+=260*dt;}}fx=fx.filter(f=>f.l>0);for(const b of B){b.g*=Math.exp(-dt*5);b.sl*=Math.exp(-dt*2.5);}if(bird.s>0&&now()>(bird.at||0))bird.s-=dt*1.6;const tx=st==='pour'?B[cur].x:195;bird.x+=(tx-bird.x)*Math.min(1,dt*7);stream+=((hold&&st==='pour'?1:0)-stream)*Math.min(1,dt*18);
   if(tip>0){tip-=dt;const b=B[cur];if(b.tip){b.tip+=dt;if(b.tip>.35)b.w=Math.max(0,b.w-dt*1.6);}if(tip<=0){b.w=0;b.tip=0;sing(100);}}
   if(st==='pour'&&hold){const b=B[cur];hold.t+=dt;b.w=Math.min(1,b.w+rate()*dt*Math.min(1,.35+hold.t*2.6));b.sl=1;gl-=dt;if(gl<=0){gl=.085;PK.sound('soft',pit(b),{vel:.3,dur:.16});}if(b.w>=1){hold=null;judge(b);}}
-  if(st==='song'){wt-=dt;if(wt<=0){if(!seq)seq={i:0};const e=N[seq.i];if(!e){st='done';const av=B.reduce((s,b)=>s+b.e,0)/B.length,k=n%SONG.length+(S.ear?'e':''),old=S.best[k],rec=!(old<=av);if(rec)S.best[k]=Math.round(av*10)/10;S.at=n+1;db.set(S);PK.listen(false);PK.hint((av<12?'<b>A perfect ear.</b>':av<26?'<b>Lovely.</b>':'<b>Charmingly wobbly.</b>')+' Play the bottles yourself, or go to the next song.');ui();}
+  if(st==='song'){wt-=dt;if(wt<=0){if(!seq)seq={i:0};const e=N[seq.i];if(!e){st='done';endT=now();const av=B.reduce((s,b)=>s+b.e,0)/B.length,k=n%SONG.length+(S.ear?'e':''),old=S.best[k],rec=!(old<=av);if(rec)S.best[k]=Math.round(av*10)/10;S.at=n+1;db.set(S);PK.listen(false);PK.hint((av<12?'<b>A perfect ear.</b>':av<26?'<b>Lovely.</b>':'<b>Charmingly wobbly.</b>')+' Play the bottles yourself, or go to the next song.');ui();}
     else{const b=B.find(b=>b.d===e[0]),u=n%SONG.length===6?.17:n%SONG.length===8?.15:.2;tone(b,.42,0,e[1]*u*.95);b.sl=.7;if(seq.i%2===0)PK.sound('bass',key-12,{vel:.16});wt+=e[1]*u;seq.i++;}}}
 }
 const G=PK.game({title:'POUR',palette:['3aa6b8','c8f0f0','1d5a70','ffd45e','ffffff'],ink:'ffffff',hint:'',w:W,h:H,hintRoom:0,
