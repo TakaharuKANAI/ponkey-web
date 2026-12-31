@@ -19,43 +19,45 @@
 <script src="play.js"></script>
 <script src="game.js"></script>
 <script>
-// WIRE — 綱わたり。左右を押して体の傾きを直しながら歩く。1歩ごとにワルツが1音すすみ、傾いているほど音程がずれる (右へ傾くと高く、左へ傾くと低く)。
+// WIRE — 綱わたり。左右を押して体の傾きを直しながら歩く。1歩ごとにワルツが1音すすみ、傾いているほど旋律の音程がずれる (右へ傾くと高く、左へ傾くと低く)。
+//   低音と和音はずれないので、比べればどちらへ傾いているかわかる。大きく傾くと、間にも高い音 (右) か低い音 (左) が鳴る。風も右向きは高く、左向きは低い。
 //   まっすぐなら澄んだ曲になるので、目をつぶっても耳で直せる。まっすぐなほど足も速い。
 //   40歩ごとに台がある。落ちたら網にはねて最後の台から。3回落ちると終わり。風 (前ぶれの音つき) と、棒にとまる小鳥 (片側が重くなる) がじゃまをする。
 const $=PK.$,db=PK.store('ponkey_wire_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,PF=40,LIM=.92,now=()=>performance.now(),R=Math.random;
 // 自作のワルツ。1行 = 1小節 (3拍)、和音は小節ごと
 const MEL=[7,12,16, 14,12,11, 9,14,17, 16,14,12, 11,12,14, 17,16,14, 12,16,19, 19,-1,-1, 7,12,16, 14,12,11, 9,14,17, 21,19,17, 16,19,16, 14,17,11, 12,16,12, 12,-1,-1],CH=[[0,4,7],[0,4,7],[5,9,14],[5,9,14],[7,11,14],[7,11,14],[0,4,7],[0,4,7],[0,4,7],[0,4,7],[5,9,14],[5,9,14],[0,7,16],[7,11,14],[0,4,7],[0,4,7]];
-let st='ready',a=0,w=0,n=0,sp=0,base=0,lives=3,wind=0,wt=6,ws=0,bird=[],bt=9,t=0,fx=[],fall=0,b0=0,overT=0,lt=now(),swayT=0,gleam=0,good=0,drops=0,ez=1;      // ez = すぐ落ちた人ほど小さくして、倒れにくくする
-function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;a=w=0;n=base=0;sp=0;lives=3;wind=0;wt=7;bird=[];bt=10;fx=[];fall=0;good=0;st='ready';PK.hint('Lean with <b>left</b> and <b>right</b>. Touch to step out.');ui();}
-function keep(){if(n>S.best){S.best=n;db.set(S);}}
+let st='ready',a=0,w=0,n=0,sp=0,base=0,lives=3,wind=0,wt=6,ws=0,bird=[],bt=9,t=0,fx=[],fall=0,b0=0,overT=0,lt=now(),swayT=0,gleam=0,good=0,drops=0,far=0,soft=0,cr=0,ez=1;      // ez = すぐ落ちた人ほど小さくして、倒れにくくする
+function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;a=w=0;n=base=far=0;soft=0;sp=0;lives=3;wind=0;wt=7;bird=[];bt=10;fx=[];fall=0;good=0;st='ready';PK.hint('Lean with <b>left</b> and <b>right</b>. Touch to step out.');ui();}
+function keep(){far=Math.max(far,n);if(n>S.best){S.best=n;db.set(S);}}
 const lvl=()=>Math.min(1,n/320);
 function press(o){lt=now();
-  if(st==='over'){if(now()-overT>1400)fresh();return;}if(st==='ready'||st==='rest'){const f=st==='ready';st='run';PK.listen(true);PK.hint(f?'Falling <b>right</b>? Press <b>left</b>. The tune bends when you lean.':'');if(f){a=.05*(R()<.5?-1:1);}}}
+  if(st==='over'){if(now()-overT>1400)fresh();return;}if(st==='ready'||st==='rest'){const f=st==='ready';st='run';soft=1;PK.listen(true);PK.hint(n<PF?'Falling <b>right</b>? Press <b>left</b>. The tune bends when you lean.':'');if(f){a=.05*(R()<.5?-1:1);}}}
 function tone(){
   const i=n%48,m=MEL[i],c=CH[(i/3)|0],b=a*1.9,k=n%16;if(m>=0){const x=Math.abs(a)<.13;PK.note([12,8,4,0,1,5,9,13,14,10,6,2,3,7,11,15][k],'mallet',60+m+b,{vel:.3,color:PK.rgb(PK.mix('#ffe08a','#ff5a5a',PK.clamp(Math.abs(a)/.6,0,1)))});if(x)PK.sound('glass',72+m+b,{vel:.12});}
-  if(i%3===0)PK.sound('bass',36+c[0]+b,{vel:.26});else{PK.sound('pluck',48+c[1]+b,{vel:.13});PK.sound('pluck',48+c[2]+b,{vel:.13});}}
+  if(i%3===0)PK.sound('bass',36+c[0],{vel:.26});else{PK.sound('pluck',48+c[1],{vel:.13});PK.sound('pluck',48+c[2],{vel:.13});}}
 function step(dt){
   t+=dt;gleam*=Math.exp(-dt*2);for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;if(f.g)f.vy+=f.g*dt;}fx=fx.filter(f=>f.l>0);
-  if(st==='fall'){fall+=dt;a+=w*dt;if(fall>.62&&!drops){drops=1;PK.sound('box',38,{vel:.34});PK.sound('soft',52,{vel:.25,dur:.4});}if(fall>1.7){if(lives<=0){end();return;}st='rest';a=w=0;n=base;sp=0;fall=0;bird=[];bt=8;wind=0;wt=6;PK.hint('<b>'+lives+(lives===1?' try':' tries')+' left.</b> Touch to step out again.');ui();}return;}
-  if(st!=='run')return;if(now()-lt>45000){st='rest';PK.listen(false);PK.hint('Resting. Touch to go on.');a=w=0;return;}
+  if(st==='fall'){fall+=dt;a+=w*dt;if(fall>.62&&!drops){drops=1;PK.sound('box',38,{vel:.34});PK.sound('soft',52,{vel:.25,dur:.4});}if(fall>1.7){if(lives<=0){end();return;}st='rest';PK.listen(false);a=w=0;n=base;sp=0;fall=0;bird=[];bt=8;wind=0;wt=6;PK.hint('<b>'+lives+(lives===1?' try':' tries')+' left.</b> Touch to step out again.');ui();}return;}
+  if(st!=='run')return;if(now()-lt>45000){st='rest';PK.listen(false);PK.hint('Resting. Touch to go on.');return;}
+  soft=Math.max(0,soft-dt);cr-=dt;if(Math.abs(a)>.2&&cr<=0){cr=.34;PK.sound('soft',67+a*15,{vel:.05+Math.abs(a)*.09,dur:.22});}
   const L=lvl(),side=(G.held(1)?1:0)-(G.held(-1)?1:0);
   // 風: 前ぶれ 0.8秒 → 吹く 1.3秒
-  wt-=dt;if(wt<=0&&!ws&&n>14){ws=(R()<.5?-1:1);wt=2.1;PK.sound('hush',0,{vel:.3,dur:1.6});if(!drops&&n<60)PK.hint('<b>Wind.</b>');}else if(wt<=0&&ws){ws=0;wt=5.500-L*2+R()*4;if(n<60)PK.hint('');}
+  wt-=dt;if(wt<=0&&!ws&&n>14){ws=(R()<.5?-1:1);wt=2.1;PK.sound('hush',0,{vel:.3,dur:1.6});for(let i=0;i<3;i++)PK.sound('glass',(ws>0?84:60)+i*2*ws,{vel:.1,at:now()+i*130});if(!drops&&n<60)PK.hint('<b>Wind.</b>');}else if(wt<=0&&ws){ws=0;wt=5.500-L*2+R()*4;if(n<60)PK.hint('');}
   wind=ws&&wt<1.3?ws*(.5+L*1):0;if(ws&&R()<dt*26)fx.push({x:ws>0?-20:410,y:90+R()*380,vx:ws*(330+R()*160),vy:R()*50-10,l:1.3,leaf:1,c:R()<.5?'#ffd08a':'#c8e0a0'});
   bt-=dt;if(bt<=0&&n>45){bt=9-L*3+R()*6;const s=R()<.5?-1:1;if(bird.length<2){bird.push({s,l:4.5+R()*2.5,in:1,p:R()<.5?0:4});if(n<120)PK.hint('A <b>bird</b> on your pole. Lean the other way.');}}
   for(const b of bird){b.in=Math.max(0,b.in-dt*1.4);const l0=b.l;b.l-=dt;if(Math.floor(l0/1.1)!==Math.floor(b.l/1.1)&&!b.in&&b.l>0)PK.sound('glass',84+b.p,{vel:.1});}const bb=bird.length;bird=bird.filter(b=>b.l>-.7);if(bb&&!bird.length&&n<130)PK.hint('');
-  const load=bird.reduce((s,b)=>s+(b.in<=0&&b.l>0?b.s:0),0)*(.3+L*.37),k=(1.35+L*3.2)*ez;
-  w+=(k*Math.sin(a)+(wind+load)*ez+side*(2.1+L*1.9)+Math.sin(t*1.1)*.16)*dt;w*=Math.exp(-dt*(.55));a+=w*dt;
+  const load=bird.reduce((s,b)=>s+(b.in<=0&&b.l>0?b.s:0),0)*(.3+L*.37),sf=1-Math.min(1,soft)*.7,k=(1.35+L*3.2)*ez*sf;
+  w+=(k*Math.sin(a)+(wind+load)*ez*sf+side*(2.1+L*1.9)+Math.sin(t*1.1)*.16)*dt;w*=Math.exp(-dt*(.55));a+=w*dt;
   if(Math.abs(a)>LIM){st='fall';fall=0;drops=0;lives--;if(n-base<16)ez=Math.max(.3,ez*.68);else if(n-base>60)ez=Math.min(1,ez*1.2);w=Math.sign(a)*1.6;keep();ws=0;PK.listen(lives>0);PK.sound('buzz',48,{vel:.13});[12,9,5,0].forEach((d,i)=>PK.sound('pluck',55+d,{vel:.16,at:now()+i*100}));PK.hint('');ui();return;}
-  sp+=dt*(1.7+L*.9)*(1.25-Math.min(.75,Math.abs(a)*1.1));if(sp>=1){sp-=1;n++;tone();good=Math.abs(a)<.13?good+1:0;if(good&&good%12===0){gleam=1;PK.sound('glass',84,{vel:.14});}if(n%PF===0){base=n;ez=Math.min(1,ez*1.15);gleam=1;a*=.3;w=0;[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{vel:.2,at:now()+60+i*70}));for(let i=0;i<24;i++)fx.push({x:195+(R()-.5)*180,y:400,vx:(R()-.5)*160,vy:-90-R()*150,g:260,l:1.1,c:['#ffe08a','#ff9fb0','#8fe0d0','#fff'][i%4]});PK.hint('<b>'+n+' steps.</b> Safe up to here.');}else if(n%PF===6)PK.hint('');keep();ui();}
+  sp+=dt*(1.7+L*.9)*(1.25-Math.min(.75,Math.abs(a)*1.1));if(sp>=1){sp-=1;n++;tone();good=Math.abs(a)<.13?good+1:0;if(good&&good%12===0){gleam=1;PK.sound('glass',84,{vel:.14});}if(n%PF===0){base=n;ez=Math.min(1,ez*1.15);gleam=1;a*=.3;w=0;[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{vel:.2,at:now()+60+i*70}));for(let i=0;i<24;i++)fx.push({x:195+(R()-.5)*180,y:400,vx:(R()-.5)*160,vy:-90-R()*150,g:260,l:1.1,c:['#ffe08a','#ff9fb0','#8fe0d0','#fff'][i%4]});PK.hint('<b>'+n+' steps.</b> Safe up to here.');}else if(n%PF===6&&n>PF)PK.hint('');keep();ui();}
 }
-function end(){st='over';overT=now();keep();PK.listen(false);PK.hint('<b>'+n+' steps</b> along the wire.'+(n>b0?' Your longest walk yet.':'')+' Touch to try again.');ui();}
+function end(){st='over';overT=now();keep();PK.listen(false);PK.hint('<b>'+far+' steps</b> along the wire.'+(far>b0?' Your longest walk yet.':'')+' Touch to try again.');ui();}
 const G=PK.game({title:'WIRE',palette:['4a6ad8','ffe0b0','1c2458','ff8a6a','fff6e4'],ink:'fff6e4',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#26306e');s.addColorStop(.42,'#e08a8a');s.addColorStop(.5,'#ffc890');s.addColorStop(.52,'#4a3a78');s.addColorStop(1,'#231c4c');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){if(st==='run'){st='rest';a=w=0;PK.cut();PK.listen(false);keep();PK.hint('Stopped. Touch to go on.');}else if(st!=='rest')fresh();},
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#26306e');s.addColorStop(.42,'#e08a8a');s.addColorStop(.5,'#ffc890');s.addColorStop(.52,'#4a3a78');s.addColorStop(1,'#231c4c');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();PK.listen(false);keep();if(st==='run'){st='rest';PK.hint('Stopped. Touch to go on.');}else if(st==='fall'){drops=1;fall=9;}else if(st==='over')fresh();},
   led:k=>{if(st!=='run')return null;const x=(k&3)-1.5,e=PK.clamp(1-Math.abs(x/1.5*.7-a)/.45,0,1);return PK.rgb(PK.mix('#ffe08a','#ff5a5a',PK.clamp(Math.abs(a)/.6,0,1))).map(v=>v*e*.35);}});
-$('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();PK.listen(false);keep();if(st==='run'){st='rest';a=w=0;PK.hint('Paused. Touch to go on.');}}});
+$('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();PK.listen(false);keep();if(st==='run'){st='rest';PK.hint('Paused. Touch to go on.');}}});
 function ui(){$('sc').textContent=n;$('b').textContent='steps  best '+Math.max(S.best,n);}
 function draw(g,v,time){
   const HZ=214,FY=452,px=195-(st==='fall'?0:a*16);

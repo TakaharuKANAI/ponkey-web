@@ -25,23 +25,23 @@
 //   進むとカップが増え (3→6)、速く、回数が多くなり、2組同時や「入れかわるふり」が混ざる。3回まちがえると終わり。
 const $=PK.$,db=PK.store('ponkey_cups_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,now=()=>performance.now(),R=Math.random,NOTE=[60,64,67,71,74,79],SL={3:[[85,330],[195,330],[305,330]],4:[[62,330],[151,330],[239,330],[328,330]],5:[[85,248],[195,248],[305,248],[140,412],[250,412]],6:[[85,248],[195,248],[305,248],[85,412],[195,412],[305,412]]};
-let st='ready',C=[],m=3,rd=0,won=0,lives=3,bird=0,Q=[],mv=[],t=0,wait=0,fx=[],pick=-1,b0=0,overT=0,lift=0,hop=0,cu=0,lt=now(),streak=0,paused=0;
+let st='ready',C=[],m=3,rd=0,won=0,lives=3,bird=0,Q=[],mv=[],t=0,wait=0,fx=[],pick=-1,b0=0,overT=0,lift=0,hop=0,cu=0,cuOn=0,lt=now(),streak=0,paused=0;
 const dur=()=>Math.max(.23,.66*Math.pow(.955,rd)),count=()=>Math.min(16,3+Math.floor(rd*.62));
 function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;rd=won=0;lives=3;streak=0;fx=[];paused=0;setup();st='ready';lift=1;PK.hint('Watch where the <b>chick</b> hides. Touch to begin.');ui();}
 function keep(){if(won>S.best){S.best=won;db.set(S);}}
-function setup(){m=rd<4?3:rd<10?4:rd<17?5:6;const o=NOTE.slice(0,m).sort(()=>R()-.5);C=SL[m].map((p,i)=>({s:i,x:p[0],y:p[1],n:o[i],g:0,up:0,z:0}));bird=R()*m|0;pick=-1;mv=[];cu=m>>1;}
+function setup(){m=rd<4?3:rd<10?4:rd<17?5:6;const o=NOTE.slice(0,m).sort(()=>R()-.5);C=SL[m].map((p,i)=>({s:i,x:p[0],y:p[1],n:o[i],g:0,up:0,z:0}));bird=R()*m|0;pick=-1;mv=[];cu=m>>1;cuOn=0;}
 const cupAt=s=>C.find(c=>c.s===s),ring=(c,v,at=0)=>{c.g=1;const p=SL[m][c.s];PK.note(key(p),'mallet',c.n,{vel:v,at:now()+at,color:PK.rgb('#ffd45e')});},key=p=>PK.clamp(Math.round((p[0]-50)/97),0,3)+4*PK.clamp(Math.round((p[1]-110)/120),0,3);
 function round(){st='show';lift=1;wait=1.25;PK.listen(true);const c=C[bird];ring(c,.32,150);PK.sound('glass',c.n+12,{vel:.2,at:now()+330});PK.sound('glass',c.n+12,{vel:.16,at:now()+470});
   // 入れかえの並びを先に決める
   Q=[];let last='';const k=count();for(let i=0;i<k;i++){let a,b,s;do{a=R()*m|0;b=R()*m|0;s=Math.min(a,b)+'-'+Math.max(a,b);}while(a===b||s===last&&R()<.8);last=s;const e={p:[[a,b]],f:rd>6&&R()<.16};if(!e.f&&m>3&&rd>8&&R()<.3){const F=[...Array(m).keys()].filter(x=>x!==a&&x!==b).sort(()=>R()-.5);e.p.push([F[0],F[1]]);}Q.push(e);}
-  PK.hint(rd===0?'Remember its <b>sound</b> too.':rd===4?'<b>Four</b> cups.':rd===7?'Some swaps are only <b>pretend</b>.':rd===10?'<b>Five</b> cups, two rows.':rd===17?'<b>Six</b> cups.':'');ui();}
+  PK.hint(rd===0?'Remember its <b>sound</b> too.':rd===1?'Each swap rings the <b>left cup first</b>.':rd===4?'<b>Four</b> cups.':rd===7?'Some swaps are only <b>pretend</b>.':rd===10?'<b>Five</b> cups, two rows.':rd===17?'<b>Six</b> cups.':'');ui();}
 function go(){const e=Q.shift();if(!e){st='pick';wait=0;PK.hint(rd<2?'Where is the chick?':'');PK.sound('wood',72,{vel:.15});return;}
   mv=[];const T=dur(),snd=[];for(const[a,b]of e.p){const x=cupAt(a),y=cupAt(b);mv.push({x,y,a,b,u:0,T:e.f?T*1.05:T,f:e.f,sg:R()<.5?1:-1});snd.push([a,x],[b,y]);if(!e.f){x.s=b;y.s=a;}}
   // 音は左から順に: 行き先のカップを左→右で鳴らす
   const L=e.p.flat().map(s=>[s,cupAt(s)]).sort((p,q)=>SL[m][p[0]][0]-SL[m][q[0]][0]||SL[m][p[0]][1]-SL[m][q[0]][1]);L.forEach(([,c],i)=>ring(c,.26,i*Math.min(150,T*1000/L.length*.7)));PK.sound('hush',0,{vel:.09,dur:T*.7});}
 function press(o){lt=now();
-  if(st==='over'){if(now()-overT>1300)fresh();return;}if(paused){paused=0;PK.hint('');setup();round();return;}if(st==='ready'){round();return;}if(st!=='pick')return;
-  let c=null;if(/^(space|left|right)$/.test(o.id)){if(o.id==='space')c=cupAt(cu);else{cu=(cu+(o.id==='left'?m-1:1))%m;PK.sound('wood',64,{vel:.12});return;}}else{const x=o.x!=null?o.x:50+(o.k&3)*97,y=o.x!=null?o.y+4:110+(o.k>>2)*120;let q=o.x!=null?72:1e9;for(const e of C){const d=Math.hypot(e.x-x,(e.y-y)*.8);if(d<q){q=d;c=e;}}}
+  if(st==='over'){if(now()-overT>1300)fresh();return;}if(paused){paused=0;PK.hint('');PK.listen(true);return;}if(st==='ready'){round();return;}if(st!=='pick')return;
+  let c=null;if(/^(space|left|right)$/.test(o.id)){if(o.id==='space')c=cupAt(cu);else{if(cuOn)cu=(cu+(o.id==='left'?m-1:1))%m;cuOn=1;PK.sound('wood',64,{vel:.12});return;}}else{const x=o.x!=null?o.x:50+(o.k&3)*97,y=o.x!=null?o.y+4:110+(o.k>>2)*120;let q=o.x!=null?72:1e9;for(const e of C){const d=Math.hypot(e.x-x,(e.y-y)*.8);if(d<q){q=d;c=e;}}}
   if(!c)return;pick=C.indexOf(c);const ok=pick===bird;st='reveal';wait=ok?1.25:2;lift=0;c.up=1;ring(c,.34);
   if(ok){won++;streak++;hop=1;keep();[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{vel:.18,at:now()+180+i*75}));for(let i=0;i<18;i++)fx.push({x:c.x,y:c.y-10,vx:(R()-.5)*200,vy:-70-R()*150,l:1,c:['#ffe08a','#fff','#ff9f7a'][i%3]});PK.hint(streak>4&&streak%5===0?'<b>'+streak+' in a row!</b>':'<b>There!</b>');}
   else{lives--;streak=0;PK.sound('buzz',48,{vel:.12});const b=C[bird];PK.sound('glass',b.n+12,{vel:.22,at:now()+620});PK.sound('glass',b.n+12,{vel:.18,at:now()+760});PK.hint(lives?'Empty. <b>'+lives+(lives===1?' try':' tries')+'</b> left.':'Empty.');}ui();}
@@ -55,8 +55,10 @@ function step(dt){
 }
 const G=PK.game({title:'CUPS',palette:['2f7f88','ffe6b8','143f4c','ff8a5a','fff8e6'],ink:'fff8e6',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#1f5f6c');s.addColorStop(1,'#2f8a8c');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();PK.listen(false);if(st!=='over'&&st!=='ready'){st='ready';Q=[];mv=[];setup();lift=1;PK.hint('Stopped. Touch to go on.');}},led:k=>{let r=null;for(const c of C){const p=SL[m][c.s];if(key(p)===k)r=PK.rgb('#ffb84a').map(v=>v*(st==='pick'?.22:.05+c.g*.5));}return r;}});
-$('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();PK.listen(false);keep();if(st==='show'||st==='mix'||st==='pick'){paused=1;Q=[];mv=[];PK.hint('Paused. Touch for a new shuffle.');}}});
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#1f5f6c');s.addColorStop(1,'#2f8a8c');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){pause('Stopped. Touch to go on.');},led:k=>{let r=null;for(const c of C){const p=SL[m][c.s];if(key(p)===k)r=PK.rgb('#ffb84a').map(v=>v*(st==='pick'?.22:.05+c.g*.5));}return r;}});
+$('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden)pause('Paused. Touch to go on.');});
+// 止めた所からそのまま続ける (見失った時に止めても得をしない)
+function pause(s){PK.cut();PK.listen(false);keep();if(st==='show'||st==='mix'||st==='reveal'){paused=1;PK.hint(s);}}
 function ui(){$('sc').textContent=won;$('b').textContent='found  best '+Math.max(S.best,won);}
 function chick(g,x,y,s,time,sad){g.save();g.translate(x,y);g.scale(s,s);g.fillStyle='#ffb04a';for(const q of[-1,1])g.fillRect(q*6-1.5,14,3,6);g.fillStyle='#ffd84f';g.beginPath();g.arc(0,0,17,0,7);g.fill();g.fillStyle='#f0b830';g.beginPath();g.ellipse(-13,3,6,8,.4+Math.sin(time*14)*.3*(hop+.15),0,7);g.ellipse(13,3,6,8,-.4-Math.sin(time*14)*.3*(hop+.15),0,7);g.fill();g.strokeStyle='#f0b830';g.lineWidth=2.5;g.lineCap='round';g.beginPath();g.moveTo(0,-17);g.lineTo(-3,-24);g.moveTo(1,-17);g.lineTo(4,-23);g.stroke();g.fillStyle='#2a2440';for(const q of[-1,1]){g.beginPath();g.arc(q*6,-3,2.300,0,7);g.fill();}g.fillStyle='#ff8a3a';g.beginPath();g.moveTo(-4,2);g.lineTo(4,2);g.lineTo(0,8);g.fill();g.restore();}
 function cup(g,c,time){const u=c.up,s=1+(c.y-330)*.0004;g.save();g.translate(c.x,c.y);g.scale(s,s);g.fillStyle='#0a2a3440';g.beginPath();g.ellipse(0,30,34,10,0,0,7);g.fill();g.translate(u*24,-u*52);g.rotate(u*.42+Math.sin(time*30)*c.g*.03);
@@ -68,6 +70,7 @@ function draw(g,v,time){
   const ty=m>4?178:252;g.fillStyle='#8a5a3a';g.beginPath();g.roundRect(-900,ty,2200,m>4?308:170,16);g.fill();g.fillStyle='#b87c50';g.fillRect(-900,ty,2200,m>4?290:152);g.fillStyle='#a86c44';for(let i=0;i<7;i++)g.fillRect(-900+((i*331)%1400),ty+24+i*(m>4?38:18),300,2.500);
   const b=C[bird];if(b&&(b.up>.02||st==='ready')){const y=b.y+8-(st==='reveal'&&pick===bird?Math.abs(Math.sin(time*9))*hop*18:0);chick(g,st==='ready'?b.x:b.x-b.up*5,y,1,time);}
   for(const c of C.slice().sort((a,b)=>a.y-b.y)){if(st==='ready'&&c===b){c.up=1;cup(g,c,time);c.up=0;}else cup(g,c,time);}
+  if(st==='pick'&&cuOn){const c=cupAt(cu);g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.roundRect(c.x-42,c.y-52,84,94,16);g.stroke();}
   if(st==='pick'){for(const c of C){g.globalAlpha=.55+Math.sin(time*5+c.s)*.25;g.fillStyle='#ffe6b8';g.font='900 22px Arial';g.textAlign='center';g.fillText('?',c.x,c.y-52+Math.sin(time*5+c.s)*3);g.globalAlpha=1;}}
   for(const f of fx){g.globalAlpha=PK.clamp(f.l*1.6,0,1);g.fillStyle=f.c;g.beginPath();g.arc(f.x,f.y,4,0,7);g.fill();}g.globalAlpha=1;
   for(let i=0;i<3;i++){g.globalAlpha=i<lives?1:.25;chick(g,150+i*45,ty-38,.62,time);}g.globalAlpha=1;PK.grain(g,W,H,.04);
