@@ -21,16 +21,23 @@
 <script>
 // BUBBLE — シャボン玉。押している間ふくらみ、離すと飛ぶ。大きいほど低い音。触ると割れて歌い、玉どうしがぶつかると鳴る。
 //   勝ち負けなし。大きくすると中に小さな生き物が入ることがあり、割ると落下傘でおりてくる。2本以上の指でも、鍵16個でも。
+//   本体: 16鍵 = 空の 4×4 の場所。飛んでいる玉のいる鍵が (大きい玉から) 浮き、玉が流れると浮きも隣へ移る。押すと割れる。何もない鍵を押し続けるとふくらみ、指を押し返す。割れる手前で震えるので、そこで離すといちばん大きい玉になる。
+//     となり合う2つの鍵を両手で一緒にふくらませて、ほぼ同時に離すと、1つの大きな玉になる。
 const $=PK.$,db=PK.store('ponkey_bubble_v01'),S=db.get({n:0});if(!Number.isInteger(S.n)||S.n<0)S.n=0;
 const N=PK.scale(48,[0,2,4,7,9]),R=Math.random,MAX=22,COL=['#ff9fb8','#ffd27a','#8fe0c0','#8fc4ff','#c9a8ff'],ANI=['cat','frog','chick','fish','bear'];
 let bs=[],blow=new Map(),bits=[],dn=[],t=0,wind=0,V={w:390,h:700,top:100,bottom:640},met=new Set((Array.isArray(S.a)?S.a:[]).filter(a=>ANI.includes(a))),cl=0;
 const deg=r=>Math.round(PK.clamp(1-(r-12)/62,0,1)*14),pit=r=>N(deg(r)+1);
+// 本体
+const isD=id=>String(id)[0]==='d';const lk=new Float64Array(16);let jo=null;      // jo = さっき離した玉 (両手で1つにするため)
+function lift(k){for(const[id,b]of blow)if(isD(id)&&b.k===k)return 2;if(performance.now()-lk[k]<170)return 0;const q=bs.filter(b=>cell(b)===k);return q.length?1+Math.min(.45,Math.max(...q.map(b=>b.r))/180):0;}
+function pair(b){const a=jo,n=performance.now();jo={b,k:b.k,at:n};if(!a||n-a.at>220||!bs.includes(a.b)||Math.abs((a.k&3)-(b.k&3))+Math.abs((a.k>>2)-(b.k>>2))!==1)return;jo=null;bs.splice(bs.indexOf(a.b),1);b.x=(a.b.x+b.x)/2;b.y=(a.b.y+b.y)/2;b.r=Math.min(74,Math.hypot(a.b.r,b.r));b.a=b.a||a.b.a||(b.r>=44?ANI[R()*5|0]:null);b.sq=1.5;[0,4].forEach((d,i)=>PK.sound('glass',pit(b.r)+12+d,{vel:.2,at:n+60+i*70}));}
 function press(o){const x=o.x==null?V.w*(.14+(o.k%4)*.24):o.x,y=o.y==null?V.top+(V.bottom-V.top)*(.16+(o.k>>2)*.23):o.y;
-  if(o.x!=null||o.k!=null){let hit=null;for(const b of bs)if(Math.hypot(b.x-x,b.y-y)<b.r+(o.k!=null?26:9))hit=b;if(hit){pop(hit,1);return;}}
-  if(blow.size>=4)return;blow.set(o.id,{x,y,r:9,t0:t,c:R()*5|0,a:R()<.55?ANI[R()*5|0]:null,w:R()*6,n:0});PK.sound('hush',0,{vel:.25,dur:.2});}
+  if(isD(o.id)){lk[o.k]=performance.now();const q=bs.filter(b=>cell(b)===o.k).sort((a,b)=>b.r-a.r)[0];if(q){pop(q,1);return;}}
+  else if(o.x!=null||o.k!=null){let hit=null;for(const b of bs)if(Math.hypot(b.x-x,b.y-y)<b.r+(o.k!=null?26:9))hit=b;if(hit){pop(hit,1);return;}}
+  if(blow.size>=4)return;blow.set(o.id,{k:o.k,x,y,r:9,t0:t,c:R()*5|0,a:R()<.55?ANI[R()*5|0]:null,w:R()*6,n:0});PK.sound('hush',0,{vel:.25,dur:.2});}
 function move(o){const b=blow.get(o.id);if(b&&o.x!=null){b.x+=(o.x-b.x)*.5;b.y+=(o.y-b.y)*.5;}}
-function release(o){const b=blow.get(o.id);if(!b)return;blow.delete(o.id);free(b);}
-function free(b){if(b.r<13)b.r=13;b.vx=(R()-.5)*26;b.vy=-14-R()*14;b.life=16+R()*14;b.sq=1;if(b.r<44)b.a=null;bs.push(b);if(bs.length>MAX)pop(bs[0],.5);PK.sound('soft',pit(b.r),{vel:.30,dur:.35});PK.hit(cell(b),COL[b.c],{vel:.4});}
+function release(o){const b=blow.get(o.id);if(!b)return;blow.delete(o.id);const g=b.a;free(b);if(isD(o.id)){b.a=g;pair(b);if(b.r<44)b.a=null;}}
+function free(b){if(b.r<13)b.r=13;b.vx=(R()-.5)*26;b.vy=-14-R()*14;b.life=16+R()*14;b.sq=1;if(b.r<44)b.a=null;bs.push(b);if(bs.length>MAX)pop(bs[0],.5);PK.sound('soft',pit(b.r),{vel:.30,dur:.35});PK.hit(cell(b),COL[b.c],{vel:.4,strike:!PK.live()});}
 const cell=b=>PK.clamp(b.x/V.w*4|0,0,3)+4*PK.clamp((b.y-V.top)/(V.bottom-V.top)*4|0,0,3);
 function pop(b,vel=1,big){const i=bs.indexOf(b);if(i>=0)bs.splice(i,1);const p=pit(b.r);PK.note(cell(b),'glass',p+12,{vel:.55*vel,color:PK.rgb(COL[b.c])});PK.sound('mallet',p,{vel:.5*vel});if(b.r>48)PK.sound('bass',p-12,{vel:.4*vel});
   const n=8+b.r*.35|0;for(let k=0;k<n;k++){const a=k/n*6.283;bits.push({x:b.x+Math.cos(a)*b.r,y:b.y+Math.sin(a)*b.r,vx:Math.cos(a)*(40+R()*70),vy:Math.sin(a)*(40+R()*70),l:1,c:COL[(b.c+k%2)%5]});}if(bits.length>180)bits.splice(0,60);
@@ -38,7 +45,7 @@ function pop(b,vel=1,big){const i=bs.indexOf(b);if(i>=0)bs.splice(i,1);const p=p
   S.n++;ui();}
 function step(dt){
   t+=dt;wind=Math.sin(t*.23)*9+Math.sin(t*.61)*5;cl-=dt;
-  for(const[id,b]of blow){b.r+=(30-b.r*.24)*dt*(b.r>60?.75:1.15);b.w+=dt;const d=deg(b.r);if(d!==b.d){b.d=d;PK.sound('soft',N(d+1),{vel:.13,dur:.12});}if(b.r>76){blow.delete(id);b.life=1;bs.push(b);pop(b,.8);}}
+  for(const[id,b]of blow){if(isD(id)&&b.r>63&&!b.sh){b.sh=1;PK.shiver(700,60);}b.r+=(30-b.r*.24)*dt*(b.r>60?.75:1.15);b.w+=dt;const d=deg(b.r);if(d!==b.d){b.d=d;PK.sound('soft',N(d+1),{vel:.13,dur:.12});}if(b.r>76){blow.delete(id);b.life=1;bs.push(b);pop(b,.8);}}
   for(const b of bs){b.w+=dt;b.life-=dt;b.sq*=Math.exp(-dt*3);b.vx+=(wind*(30/b.r)-b.vx)*dt*.6;b.vy+=(-13-240/b.r*1.1-b.vy)*dt*.5;b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.x<b.r){b.x=b.r;b.vx=Math.abs(b.vx);}if(b.x>V.w-b.r){b.x=V.w-b.r;b.vx=-Math.abs(b.vx);}if(b.y<V.top-36+b.r){b.y=V.top-36+b.r;b.vy=Math.abs(b.vy)*.3;b.life-=dt*2;}}
   for(let i=0;i<bs.length;i++)for(let j=i+1;j<bs.length;j++){const a=bs[i],b=bs[j],dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy)||1,m=a.r+b.r-d;if(m>0){const nx=dx/d,ny=dy/d,ma=a.r*a.r,mb=b.r*b.r,s=ma+mb;a.x-=nx*m*mb/s;a.y-=ny*m*mb/s;b.x+=nx*m*ma/s;b.y+=ny*m*ma/s;const v=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(v<0){a.vx+=nx*v*1.5*mb/s;a.vy+=ny*v*1.5*mb/s;b.vx-=nx*v*1.5*ma/s;b.vy-=ny*v*1.5*ma/s;if(v<-5&&cl<=0){cl=.13;a.sq=b.sq=1;PK.sound('glass',pit(a.r)+12,{vel:.14});PK.sound('glass',pit(b.r)+12,{vel:.14,at:performance.now()+60});}}}}
   const old=bs.find(b=>b.life<=0);if(old)pop(old,.42);
@@ -47,7 +54,8 @@ function step(dt){
 }
 const G=PK.game({title:'BUBBLE',palette:['a8d4ea','d8eef5','7fb8d8','ffd27a','234258'],ink:'234258',hint:'Hold to blow a bubble, let go to set it free. <b>Big ones sing low.</b> Touch to pop.',
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b">popped</span></div><button class="txt" id="cl">Pop them all</button></div>`,
-  press,move,release,step,back(){},draw,resize(v){V=v;},stop(){blow.clear();bs=[];PK.cut();},led:k=>PK.rgb(COL[(k+(k>>2))%5]).map(v=>v*.06)});
+  pony:'<b>Raised keys</b> are bubbles: press to pop. Hold an empty key to blow, let go when it trembles.',lift,
+  press,move,release,step,back(){},draw,resize(v){V=v;},stop(){blow.clear();bs=[];PK.cut();},led:k=>{let c=0,m=.05;for(const b of blow.values())if(b.k===k){c=b.c;m=.15+b.r/130;}for(const b of bs)if(cell(b)===k&&b.r/160>m){c=b.c;m=b.r/160;}return m>.05?PK.rgb(COL[c]).map(v=>v*m):PK.rgb(COL[(k+(k>>2))%5]).map(v=>v*.04);}});
 $('cl').onclick=()=>{PK.audio();const l=[...bs].sort((a,b)=>b.r-a.r);l.forEach((b,i)=>setTimeout(()=>{if(bs.includes(b)&&!document.hidden)pop(b,.7);},i*95));};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){blow.clear();PK.cut();db.set({n:S.n,a:[...met]});}});function ui(){$('sc').textContent=S.n;if(S.n%10===0)db.set({n:S.n,a:[...met]});}
 function animal(g,a,s,time){g.save();g.scale(s,s);const c={cat:'#ff9a5c',frog:'#6fbf6a',chick:'#ffd84a',fish:'#ff7a8a',bear:'#a8744f'}[a];g.fillStyle=c;if(a==='cat'){g.beginPath();g.moveTo(-15,-6);g.lineTo(-14,-22);g.lineTo(-3,-14);g.moveTo(15,-6);g.lineTo(14,-22);g.lineTo(3,-14);g.fill();}if(a==='bear'){g.beginPath();g.arc(-12,-12,6,0,7);g.arc(12,-12,6,0,7);g.fill();}if(a==='frog'){g.beginPath();g.arc(-9,-13,7,0,7);g.arc(9,-13,7,0,7);g.fill();}if(a==='fish'){g.beginPath();g.moveTo(13,0);g.lineTo(26,-10+Math.sin(time*7)*3);g.lineTo(26,10+Math.sin(time*7)*3);g.fill();}if(a==='chick'){g.strokeStyle=c;g.lineWidth=3;g.lineCap='round';g.beginPath();g.moveTo(0,-15);g.lineTo(-3,-21);g.moveTo(1,-15);g.lineTo(4,-20);g.stroke();}

@@ -21,6 +21,8 @@
 // BREEZE — 風で鳴る琴 (エオリアンハープ)。指を滑らせると弦をはじける。手を離しても、風が通るたびに鳴る。
 //   段 = 4つの和音、列 = 低い弦 → 高い弦。どう滑らせても和音の中の音しか出ない。
 //   風は左から右へ、ときどき右から左へ。強くするほど何段もまとめて鳴る。弾いた向きへ風も少し引っぱられる。
+//   本体: 風が来る1秒ほど前から、通り道の弦の鍵が風上から順に浮く (張った弦)。風が通ると打たれて落ちる。浮いている間に押さえると風をつかまえた印で、鍵が指を押し返し、離すと弾けて、風が反対がわへ返る。
+//     つかまえるたびに和音が1段上へのび、風が速くなる。のがすと元に戻る。左右に向かい合って2人で風を送り合える。
 const $=PK.$,db=PK.store('ponkey_breeze_v01'),S=db.get({w:35,air:'morning'});S.w=PK.clamp(+S.w||0,0,100);
 // 段の上から順に高い和音。隣の段へ移ると、共通の音を残して少しだけ変わる
 const AIR={morning:{n:'Morning',c:[[69,73,76,80],[64,69,71,76],[57,61,66,69],[50,57,61,66]],p:['bfe3e6','f7d9c0','d9ecd0','f6ecc0','21323f'],k:[[255,190,130],[250,220,130],[140,214,180],[110,190,220]]},
@@ -31,14 +33,25 @@ const amp=new Float32Array(16),dirv=new Float32Array(16);let gusts=[],nextG=0,le
 const pitch=k=>AIR[S.air].c[k>>2][k&3];
 function pluckS(k,vel,at,strike,dir){PK.note(k,'glass',pitch(k),{at,vel:vel*.75,color:AIR[S.air].k[k>>2],strike,glow:.3+vel*.7});PK.sound('pluck',pitch(k),{at,vel:vel*.4});
   const go=()=>{amp[k]=Math.min(1.2,amp[k]+vel);dirv[k]=dir;},w=(at||0)-performance.now();w>4?setTimeout(go,w):go();}
+// 本体: wv = いま来る風 {dir, r 段, at[列] 通る時刻}、gr = つかまえた弦 {k, id}、ral = 続けて返した数
+let wv=null,gr=null,ral=0;
+let LEAD=950;      // 続けて返すほど短くなる
+function lift(k){if(!running)return 0;if(gr)return k===gr.k?2:0;if(!wv||k>>2!==wv.r)return 0;const d=wv.at[k&3]-performance.now();return d>-40&&d<LEAD?1:0;}
+function send(dir,r,sp){const now=performance.now();LEAD=950-35*Math.min(12,ral);wv={dir,r,at:[0,1,2,3].map(c=>now+LEAD+(dir>0?c:3-c)*sp),id:blow,n:0};gusts.push({t0:now+LEAD-sp*.5,dir,y:r+.5,dur:sp*5});if(gusts.length>3)gusts.shift();nextG=now+LEAD+sp*3+(5200-4400*S.w/100)*(.4+Math.random()*.6);}
+setInterval(()=>{const now=performance.now();if(!wv)return;if(wv.id!==blow||!running||!PK.live()||document.hidden){wv=null;gr=null;return;}if(gr)return;
+  for(let i=wv.n;i<4;i++){const c=wv.dir>0?i:3-i,k=wv.r*4+c;if(wv.at[c]>now)break;wv.n=i+1;pluckS(k,.5,0,true,wv.dir);if(i===3){wv=null;ral=0;return;}}},25);
+function grab(k,id){const now=performance.now();if(gr||!wv||k>>2!==wv.r||wv.at[k&3]<now-60||wv.at[k&3]-now>LEAD)return 0;gr={k,id,t:now};lean=wv.dir;PK.sound('soft',pitch(k),{vel:.34,dur:1.1});PK.sound('hush',0,{vel:.2,dur:.7});amp[k]=1;dirv[k]=wv.dir;PK.shiver(220,54);nextG=now+9000;return 1;}
+function release(id){if(!gr||gr.id!==id||!wv)return;const g=gr,dir=-wv.dir;gr=null;ral++;const c=AIR[S.air].c[g.k>>2];pluckS(g.k,.9,0,true,dir);c.forEach((p,i)=>PK.sound('glass',p+(ral>3?12:0),{at:performance.now()+60+i*70,vel:.16}));lean=dir;send(dir,(g.k>>2)?(g.k>>2)-1:3,Math.max(190,(330-190*S.w/100)*(1.35-.05*Math.min(8,ral))));}
 PK.mount({title:'BREEZE',slide:true,palette:AIR[S.air].p,hint:'Slide a finger across the strings. Let go, and the wind keeps playing.',
   foot:`<div class="row"><div class="seg" id="air" role="group" aria-label="Air">${Object.entries(AIR).map(([k,v])=>`<button data-v="${k}">${v.n}</button>`).join('')}</div><button class="pill" id="go">Still</button></div>
   <div><label for="w" style="font-size:12px">Wind</label><input type="range" id="w" min="0" max="100"></div>`,
-  down(k){touched=true;const now=performance.now(),q=now-lastT<400;let v=.62;if(q&&lastK>=0){v=PK.clamp(.95-(now-lastT)/500,.35,.9);const d=(k&3)-(lastK&3);if(d)lean=Math.sign(d);}
-    pluckS(k,v,0,true,lean);lastK=k;lastT=now;nextG=Math.max(nextG,now+1600);},
-  stop(){running=false;blow++;ui();},led:k=>AIR[S.air].k[k>>2].map(v=>v*(.04+.12*Math.min(1,amp[k])))});
+  pony:'<b>Raised strings</b> feel the wind coming. Hold one to catch it, let go to send it back.',lift,
+  up(k,s,c){if(c){gr=null;return;}release(s);},
+  down(k,s){touched=true;if(s[0]==='d'&&grab(k,s))return;const now=performance.now(),q=now-lastT<400;let v=.62;if(q&&lastK>=0){v=PK.clamp(.95-(now-lastT)/500,.35,.9);const d=(k&3)-(lastK&3);if(d)lean=Math.sign(d);}
+    pluckS(k,v,0,true,lean);lastK=k;lastT=now;nextG=Math.max(nextG,now+(s[0]==='d'?500:1600));},
+  stop(){running=false;blow++;wv=gr=null;ral=0;ui();},led:k=>AIR[S.air].k[k>>2].map(v=>v*(.04+.12*Math.min(1,amp[k])+(lift(k)?gr?.6:.3:0)))});
 // 風: ひとかたまりの突風が横切り、通った弦を鳴らす
-function gust(now){
+function gust(now){if(PK.live()){if(!wv&&!gr)send(Math.random()<.75?lean:-lean,Math.random()*4|0,Math.max(220,330-190*S.w/100+Math.random()*120));return;}
   const w=S.w/100,dir=Math.random()<.75?lean:-lean,n=1+(Math.random()*(1+w*2.6)|0),r0=Math.random()*(5-n)|0,sp=330-190*w+Math.random()*120;let t=now+60;
   for(let i=0;i<4;i++){const c=dir>0?i:3-i;for(let r=0;r<n;r++){const k=(r0+r)*4+c;if(Math.random()<.45+.5*w){const v=(.18+.34*w)*(.7+Math.random()*.5),hit=w>.25&&r===0,id=blow;setTimeout(()=>{if(running&&id===blow)pluckS(k,v,0,hit,dir);},t+r*(42+Math.random()*50)-performance.now());}}t+=sp*(.8+Math.random()*.4);}
   gusts.push({t0:now,dir,y:r0+n/2,dur:sp*5});if(gusts.length>3)gusts.shift();

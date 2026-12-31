@@ -20,32 +20,39 @@
 <script>
 // BRUSH — 歯みがきの2分。16本の歯を1本 7.5 秒ずつ = ちょうど2分。口を4か所に分けて、4本 (30秒) ずつ回る。
 //   みがき終わった歯が歌に加わるので、進むほどにぎやかになる。手はふさがっているので、始めたら何も押さなくてよい。
+//   本体: いまみがく歯の鍵が浮いて場所を知らせ、交代の1秒前に震え、すとんと落ちて次の歯が浮く。何も押さなくてもよいが、空いた手で浮いた鍵を押さえると、押し返しながら泡が立つ。
+//     4本終わるごとに、その4つの鍵が4秒だけ一緒に浮く。両手や親子で4つとも押し下げると、ごほうびの和音 (取り合いなし。逃しても歯みがきは進む)。
 //   歯を押すと泡が立って音が鳴る (おまけ)。画面の左 = 鏡で見たときの左。
 const $=PK.$,db=PK.store('ponkey_brush_v01'),S=db.get({min:'2',log:{}});if(!['1','2','3'].includes(String(S.min)))S.min='2';if(!S.log||typeof S.log!=='object'||Array.isArray(S.log))S.log={};
 const ORDER=[0,1,5,4, 2,3,7,6, 8,9,13,12, 10,11,15,14],ZONE=['Top left','Top right','Bottom left','Bottom right'];
 const BPM=128,s16=60000/BPM/4,per=()=>+S.min*8*4;       // 歯1本 = 1分なら2小節 / 2分なら4小節 / 3分なら6小節 (16分音符の数)
-let idx=-1,step=0,done=false,gen=0,wl=null;                // idx = いまみがいている歯 (ORDER の何番目)
+let endT=0,idx=-1,step=0,done=false,gen=0,wl=null;                // idx = いまみがいている歯 (ORDER の何番目)
 const CH=[[60,64,67],[55,59,62],[57,60,64],[53,57,60]],note=PK.scale(60,[0,2,4,7,9]);
 // 節: 2小節の型を3つ。歯が変わるたびに順に使う (段, 16分音符の位置)
 const MEL=[[[2,0],[3,2],[4,4],[4,8],[3,10],[2,12],[5,16],[4,20],[3,22],[2,24]],[[4,0],[4,3],[5,6],[4,8],[2,12],[3,16],[3,19],[4,22],[2,24]],[[5,0],[4,4],[3,8],[2,10],[3,12],[4,16],[5,20],[7,22],[5,24],[4,28]]];
 const COL=[[255,120,120],[255,190,70],[110,210,140],[110,170,255]];
+// 本体: zn = 終わった4本のごほうび {z 場所の番号, m 押した印, end}
+let zn=null,stars=0;
+function lift(k){if(!clk.on||idx<0||idx>15)return 0;const now=performance.now();if(zn&&now<zn.end)return ORDER.indexOf(k)>>2===zn.z&&!(zn.m>>k&1)?1:0;return ORDER[idx]===k&&step%per()>0?2:0;}
+function treat(k){const now=performance.now();if(!zn||now>zn.end||ORDER.indexOf(k)>>2!==zn.z||zn.m>>k&1)return;zn.m|=1<<k;PK.sound('glass',note(4+stars%4),{vel:.3});if(ORDER.slice(zn.z*4,zn.z*4+4).every(j=>zn.m>>j&1)){stars++;zn=null;[0,4,7,12,16].forEach((x,i)=>PK.sound('glass',72+x,{at:now+i*60,vel:.34}));ORDER.forEach(j=>pop[j]=Math.max(pop[j],.7));PK.hint('Four shiny teeth, <b>all together!</b>');}}
 const clk=PK.clock(()=>s16,(n,at)=>{
   const i=Math.floor(n/per()),s=n%per();step=n;
   if(i>=16){if(!done)setTimeout(finish,Math.max(0,at-performance.now()));done=true;return;}
-  if(s===0){const g=gen;setTimeout(()=>{if(g===gen){idx=i;zone();if(i)PK.note(ORDER[i-1],'glass',84+(i%4)*2,{vel:.4,color:[255,255,255]});}},Math.max(0,at-performance.now()));if(i%4===0&&i)[0,4,7,12].forEach((x,j)=>PK.sound('glass',72+x,{at:at+j*70,vel:.4}));}
+  if(s===0){const g=gen;setTimeout(()=>{if(g===gen){idx=i;zone();if(i&&i%4===0&&PK.live())zn={z:(i>>2)-1,m:0,end:performance.now()+4000};if(i)PK.note(ORDER[i-1],'glass',84+(i%4)*2,{vel:.4,color:[255,255,255]});}},Math.max(0,at-performance.now()));if(i%4===0&&i)[0,4,7,12].forEach((x,j)=>PK.sound('glass',72+x,{at:at+j*70,vel:.4}));}
   const bar=(n>>4)%4,c=CH[bar],q=n%16;
   if(q%8===0)PK.sound('kick',0,{at,vel:.5});if(q===4||q===12)PK.sound('snare',0,{at,vel:i<4?.18:.3});if(q%2===0)PK.sound('hat',0,{at,vel:q%4?.3:.18});
   if(q===0||q===6||q===10)PK.sound('bass',c[0]-24,{at,vel:.6});
   if(i>=8&&q%4===2)c.forEach(x=>PK.sound('pluck',x,{at,vel:.22}));
   const m=MEL[(i+(i>>2))%3].find(x=>x[1]===n%32);
-  if(m){const who=i?ORDER[(n*5+m[0])%i]:ORDER[0];PK.note(who,'mallet',note(m[0]),{at,vel:.6,color:COL[i>>2]});if(i>=12)PK.sound('glass',note(m[0])+12,{at,vel:.25});}
+  if(PK.live()&&s===per()-8)setTimeout(()=>{if(clk.on)PK.shiver(850,52+i%4*4);},Math.max(0,at-performance.now()));
+  if(m){const who=i?ORDER[(n*5+m[0])%i]:ORDER[0];PK.note(who,'mallet',note(m[0]),{at,vel:.6,color:COL[i>>2],strike:!PK.live()||i>0&&who!==ORDER[i]&&n%8===0&&!zn});if(i>=12)PK.sound('glass',note(m[0])+12,{at,vel:.25});}
 });
 const base='Two minutes, sixteen teeth. Press Start, then just follow the foam.';
 function zone(){const z=ZONE[idx>>2];PK.hint(`<b>${z}</b>. ${['Small circles, slowly.','Now the insides.','Along the gums.','Last ones, the very back!'][idx%4]}`);}
 const dayKey=(d=new Date())=>`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
 function streak(){let n=0;const d=new Date();if(!S.log[dayKey(d)])d.setDate(d.getDate()-1);while(S.log[dayKey(d)]&&n<9999){n++;d.setDate(d.getDate()-1);}return n;}
 function finish(){
-  clk.stop();idx=16;const k=dayKey();S.log[k]=(S.log[k]|0)+1;const ks=Object.keys(S.log);if(ks.length>800)delete S.log[ks[0]];db.set(S);const g=gen;
+  clk.stop();idx=16;endT=performance.now();const k=dayKey();S.log[k]=(S.log[k]|0)+1;const ks=Object.keys(S.log);if(ks.length>800)delete S.log[ks[0]];db.set(S);const g=gen;
   ORDER.forEach((k,i)=>setTimeout(()=>{if(g===gen)PK.note(k,'glass',note(i%10),{vel:.5,color:COL[i>>2]});},200+i*85));
   setTimeout(()=>{if(g===gen)[60,64,67,72].forEach(x=>PK.sound('soft',x,{vel:.45,dur:1.4}));},1650);
   PK.hint('All sixteen shine! Rinse and smile.');unlock();ui();
@@ -53,12 +60,13 @@ function finish(){
 async function lock(){if(wl&&!wl.released)return;try{const w=await navigator.wakeLock.request('screen');if(clk.on)wl=w;else w.release();}catch(_){}}
 function unlock(){if(wl){wl.release().catch(()=>{});wl=null;}}
 document.addEventListener('visibilitychange',()=>{if(clk.on&&!document.hidden)lock();});
-function start(){gen++;PK.audio();done=false;idx=0;step=0;clk.start(300);zone();lock();ui();}
-function halt(){gen++;clk.stop();done=false;idx=-1;step=0;PK.hint(base);unlock();ui();}
+function start(){zn=null;gen++;PK.audio();done=false;idx=0;step=0;clk.start(300);zone();lock();ui();}
+function halt(){zn=null;gen++;clk.stop();done=false;idx=-1;step=0;PK.hint(base);unlock();ui();}
 PK.mount({title:'BRUSH',palette:['bfe9ee','ffd6d6','d9f2df','fdeeb8','1e3a4a'],hint:base,
   foot:`<div class="row"><span class="big" id="tm"></span><span id="st"></span></div><div class="row"><div class="seg" id="min" role="group" aria-label="Length"><button data-v="1">1 min</button><button data-v="2">2 min</button><button data-v="3">3 min</button></div><button class="pill" id="go">Start</button></div>`,
-  down(k){pop[k]=1;PK.note(k,'mallet',note(PK.degOf(k)%10),{vel:.5,color:[255,255,255]});if(idx<0)start();},
-  stop(){halt();},led:k=>{const o=ORDER.indexOf(k);return o===idx?[70+50*Math.sin(performance.now()/160),90,120]:o<idx?[26,26,24]:null;}});
+  pony:'Press any key to start. Brush the tooth whose <b>key is raised</b>. Four up? Press all four.',lift,
+  down(k,s){pop[k]=1;PK.note(k,'mallet',note(PK.degOf(k)%10),{vel:.5,color:[255,255,255],strike:s[0]!=='d'});if(idx<0||s[0]==='d'&&idx===16&&performance.now()-endT>4000)start();else if(s[0]==='d')treat(k);},
+  stop(){halt();},led:k=>{const o=ORDER.indexOf(k);if(zn&&performance.now()<zn.end&&o>>2===zn.z)return zn.m>>k&1?[200,200,200]:[240,170,40];return o===idx?[70+50*Math.sin(performance.now()/160),90,120]:o<idx?[26,26,24]:null;}});
 $('go').onclick=()=>clk.on?halt():start();
 PK.seg('min',S.min,v=>{S.min=v;db.set(S);halt();});
 function ui(){$('go').textContent=clk.on?'Stop':idx===16?'Again':'Start';const t=S.log[dayKey()]|0,s=streak();$('st').textContent=t?`${t}× today${s>1?` · ${s} days in a row`:''}`:s?`${s} ${s===1?'day':'days'} so far`:'';}
@@ -100,7 +108,7 @@ vec3 paint(vec2 uv,vec2 p){
  return col;
 }`,(dt)=>{const k=idx>=0&&idx<16?ORDER[idx]:-1;
   for(let j=0;j<16;j++){const o=ORDER.indexOf(j),f=o===idx&&clk.on?PK.clamp((step%per())/per(),0,1):0;cl[j]=PK.ease(cl[j],o<idx?1:f*.85,dt,.3);ac[j]=PK.ease(ac[j],j===k&&clk.on?1:0,dt,.12);pop[j]*=Math.exp(-dt/.35);
-    PK.x[j*4]=cl[j];PK.x[j*4+1]=ac[j];PK.x[j*4+2]=j<8?0:1;PK.x[j*4+3]=pop[j];}
+    PK.x[j*4]=cl[j];PK.x[j*4+1]=ac[j];PK.x[j*4+2]=j<8?0:1;PK.x[j*4+3]=PK.live()&&j===k&&PK.isHeld(j)?Math.max(pop[j],1):pop[j];}
   if(k>=0){PK.g[0]=PK.ease(PK.g[0],(k&3)+.72,dt,.12);PK.g[1]=PK.ease(PK.g[1],(k>>2)+.60,dt,.12);}PK.g[3]=PK.ease(PK.g[3],clk.on?1:0,dt,.2);PK.g[2]=0;
   const sec=Math.ceil(PK.clamp(S.min*60-(clk.on?step*s16/1000:idx===16?S.min*60:0),0,999)),t=`${sec/60|0}:${String(sec%60).padStart(2,'0')}`;if($('tm').textContent!==t)$('tm').textContent=t;});
 ui();

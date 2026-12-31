@@ -22,35 +22,47 @@
 // BOWL — 音のボウリング。ピンは10本がそれぞれ別の高さの音を持ち、倒れた順に鳴る。指ではらって投げ、曲げてはらうと球も曲がる。
 //   5フレームで1ゲーム (150点満点)。スペアとストライクの足し方は本物と同じ。
 //   床は実寸の比 (幅105cm・ピンの間30cm・ピンの太さ12cm・球21.6cm) を 1cm = 2.28 にした真上から見た面で計算し、描く時だけ奥行きをつける。
-//   鍵: 列 = 投げる位置 (左→右)、段 = 曲げ方 (上から 左へ大きく・左へ少し・右へ少し・右へ大きく)。
+//   PC の鍵: 列 = 投げる位置 (左→右)、段 = 曲げ方 (上から 左へ大きく・左へ少し・右へ少し・右へ大きく)。
+//   本体: 鍵の並び = ピンの並び (奥から 4本・3本・2本・1本。まんなかの1本は鍵2つぶん)。立っているピンのうち手前の鍵が浮き、押すとねらい、離すと投げる。倒れると打たれて落ちる。
+//     ねらっている鍵は指を押し返し、力がたまった所で震える。その時に離すとまっすぐ行き、早すぎ・遅すぎはそれる。
+//     手前2段の左はし (左手)・右はし (右手) を押さえながら投げると、球がそちらから回りこんで曲がる。
 const $=PK.$,db=PK.store('ponkey_bowl_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,LW=120,PR=13.7,PD=17,BR=24.600,FR=5,R=Math.random,now=()=>performance.now(),Z0=520,PEN=[60,62,64,67,69,72,74,76,79,81],COL=['#ff6f61','#ffa24d','#ffd45e','#c8e05a','#8ed16f','#4fc4c4','#5ab0f0','#7f8cf0','#b58af0','#ff8fb8'];
 let st='aim',P=[],ball=null,drag=null,rolls=[],fr=0,sub=0,fx=[],t=0,wait=0,b0=0,overT=0,bx=0,bump=0,tk=0,cnt=0,run=0,hold=0,cheer=0,P0=[];
 const proj=(x,z)=>{const s=1/(1+z/600);return[195+x*s,-91+571*s,s];};
 function rack(){P=[];for(let r=0,i=0;r<4;r++)for(let c=0;c<=r;c++,i++)P.push({i,x:(c-r/2)*68.5,z:Z0+r*59.3,vx:0,vz:0,d:0,a:0,g:0,out:0,dy:26});}
-function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;rolls=[];fr=sub=0;fx=[];run=0;cheer=0;rack();ball=null;drag=null;bx=0;st='aim';PK.hint('<b>Swipe up</b> to bowl. Curve your swipe to curve the ball.');ui();}
+function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;rolls=[];fr=sub=0;fx=[];run=0;cheer=0;rack();ball=null;drag=null;ch=null;bx=0;st='aim';PK.hint(PK.live()?'Hold a <b>raised pin</b>, let go when it trembles.':'<b>Swipe up</b> to bowl. Curve your swipe to curve the ball.');ui();}
 // 点: rolls はフレームごとの配列
 function score(){let s=0;const all=rolls.flat(),at=rolls.map((_,i)=>rolls.slice(0,i).flat().length);rolls.forEach((f,i)=>{if(i===FR-1){s+=f.reduce((a,b)=>a+b,0);return;}const k=at[i];if(f[0]===10)s+=10+(all[k+1]||0)+(all[k+2]||0);else if(f.length>1&&f[0]+f[1]===10)s+=10+(all[k+2]||0);else s+=f.reduce((a,b)=>a+b,0);});return s;}
 function keep(){const s=score();if(st==='over'&&s>S.best){S.best=s;db.set(S);}}
 function bowl(x,ang,v,hook){if(st!=='aim')return;st='roll';P0=P.map(p=>({...p,dy:0}));ball={x:PK.clamp(x,-LW+BR,LW-BR),z:0,vx:Math.sin(ang)*v,vz:Math.cos(ang)*v,hook,gut:0,r:0,t:0};cnt=0;tk=0;wait=0;PK.listen(true);PK.hint('');PK.sound('wood',45,{vel:.3});}
+let ch=null;      // 本体でねらっている鍵 {id, k, i ピン, t 押してからの秒}
+const off=t=>.034+.19*Math.min(1,Math.max(0,.62-t,t-1.02)/.55);
+const PKEY=[[13,14],[9],[10],[4],[5,6],[7],[0],[1],[2],[3]],KP={},SIDE={8:-1,12:-1,11:1,15:1},sd={};PKEY.forEach((a,i)=>a.forEach(k=>KP[k]=i));
+const front=()=>{const L=P.filter(p=>!p.d),z=Math.min(...L.map(p=>p.z));return L.filter(p=>p.z<z+70).sort((a,b)=>a.z-b.z);};
+function lift(k){if(st!=='aim')return 0;if(ch)return k===ch.k?2:0;const i=KP[k];if(i==null)return 0;const q=front(),j=q.findIndex(p=>p.i===i);return j<0?0:q[j].z===q[0].z?3:1;}
+// ねらったピンへ届く角度。曲がるぶん (投げた後の動きと同じ計算) を先に引いておく
+function aimAt(i,c,e){const x1=[0,-34,34,-68,0,68,-103,-34,34,103][i]+c*18,z1=Z0+[0,59,59,119,119,119,178,178,178,178][i],h=-c*.8,x0=c?c*30:x1*.55,v=c?680:560;let x=0,vx=0;for(let z=0,d=1/120;z<z1-BR;z+=v*d){if(z<Z0-20)vx+=h*d*(z>150?235:30);x+=vx*d;}bowl(x0+(R()-.5)*10,Math.atan2(x1-x0-x,z1-BR)+(R()-.5)*2*e,v,h);}
 function press(o){
+  if(o.id[0]==='d'){if(st==='over'){if(now()-overT>1400)fresh();return;}const c=SIDE[o.k];if(c){sd[o.id]=c;PK.sound('wood',c<0?60:64,{vel:.12});return;}if(st!=='aim'||ch)return;drag=null;const i=KP[o.k];if(P.some(p=>p.i===i&&!p.d)){ch={id:o.id,k:o.k,i,t:0};PK.listen(true);PK.sound('wood',48,{vel:.12});}else PK.sound('wood',50,{vel:.08});return;}
   if(st==='over'){if(now()-overT>1400)fresh();return;}if(st!=='aim'&&!(st==='set'&&o.x!=null))return;
   if(o.x==null){drag=null;if(o.id==='left'||o.id==='right'){bx=PK.clamp(bx+(o.id==='left'?-18:18),-90,90);PK.sound('wood',66,{vel:.12});return;}
     if(o.id==='space'){bowl(bx+(R()-.5)*8,(R()-.5)*.02,560,0);return;}
     const c=o.k&3,h=[-1,-.45,.45,1][o.k>>2],x=[-72,-24,24,72][c];bowl(x+(R()-.5)*10,-x/620-h*.085+(R()-.5)*.03,560,h);return;}
   drag={id:o.id,x:o.x,y:o.y,t:now(),tr:[[o.x,o.y,now()]],ox:bx};}
 function move(o){const d=drag;if(!d||d.id!==o.id||o.x==null)return;d.tr.push([o.x,o.y,now()]);if(d.tr.length>90)d.tr.splice(1,1);if(d.y-o.y<26)bx=PK.clamp(d.ox+(o.x-d.x),-LW+BR,LW-BR);}
-function release(o){const d=drag;if(!d||d.id!==o.id)return;drag=null;if(o.cancel||st!=='aim'&&st!=='set')return;const e=o.x!=null?[o.x,o.y,now()]:d.tr[d.tr.length-1];
+function release(o){if(ch&&ch.id===o.id){const q=ch;ch=null;if(!o.cancel&&st==='aim')aimAt(q.i,PK.clamp(Object.values(sd).reduce((a,b)=>a+b,0),-1,1),off(q.t));return;}delete sd[o.id];const d=drag;if(!d||d.id!==o.id)return;drag=null;if(o.cancel||st!=='aim'&&st!=='set')return;const e=o.x!=null?[o.x,o.y,now()]:d.tr[d.tr.length-1];
   // はらい始め = 上へ動きだした点
   let s=0;for(let i=1;i<d.tr.length;i++)if(d.tr[i][1]>=d.tr[s][1]-2)s=i;const a=d.tr[Math.min(s,d.tr.length-1)],b=d.y-e[1]>60&&a[1]-e[1]<60?d.tr[0]:a,dx=e[0]-b[0],dy=b[1]-e[1];if(dy<55){PK.hint('Swipe <b>up</b> the lane, a bit longer.');return;}
   const l=Math.hypot(dx,dy);let bow=0;for(const q of d.tr){const u=((q[0]-b[0])*dx-(q[1]-b[1])*dy)/(l*l);if(u<=0||u>=1)continue;const k=((q[0]-b[0])*dy+(q[1]-b[1])*dx)/l;if(Math.abs(k)>Math.abs(bow))bow=k;}
   const hook=PK.clamp(-bow/l*5,-1.2,1.2),ms=Math.max(40,e[2]-b[2]),v=PK.clamp(330+l/ms*230,400,720);if(st==='set'){st='aim';for(const p of P)p.dy=0;}bowl(bx,PK.clamp(Math.atan2(dx,dy)*.42-(Math.abs(hook)>.12?hook*.085:0),-.3,.3),v,Math.abs(hook)>.12?hook:0);}
 // 止められたら、投げる前に戻す (それまでの点は残す)
-function halt(){PK.cut();PK.listen(false);drag=null;if(st==='roll'){P=P0;ball=null;fx=[];cnt=0;st='aim';}if(st==='aim'&&rolls.length)PK.hint('Your ball.');}
-function knock(p,v){if(p.d)return;p.d=1;p.g=1;cnt++;const k=PEN[p.i];PK.note((p.i*3+2)%16,p.i<3?'mallet':p.i<7?'glass':'pluck',k,{vel:PK.clamp(.2+v/1600,.2,.4),color:PK.rgb(COL[p.i])});if(cnt===1)PK.sound('box',40,{vel:.34});else PK.sound('wood',55+p.i*2,{vel:.13});const q=proj(p.x,p.z);fx.push({x:q[0],y:q[1]-30,vx:(R()-.5)*90,vy:-60-R()*60,l:.8,c:COL[p.i],n:1});}
+function halt(){ch=null;PK.cut();PK.listen(false);drag=null;if(st==='roll'){P=P0;ball=null;fx=[];cnt=0;st='aim';}if(st==='aim'&&rolls.length)PK.hint('Your ball.');}
+function knock(p,v){if(p.d)return;p.d=1;p.g=1;cnt++;const k=PEN[p.i];PK.note(PK.live()?PKEY[p.i][0]:(p.i*3+2)%16,p.i<3?'mallet':p.i<7?'glass':'pluck',k,{vel:PK.clamp(.2+v/1600,.2,.4),color:PK.rgb(COL[p.i])});if(cnt===1)PK.sound('box',40,{vel:.34});else PK.sound('wood',55+p.i*2,{vel:.13});const q=proj(p.x,p.z);fx.push({x:q[0],y:q[1]-30,vx:(R()-.5)*90,vy:-60-R()*60,l:.8,c:COL[p.i],n:1});}
 function hit(a,b,ra,rb,ma,mb,e){const dx=b.x-a.x,dz=b.z-a.z,s=ra+rb,d2=dx*dx+dz*dz;if(d2>=s*s||d2<.01)return 0;const d=Math.sqrt(d2),nx=dx/d,nz=dz/d,rv=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz,o=s-d;a.x-=nx*o*mb/(ma+mb);a.z-=nz*o*mb/(ma+mb);b.x+=nx*o*ma/(ma+mb);b.z+=nz*o*ma/(ma+mb);if(rv<=0)return 0;const j=(1+e)*rv/(1/ma+1/mb);a.vx-=j*nx/ma;a.vz-=j*nz/ma;b.vx+=j*nx/mb;b.vz+=j*nz/mb;return rv;}
 function step(dt){
   t+=dt;cheer=Math.max(0,cheer-dt);bump*=Math.exp(-dt*5);for(const f of fx){f.l-=dt;if(f.s)f.y-=16*dt;else{f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=240*dt;}}fx=fx.filter(f=>f.l>0);for(const p of P){p.g*=Math.exp(-dt*3);if(p.d)p.a=Math.min(1,p.a+dt*5);if(p.dy>0)p.dy=Math.max(0,p.dy-dt*70);}
+  if(ch){const a=ch.t;ch.t+=dt;if(a<.6&&ch.t>=.6){PK.shiver(420,64);PK.sound('bass',43,{vel:.16});}if(st!=='aim')ch=null;}
   if(st==='set'){wait-=dt;if(wait<=0)st='aim';return;}if(st!=='roll')return;
   const b=ball;if(b){b.t+=dt;b.r+=b.vz*dt/BR;if(!b.gut&&b.z<Z0-20)b.vx+=b.hook*dt*(b.z>150?235:30);b.x+=b.vx*dt;b.z+=b.vz*dt;if(!b.gut&&Math.abs(b.x)>LW+2&&b.z<Z0+190){b.gut=Math.sign(b.x);b.vx=0;PK.sound('hush',0,{vel:.35,dur:.5});PK.sound('buzz',40,{vel:.1});}if(b.gut)b.x+=(b.gut*(LW+20)-b.x)*Math.min(1,dt*9);
     if(b.z<Z0-30){const n=Math.floor(b.z/62);if(n>tk){tk=n;PK.sound('bass',36+n,{vel:.16});}}
@@ -68,7 +80,8 @@ function tally(){
   st='set';wait=strike?1.3:.55;ball=null;if(!next&&!re)PK.hint(left===1?'One left.':'');else if(fr===FR-1&&next)PK.hint('<b>Last frame.</b>');else PK.hint('');ui();}
 const G=PK.game({title:'BOWL',palette:['7a3f9a','ffd45e','2a1440','ff8a5a','fff2dc'],ink:'fff2dc',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#3a1a5a');s.addColorStop(1,'#5a2a70');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt();},led:k=>{const p=P.find(p=>(p.i*3+2)%16===k);return p&&!p.d?PK.rgb(COL[p.i]).map(v=>v*.1):p?PK.rgb(COL[p.i]).map(v=>v*p.g*.6):null;}});
+  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#3a1a5a');s.addColorStop(1,'#5a2a70');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt();},pony:'<b>Raised keys</b> are pins. Hold one, let go when it <b>trembles</b>. Front corners curve.',lift,
+  led:k=>{const c=SIDE[k];if(c)return Object.values(sd).includes(c)?[200,110,60]:st==='aim'?[24,12,6]:null;const p=P.find(p=>p.i===KP[k]);return p?PK.rgb(COL[p.i]).map(v=>v*(p.d?p.g*.6:.14)):null;}});
 $('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();});
 function ui(){const s=score();$('sc').textContent=s;$('b').textContent='best '+Math.max(S.best,st==='over'?s:0);}
 function pin(g,p,time){

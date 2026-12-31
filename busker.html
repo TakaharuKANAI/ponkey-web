@@ -24,7 +24,9 @@
 //   貯まったら下の札で仲間 (MB) を雇う。雇った仲間は自分で稼ぎ、鳴っている曲に自分の楽器が1つ重なる。同じ仲間を 10・25・50・100 人にすると、その稼ぎが2倍ずつ。
 //   稼いだ合計で会場が変わる (PLC)。月まで行くと「New tour」= 最初からやり直す代わりに、稼ぎがずっと +100% (星)。
 //   閉じている間も半分の速さで稼ぐ (8時間ぶんまで)。3分触らないと楽団は音を休む (稼ぎは続く)。鍵盤を打つのは自分が触った時だけ。
-//   鍵: 上2段 = 演奏、下2段 = 仲間 (左から、上の段から。雇えると光る)。Space = 演奏 (札を選んでいれば雇う)、矢印 = 札を選ぶ。
+//   本体: 上2段 = 仲間の席 (舞台の並び。奥 = うさぎ・きつね・ふくろう・くま、手前 = ねずみ・ねこ・あひる・かえる)、下2段 = 自分。
+//     雇えるようになった仲間の席は浮いて待つ (押すと雇う)。2小節ごとに、雇った仲間ひとりに見せ場が回り、その席が1拍前に浮く。拍で押し、押し返す鍵が震えて落ちるまで (2拍) 押し続けると大きな投げ銭。もう片方の手は下で弾き続ける。
+//   PC の鍵: 上2段 = 演奏、下2段 = 仲間 (左から、上の段から。雇えると光る)。Space = 演奏 (札を選んでいれば雇う)、矢印 = 札を選ぶ。
 const $=PK.$,db=PK.store('ponkey_busker_v01'),S=db.get({c:0,e:0,n:[],s:0,t:0,k:0}),fin=(v,m=0)=>typeof v==='number'&&isFinite(v)&&v>=0?v:m;S.c=fin(S.c);S.e=Math.max(S.c,fin(S.e));S.s=Math.floor(fin(S.s));S.k=Math.floor(fin(S.k));S.t=fin(S.t);S.n=Array.from({length:8},(_,i)=>Math.min(9999,Math.floor(fin(Array.isArray(S.n)?S.n[i]:0))));
 const W=390,H=560,R=Math.random,now=()=>performance.now(),ST=60/102/4,CH=[[48,55,60,64],[45,57,60,64],[53,57,60,65],[43,55,59,62]],
 ME=[67,69,72,74,76,74,72,69,72,69,67,64,67,69,64,62,65,69,72,77,76,72,69,65,67,71,74,79,77,74,71,67],
@@ -37,15 +39,23 @@ const fmt=v=>{if(v<1000)return String(Math.floor(v));let i=-1;while(v>=999.5&&i<
 const save=()=>{S.t=Date.now();db.set(S);},gain=v=>{S.c+=v;S.e+=v;};
 const CX=i=>i&1?292:98,CY=i=>347+(i>>1)*56;
 function wake(){lt=now();if(slp){slp=0;PK.hint('');PK.listen(true);}if(st!=='run'){st='run';PK.listen(true);PK.hint('');}}
-function press(o){const was=st;wake();if(ask){ask=0;PK.hint('');if(o.x!=null)return;}if(was==='hold')return;let b=-1;if(o.x!=null){for(let i=0;i<8;i++)if(Math.abs(o.x-CX(i))<96&&Math.abs(o.y-CY(i))<28)b=i;if(b<0&&o.y>319)return;}
+// 本体の見せ場: so = {i 仲間, t0 始まる時刻 T, h 押した鍵の id, ok 押した時のずれが小さい}
+const SEAT=[4,6,7,5,0,1,2,3],seatOf=i=>SEAT.indexOf(i);const sk=new Float64Array(16);let so=null,sn=0,sl=-1;
+function call(){const b=ST*16,n=Math.floor((T+ST*4)/(b*2));if(n===sn)return;sn=n;const L=[0,1,2,3,4,5,6,7].filter(i=>S.n[i]>0);if(!L.length)return;sl=(sl+1)%L.length;so={i:L[sl],t0:n*b*2,h:null,ok:0,u:0};}
+function solo(){if(!PK.live()||slp){so=null;return;}call();const s=so;if(!s)return;const d=T-s.t0;if(s.h==null){if(d>.28)so=null;return;}
+  if(d>ST*6&&!s.u){s.u=1;PK.shiver(250,62);}if(d>=ST*8){const v=(1+S.s+rate()*.12)*(s.ok?12:6);gain(v);bob[s.i]=1;PK.note(seatOf(s.i),'glass',CH[(sp>>4)&3][2]+24,{vel:.16,color:PK.rgb(MB[s.i][4])});fx.push({x:XY[s.i][0],y:XY[s.i][1]-30,vy:-40,l:1.2,s:'+'+fmt(v),c:'#ffe27a'});for(let j=0;j<6;j++)coin(XY[s.i][0]+(R()-.5)*80,318);so=null;ui();}}
+function lift(k){if(st!=='run'||slp||k>7)return 0;const i=SEAT[k];if(so){if(so.i===i)return so.h!=null?2:3;}return now()-sk[k]>170&&i<vis()&&S.c>=cost(i)&&(!so||so.h==null)?1:0;}
+function seat(o){sk[o.k]=now();const i=SEAT[o.k];if(so&&so.i===i&&so.h==null){so.h=o.id;so.ok=Math.abs(T-so.t0)<.12;bob[i]=1;PK.sound('soft',CH[(sp>>4)&3][3]+12,{vel:.16,dur:ST*8});PK.sound('pluck',CH[(sp>>4)&3][3]+12,{vel:.12});return;}buy(i);}
+function release(o){if(so&&so.h===o.id){so=null;PK.sound('wood',60,{vel:.08});}}
+function press(o){const was=st;wake();if(o.id[0]==='d'){if(ask){ask=0;PK.hint('');}if(was!=='hold')o.k<8?seat(o):play(o.k);return;}if(ask){ask=0;PK.hint('');if(o.x!=null)return;}if(was==='hold')return;let b=-1;if(o.x!=null){for(let i=0;i<8;i++)if(Math.abs(o.x-CX(i))<96&&Math.abs(o.y-CY(i))<28)b=i;if(b<0&&o.y>319)return;}
   else if(o.id==='left'||o.id==='right'){const L=vis();sel=sel<0?0:(sel+(o.id==='left'?L-1:1))%L;sel_t=6;PK.sound('wood',72,{vel:.05});return;}else if(o.id==='space'){if(sel>=0&&S.c>=cost(sel)){b=sel;}}else if(o.k>7)b=(o.k&7);
   if(b>=0){buy(b);return;}play(o.k!=null&&!/^(space|left|right)$/.test(o.id)?o.k:-1);}
 const vis=()=>{let k=0;while(k<7&&(S.n[k]>0||S.e>=MB[k][2]*.6))k++;return Math.min(8,k+1);};      // 見えている札の数
 function play(k){if(t-lb<.09)return;lb=t;const u=T/(ST*2),d=Math.abs(u-Math.round(u))*ST*2,on=d<.075,slot=Math.round(u),again=slot===ls;ls=slot;if(!again)str=on?str+1:str>>1;S.k=Math.max(S.k,str);const m=1+Math.min(20,str)*.1,v=(1+S.s+rate()*.12)*m*(again?.2:1);      // 同じ8分に2回目 (連打) は少しだけ
-  gain(v);me=1;const n=ME[ni++%32];PK.note(k>=0&&k!==lk?k:PK.keyOf(PK.clamp(((n-60)*.6|0)+(ni&3),0,15)),'pluck',n,{vel:.26,color:on?[255,220,120]:[120,160,190]});if(str>4)PK.sound('glass',n+12,{vel:.05});
-  lk=k;const x=195+(R()-.5)*60;fx.push({x,y:196,vy:-46,l:.9,s:v<.95?'':'+'+fmt(v),c:on?'#ffe27a':'#fff'});for(let i=0;i<Math.min(5,1+str/5);i++)coin(195+(R()-.5)*230,318);if(str===5)PK.hint('On the beat! Keep it going: <b>up to x3</b>.');if(str>5&&str<9)PK.hint('');if(S.e<15&&S.e>=2)PK.hint('Tap <b>with the beat</b> to earn more.');if(S.e>=15&&!S.n[0])PK.hint('You can hire the <b>Mouse</b>. Touch the card.');ui();}
+  gain(v);me=1;const n=ME[ni++%32];PK.note(k>=0&&k!==lk||PK.live()&&k>=0?k:PK.live()?8+PK.clamp(Math.round((n-62)/2.2),0,7):PK.keyOf(PK.clamp(((n-60)*.6|0)+(ni&3),0,15)),'pluck',n,{vel:.26,strike:!(PK.live()&&k>=0),color:on?[255,220,120]:[120,160,190]});if(str>4)PK.sound('glass',n+12,{vel:.05});
+  lk=k;const x=195+(R()-.5)*60;fx.push({x,y:196,vy:-46,l:.9,s:v<.95?'':'+'+fmt(v),c:on?'#ffe27a':'#fff'});for(let i=0;i<Math.min(5,1+str/5);i++)coin(195+(R()-.5)*230,318);if(str===5)PK.hint('On the beat! Keep it going: <b>up to x3</b>.');if(str>5&&str<9)PK.hint('');if(S.e<15&&S.e>=2)PK.hint('Tap <b>with the beat</b> to earn more.');if(S.e>=15&&!S.n[0])PK.hint('You can hire the <b>Mouse</b>. '+(PK.live()?'Press the raised key.':'Touch the card.'));ui();}
 function coin(x,y){fx.push({x,y,vx:(195-x)*1.1,vy:-190-R()*60,g:420,l:.8,co:1});}
-function buy(i){if(i>=vis())return;const c=cost(i);if(S.c<c){flash[i]=-1;PK.sound('wood',50,{vel:.08});return;}const a=mul(S.n[i]);S.c-=c;S.n[i]++;flash[i]=1;bob[i]=1;save();[0,4,7].forEach((d,j)=>PK.sound('glass',72+d,{vel:.11,at:now()+j*70}));PK.note(8+i,'mallet',60+[0,2,4,7,9,12,14,16][i],{vel:.2,color:PK.rgb(MB[i][4])});
+function buy(i){if(i>=vis())return;const c=cost(i);if(S.c<c){flash[i]=-1;PK.sound('wood',50,{vel:.08});return;}const a=mul(S.n[i]);S.c-=c;S.n[i]++;flash[i]=1;bob[i]=1;save();[0,4,7].forEach((d,j)=>PK.sound('glass',72+d,{vel:.11,at:now()+j*70}));PK.note(PK.live()?seatOf(i):8+i,'mallet',60+[0,2,4,7,9,12,14,16][i],{vel:.2,color:PK.rgb(MB[i][4])});
   if(S.n[i]===1){PK.hint('<b>'+MB[i][0]+'</b> joins on '+MB[i][1]+'!'+(i<1?' They earn by themselves.':''));nw=4;for(let j=0;j<14;j++)fx.push({x:XY[i][0],y:XY[i][1]-10,vx:(R()-.5)*170,vy:-60-R()*90,g:240,l:.9,c:MB[i][4]});}else if(mul(S.n[i])>a){PK.hint(MB[i][0]+' x'+S.n[i]+': earns <b>double</b> from now on!');nw=4;}ui();}
 function beat(s){const b=(s>>4)&3,q=s&15,c=CH[b],N=S.n,h=(i,...a)=>{bob[i]=1;PK.sound(...a);},v=1-Math.min(.4,N.filter(n=>n>0).length*.05);
   if(N[0]&&q%2===0)h(0,'hat',0,{vel:(q%4?.07:.045)*v});if(N[1]){if(q===0||q===8||(N[1]>9&&q===10))h(1,'kick',0,{vel:.2*v});if(q===4||q===12)h(1,'snare',0,{vel:.09*v});}
@@ -56,12 +66,13 @@ function step(dt){t+=dt;for(let i=0;i<8;i++){bob[i]*=Math.exp(-dt*8);flash[i]*=M
   if(!slp&&now()-lt>180000){slp=1;PK.cut();PK.listen(false);PK.hint('The band is having a rest. It still earns. Touch to wake it.');}
   gain(rate()*dt);const p=plc;plc=place();if(plc<p)plc=plc;else if(plc!==p){PK.hint('Now playing at <b>'+PLC[plc][1]+'</b>!'+(plc>3?' New tour is open.':''));nw=6;if(!slp)[0,4,7,12].forEach((d,i)=>PK.note([12,9,6,3][i],'mallet',60+d,{vel:.24,at:now()+i*110,color:[255,220,130]}));for(let i=0;i<40;i++)fx.push({x:R()*390,y:-R()*120,vx:(R()-.5)*30,vy:70+R()*60,l:3,c:MB[i&7][4]});ui();}
   sv+=dt;if(sv>5){sv=0;save();}shown-=dt;if(shown<0){shown=.15;ui();}if(ask&&now()-ask>9000){ask=0;PK.hint('');}if(sel>=0&&(sel_t-=dt)<0)sel=-1;if(nw>0&&(nw-=dt)<=0&&!slp)PK.hint('');if(t-lb>2)str=0;
-  T+=dt;if(slp){sp=Math.ceil(T/ST);return;}if(T-sp*ST>.4)sp=Math.ceil(T/ST);while(T>=sp*ST){beat(sp);sp++;}}
-function halt(s){ask=0;PK.cut();PK.listen(false);if(st==='run'){st='hold';PK.hint(s);}save();}
+  T+=dt;solo();if(slp){sp=Math.ceil(T/ST);return;}if(T-sp*ST>.4)sp=Math.ceil(T/ST);while(T>=sp*ST){beat(sp);sp++;}}
+function halt(s){ask=0;so=null;PK.cut();PK.listen(false);if(st==='run'){st='hold';PK.hint(s);}save();}
 function away(){const s=S.t?PK.clamp((Date.now()-S.t)/1000,0,28800):0,v=rate()*s*.5;S.t=Date.now();if(v>0&&s>0)gain(v);if(s>60&&v>=1){PK.hint('While you were away the band earned <b>'+fmt(v)+'</b>.');return 1;}}
 const G=PK.game({title:'BUSKER',palette:['2f5a6a','ffe27a','14222e','ff8a5a','fff4e0'],ink:'fff4e0',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc" style="white-space:nowrap">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">New tour</button></div>`,
-  press,step,back(g,v){const c=[['#3a6a7a','#e8a070'],['#5ab0c8','#c8e8a0'],['#5a2438','#a84a4a'],['#1a2a5a','#4a5ab0'],['#0a0c20','#2a2a50']][place()],s=g.createLinearGradient(0,0,0,v.H*.6);s.addColorStop(0,c[0]);s.addColorStop(1,c[1]);g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led:k=>{if(st!=='run'||slp)return null;if(k<8){const u=1-(T/(ST*4))%1;return[255,190,90].map(v=>v*(.04+.16*u*u));}const i=k&7;return i<vis()&&S.c>=cost(i)?[40,120,60]:null;}});
+  pony:'Play on the lower half. A <b>raised key</b> above is a friend: hold it until it drops.',lift,release,
+  press,step,back(g,v){const c=[['#3a6a7a','#e8a070'],['#5ab0c8','#c8e8a0'],['#5a2438','#a84a4a'],['#1a2a5a','#4a5ab0'],['#0a0c20','#2a2a50']][place()],s=g.createLinearGradient(0,0,0,v.H*.6);s.addColorStop(0,c[0]);s.addColorStop(1,c[1]);g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led:k=>{if(st!=='run'||slp)return null;if(k>7){const u=1-(T/(ST*4))%1;return[255,190,90].map(v=>v*(.04+.16*u*u));}const i=SEAT[k];if(so&&so.i===i)return PK.rgb(MB[i][4]).map(v=>v*.6);return i<vis()&&S.c>=cost(i)?[30,130,50]:S.n[i]?PK.rgb(MB[i][4]).map(v=>v*(.05+.12*bob[i])):null;}});
 $('re').onclick=()=>{lt=now();if(place()<4||(ask&&now()-ask<500))return;if(!ask){ask=now();nw=0;PK.hint('Start a new tour? The band goes home, but you earn <b>+100%</b> for ever. Touch New tour again, or the stage to stay.');return;}ask=0;S.s++;S.c=S.e=0;S.n.fill(0);save();PK.hint('Tour '+(S.s+1)+'. Everything earns <b>x'+(S.s+1)+'</b>.');nw=6;ui();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)halt('Paused. Touch to go on.');else away();});
 function ui(){$('sc').textContent=fmt(S.c);const r=rate();$('b').textContent=(r?(r<10?r.toFixed(1):fmt(r))+' a second':'coins');$('re').style.display=place()>3?'':'none';}

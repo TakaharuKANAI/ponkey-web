@@ -19,6 +19,8 @@
 <script src="play.js"></script>
 <script>
 // CATNAP — 16個のクッションのどれか1つの下で、猫が寝ている。順番に1つずつ押して、起こした人の負け。
+//   本体: ときどき、まだ押していない鍵が4つ (猫と、ほか3つ)、寝言のように浮いて沈む。猫のいる鍵は必ずその中にいる。2回に1回ほど、猫だけが最後まで残って小さく震えてから沈む (震えなければ、最後の鍵はただの寝返り)。残りが少ないほど、よく動く。
+//     猫を起こすと、その鍵が指を押し返して震え、まわりの鍵が跳ねる。
 //   押すたびに子守歌 (ブラームス) が1音すすむ。よく見ると、猫のいるクッションだけ、ときどき息をしている。
 const $=PK.$,db=PK.store('ponkey_catnap_v01'),S=db.get({n:2});if(![2,3,4].includes(S.n))S.n=2;
 const SONG=[64,64,67,64,64,67,64,67,72,71,69,69,67,62,64],PC=['#c8374a','#2a62c4','#1f8a56','#8a4fc0'],PR=[[230,60,80],[60,110,240],[40,190,110],[170,90,240]];
@@ -30,8 +32,14 @@ PK.TONES.meow=function(c,t,p,d,v,o){                             // 声の高さ
   s.connect(b);s.connect(b2);b.connect(g);b2.connect(g2);g2.connect(g);o(g,.25);s.start(t);s.stop(t+d+.05);
 };
 let cat=-1,open=0,cnt=0,turn=0,over=false,won=false,gen=0,first=0,busy=0;
+// 本体: 寝返り tw = {ks 浮く鍵, t 始まり, e それぞれの沈む時刻}
+let tw=null,nT=0,wokeT=0;
+function lift(k){const n=performance.now();if(over)return !won&&k===cat&&n-wokeT>200&&n-wokeT<1500?2:0;if(!tw||open>>k&1)return 0;const i=tw.ks.indexOf(k);return i>=0&&n<tw.e[i]?1:0;}
+setInterval(()=>{const n=performance.now();if(over||cat<0||!PK.live()){tw=null;nT=n+3500;return;}
+  if(tw){if(!tw.sh&&n>tw.e[1]+140){tw.sh=1;PK.shiver(260,50);}if(n>Math.max(...tw.e)+100)tw=null;return;}if(n<nT||cnt<1)return;
+  const o=[...Array(16).keys()].filter(k=>k!==cat&&!(open>>k&1)).sort(()=>Math.random()-.5).slice(0,3);tw={ks:[cat,...o],e:[n+1500,...o.map(()=>n+950+Math.random()*250).sort((a,b)=>b-a)],sh:0};if(!o.length)tw.e[1]=n+900;if(Math.random()<.5&&o.length){tw.sh=1;tw.e=tw.ks.map(()=>n+900+Math.random()*600);}nT=n+3800+cnt*-90+Math.random()*2600;},50);
 const dn=new Float32Array(16),up=new Float32Array(16),sq=new Float32Array(16);let breath=0,nextB=4,shake=0;
-function deal(){gen++;PK.cut();cat=Math.random()*16|0;open=0;cnt=0;turn=first%S.n;over=won=false;shake=0;nextB=3+Math.random()*3;PK.hint('A cat is asleep under one of these. Take turns, and do not wake it.');ui();}
+function deal(){tw=null;gen++;PK.cut();cat=Math.random()*16|0;open=0;cnt=0;turn=first%S.n;over=won=false;shake=0;nextB=3+Math.random()*3;PK.hint('A cat is asleep under one of these. Take turns, and do not wake it.');ui();}
 function press(k){
   const now=performance.now();if(now<busy)return;
   if(over){busy=now+500;deal();return;}
@@ -39,14 +47,14 @@ function press(k){
   sq[k]=1;
   if(k===cat){wake(k);return;}
   open|=1<<k;busy=now+260;                                       // 同時に押しても、1人1回
-  PK.note(k,'box',SONG[cnt]+12,{vel:.7,color:PR[turn]});PK.sound('soft',SONG[cnt],{vel:.18,dur:.7});cnt++;
+  PK.note(k,'box',SONG[cnt]+12,{vel:.7,color:PR[turn],strike:!PK.live()});PK.sound('soft',SONG[cnt],{vel:.18,dur:.7});cnt++;
   if(cnt>=8)for(let i=0;i<2;i++)PK.sound('kick',0,{at:now+420+i*230,vel:.10+.02*(cnt-8)});                     // 残りが減ると、心臓の音
   if(cnt===15){over=won=true;busy=now+900;const g=gen;PK.hint('Fifteen down, and the cat <b>never woke</b>. Everybody wins.');setTimeout(()=>{if(g===gen)[0,4,7,12].forEach((s,i)=>PK.sound('glass',76+s,{at:performance.now()+i*110,vel:.25}));},600);ui();return;}
   turn=(turn+1)%S.n;const left=16-cnt;PK.hint(left===2?'Two left. One of them is <b>warm</b>.':left<6?left+' left. Shhh.':left===12?'Look closely. Cats breathe.':left+' left.');ui();
 }
 function wake(k){
-  over=true;gen++;const g=gen,t=performance.now();busy=t+1100;first=turn;shake=1;PK.awake(false);
-  PK.sound('snare',0,{vel:.35});PK.sound('meow',430,{at:t+60,dur:.62,vel:.8});PK.sound('meow',520,{at:t+800,dur:.34,vel:.5});PK.hit(k,[255,70,60],{vel:1});
+  over=true;gen++;const g=gen,t=performance.now();wokeT=t;tw=null;if(PK.live())setTimeout(()=>{if(g===gen)PK.shiver(1100,62);},330);busy=t+1100;first=turn;shake=1;PK.awake(false);
+  PK.sound('snare',0,{vel:.35});PK.sound('meow',430,{at:t+60,dur:.62,vel:.8});PK.sound('meow',520,{at:t+800,dur:.34,vel:.5});PK.hit(k,[255,70,60],{vel:1,strike:!PK.live()});
   const near=[k-4,k+4,k%4?k-1:-1,k%4<3?k+1:-1].filter(j=>j>=0&&j<16);near.forEach((j,i)=>setTimeout(()=>{if(g===gen)PK.hit(j,[255,140,60],{vel:.6});},130+i*70));
   PK.hint('<b>Player '+(turn+1)+'</b> woke the cat.');ui();
 }
@@ -54,6 +62,7 @@ PK.mount({title:'CATNAP',palette:['eabbb2','dda399','f3d2c6','cf9088','4a2230'],
   foot:`<style>#who{font:900 30px/1 Arial,sans-serif;letter-spacing:-1.2px;transition:color .2s}</style>
   <div class="row"><div><div id="who"></div><div id="lb" style="font-size:11px;margin-top:5px"></div></div><button class="pill" id="go" style="background:#3e1c28;color:#ffeae2">New game</button></div>
   <div class="row" style="margin-top:6px"><div class="seg" id="n" role="group" aria-label="Players"><button data-v="2">2 players</button><button data-v="3">3</button><button data-v="4">4</button></div></div>`,
+  pony:'Take turns pressing one cushion. Watch them <b>rise</b>: a last one that trembles is the cat.',lift,
   down:press,stop(){deal();},led(k){if(over&&up[k]>.3)return[120,20,10];if(open>>k&1)return[0,0,0];const b=k===cat?breath*10:0;return PR[turn].map(v=>v/11+b|0);}});
 PK.seg('n',S.n,v=>{S.n=+v;db.set(S);first=0;deal();});
 $('go').onclick=()=>{PK.audio();deal();};
