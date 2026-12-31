@@ -24,7 +24,7 @@
 //   立てておけるのは CAP 個まで (指を先に置いておけば、空いたぶんから追いかけて並ぶ)。ベルのそばで倒すと +10。カップには立てられない。
 //   立っている牌を横切ると、そこへ近道して倒れてくる (輪になったぶんを失う)。1曲通すと、速くなって次の曲へ。
 //   本体 (と PC の 1〜V のキー): 16鍵 = 机を 4×4 に分けた場所。鍵を1つ押すとそこに最初の牌、となりの鍵 (斜めも) を押すたびに道がのびる。3つ先まで押しておける。
-//   浮いている鍵 = 牌が立っている所 (踏むと輪が消える)。倒れる波が来ると、その鍵が落ちて曲を打つ。白い光 = 道の先。追いつかれそうになると道の先の鍵が震える。金色 = ベル、赤 = カップ。
+//   青い光 = 牌が立っている所 (踏むと輪が消える)。そのうち波が近い鍵から4つまでが浮く。倒れる波が来ると、その鍵が落ちて曲を打つ。白い光 = 道の先。追いつかれそうになると道の先の鍵が震える。金色 = ベル、赤 = カップ。
 const $=PK.$,db=PK.store('ponkey_domino_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const seq=s=>s.trim().split(/\s+/).flatMap(x=>{const[p,n]=x.split(':');return[+p,...Array((+n||2)-1).fill(0)];});     // 高さ:長さ (8分いくつ。省くと2)
 const SONGS=[{n:'Ode to Joy',ms:150,m:seq('64 64 65 67 67 65 64 62 60 60 62 64 64:3 62:1 62:4 64 64 65 67 67 65 64 62 60 60 62 64 62:3 60:1 60:4'),r:[48,43,48,43,48,43,48,48]},
@@ -95,7 +95,7 @@ function clear(){const c=spot(27);if(c&&cups.length<5)cups.push({...c,c:HUE[(si*
 function lose(now){st='over';overT=now;dragId=null;PK.listen(false);PK.sound('buzz',45,{vel:.4});const rec=notes>S.best;if(rec){S.best=notes;db.set(S);}PK.hint('It caught you. <b>'+notes+' points</b>.'+(rec?' Your best yet.':'')+' Touch to draw again.');ui();}
 const G=PK.game({title:'DOMINO',palette:['f3e6cf','e9d5b4','fff7e6','d9bd94','3a2418'],ink:'3a2418',hint:'',
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><span id="sn" style="font-size:12px;font-weight:700;text-align:right"></span></div>`,
-  pony:'Press a key, then keys <b>next to it</b>. Raised keys are standing dominoes: keep off.',lift,led:lamp,
+  pony:'Press a key, then keys <b>next to it</b>. Keep off raised or <b>blue</b> keys: dominoes.',lift,led:lamp,
   press,move,release,frame,draw,stop(){PK.cut();fresh();},resize(v){W=v.w;H=v.h;TOP=v.top+16;BOT=v.bottom-10;}});
 function ui(){$('sc').textContent=notes;$('b').textContent='points  best '+S.best;$('sn').textContent=Q().n;}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){PK.cut();lose(performance.now());}});

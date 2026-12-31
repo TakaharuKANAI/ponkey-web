@@ -24,7 +24,8 @@
 //   音は必ず「左 (同じ列なら上) のカップ → 右のカップ」の順に鳴る。だから、耳でも行き先を追える。
 //   進むとカップが増え (3→6)、速く、回数が多くなり、2組同時や「入れかわるふり」が混ざる。3回まちがえると終わり。
 //   本体: カップのある所の鍵。ひよこのカップだけが浮いて震える → 動くカップは持ち上がって (浮いて) 動き、置かれると落ちる。左が先に上がる。入れかわるふりの時は震えるだけ。2組同時は光の色で組がわかる。
-//   止まったら全部のカップが浮く (5つ以上は光るだけ) ので、ひよこのカップを押し下げる。はずれなら、いた所の鍵が浮いて震える。
+//   指を置いたままの鍵も、そのカップが動く時は指を持ち上げる。混ぜている間に1回だけ、鍵を押してそのカップをのぞける: 手が止まり、ひよこがいれば押し返して震え、いなければ沈んだまま。
+//   止まったら全部のカップが浮く (5つ以上は光るだけ) ので、ひよこのカップを押し下げる。当たりならひよこが指を押し上げて震え、はずれなら、いた所の鍵が浮いて震える。
 const $=PK.$,db=PK.store('ponkey_cups_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,now=()=>performance.now(),R=Math.random,NOTE=[60,64,67,71,74,79],SL={3:[[85,330],[195,330],[305,330]],4:[[62,330],[151,330],[239,330],[328,330]],5:[[85,248],[195,248],[305,248],[140,412],[250,412]],6:[[85,248],[195,248],[305,248],[85,412],[195,412],[305,412]]};
 let st='ready',C=[],m=3,rd=0,won=0,lives=3,bird=0,Q=[],mv=[],t=0,wait=0,fx=[],pick=-1,b0=0,overT=0,lift=0,hop=0,cu=0,cuOn=0,lt=now(),streak=0,paused=0;
@@ -33,14 +34,14 @@ function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;rd=won=0;lives=3;str
 function keep(){if(won>S.best){S.best=won;db.set(S);}}
 function setup(){m=rd<4?3:rd<10?4:rd<17?5:6;const o=NOTE.slice(0,m).sort(()=>R()-.5);C=SL[m].map((p,i)=>({s:i,x:p[0],y:p[1],n:o[i],g:0,up:0,z:0}));bird=R()*m|0;pick=-1;mv=[];cu=m>>1;cuOn=0;}
 const cupAt=s=>C.find(c=>c.s===s),ring=(c,v,at=0)=>{c.g=1;const p=SL[m][c.s];PK.note(key(p),'mallet',c.n,{strike:!PK.live()||st==='reveal',vel:v,at:now()+at,color:PK.rgb('#ffd45e')});},key=p=>PK.clamp(Math.round((p[0]-50)/97),0,3)+4*PK.clamp(Math.round((p[1]-110)/120),0,3);
-let shT=0;
+let shT=0,peek=-1,peekT=0,peeked=0;      // peek = のぞいている鍵
 function raise(k){if(paused||st==='over'||st==='ready')return 0;const c=C.find(c=>key(SL[m][c.s])===k);if(!c)return 0;
-  if(st==='show')return c===C[bird]&&wait>.3?1:0;if(st==='mix'){for(const q of mv){const l=SL[m][q.a][0]<SL[m][q.b][0]||SL[m][q.a][0]===SL[m][q.b][0]&&SL[m][q.a][1]<SL[m][q.b][1]?q.a:q.b;for(const s of[q.a,q.b])if(key(SL[m][s])===k)return q.u<.9&&(s===l||q.u>.22)?1:0;}return 0;}
-  if(st==='pick')return m<5?1:0;return st==='reveal'&&pick!==bird&&wait<1.5&&c===C[bird]?1:0;}
-function feel(){if(!PK.live()||t<shT)return;if(st==='show'&&wait<1.05&&wait>.3||st==='mix'&&mv.some(q=>q.f)||st==='reveal'&&pick!==bird&&wait<1.4){shT=t+.24;PK.shiver(220,st==='mix'?52:66);}}
+  if(peekT>0)return k===peek&&c===C[bird]?2:0;if(st==='show')return c===C[bird]&&wait>.3?1:0;if(st==='mix'){for(const q of mv){const l=SL[m][q.a][0]<SL[m][q.b][0]||SL[m][q.a][0]===SL[m][q.b][0]&&SL[m][q.a][1]<SL[m][q.b][1]?q.a:q.b;for(const s of[q.a,q.b])if(key(SL[m][s])===k)return q.u<.9&&(s===l||q.u>.22)?2:0;}return 0;}
+  if(st==='pick')return m<5?1:0;return st==='reveal'&&c===C[bird]?pick===bird?2:wait<1.5?1:0:0;}
+function feel(){if(!PK.live()||t<shT)return;if(st==='show'&&wait<1.05&&wait>.3||st==='mix'&&(mv.some(q=>q.f)||peekT>0&&peekT<.62)||st==='reveal'&&(pick===bird||wait<1.4)){shT=t+.24;PK.shiver(220,st==='mix'?52:66);}}
 function lamp(k){const on=PK.rgb('#ffb84a');if(st==='mix'&&mv.length){for(let i=0;i<mv.length;i++)for(const s of[mv[i].a,mv[i].b])if(key(SL[m][s])===k)return i?[40,90,220]:on.map(v=>v*.8);}
   let r=null;for(const c of C){const p=SL[m][c.s];if(key(p)===k)r=on.map(v=>v*(st==='pick'?.4:.05+c.g*.5));}return r;}
-function round(){st='show';lift=1;wait=1.25;PK.listen(true);const c=C[bird];ring(c,.32,150);PK.sound('glass',c.n+12,{vel:.2,at:now()+330});PK.sound('glass',c.n+12,{vel:.16,at:now()+470});
+function round(){peek=-1;peekT=peeked=0;st='show';lift=1;wait=1.25;PK.listen(true);const c=C[bird];ring(c,.32,150);PK.sound('glass',c.n+12,{vel:.2,at:now()+330});PK.sound('glass',c.n+12,{vel:.16,at:now()+470});
   // 入れかえの並びを先に決める
   Q=[];let last='';const k=count();for(let i=0;i<k;i++){let a,b,s;do{a=R()*m|0;b=R()*m|0;s=Math.min(a,b)+'-'+Math.max(a,b);}while(a===b||s===last&&R()<.8);last=s;const e={p:[[a,b]],f:rd>6&&R()<.16};if(!e.f&&m>3&&rd>8&&R()<.3){const F=[...Array(m).keys()].filter(x=>x!==a&&x!==b).sort(()=>R()-.5);e.p.push([F[0],F[1]]);}Q.push(e);}
   PK.hint(rd===0?'Remember its <b>sound</b> too.':rd===1?'Each swap rings the <b>left cup first</b>.':rd===4?'<b>Four</b> cups.':rd===7?'Some swaps are only <b>pretend</b>.':rd===10?'<b>Five</b> cups, two rows.':rd===17?'<b>Six</b> cups.':'');ui();}
@@ -49,7 +50,7 @@ function go(){const e=Q.shift();if(!e){st='pick';wait=0;PK.hint(rd<2?'Where is t
   // 音は左から順に: 行き先のカップを左→右で鳴らす
   const L=e.p.flat().map(s=>[s,cupAt(s)]).sort((p,q)=>SL[m][p[0]][0]-SL[m][q[0]][0]||SL[m][p[0]][1]-SL[m][q[0]][1]);L.forEach(([,c],i)=>ring(c,.26,i*Math.min(150,T*1000/L.length*.7)));PK.sound('hush',0,{vel:.09,dur:T*.7});}
 function press(o){lt=now();
-  if(st==='over'){if(now()-overT>1300)fresh();return;}if(paused){paused=0;PK.hint('');PK.listen(true);return;}if(st==='ready'){round();return;}if(st!=='pick')return;
+  if(st==='over'){if(now()-overT>1300)fresh();return;}if(paused){paused=0;PK.hint('');PK.listen(true);return;}if(st==='ready'){round();return;}if(st==='mix'&&String(o.id)[0]==='d'&&!peeked&&PK.live()&&C.some(c=>key(SL[m][c.s])===o.k)){peeked=1;peek=o.k;return;}if(st!=='pick')return;
   let c=null;if(/^(space|left|right)$/.test(o.id)){if(o.id==='space')c=cupAt(cu);else{if(cuOn)cu=(cu+(o.id==='left'?m-1:1))%m;cuOn=1;PK.sound('wood',64,{vel:.12});return;}}else{const x=o.x!=null?o.x:50+(o.k&3)*97,y=o.x!=null?o.y+4:110+(o.k>>2)*120;let q=o.x!=null?72:1e9;for(const e of C){const d=Math.hypot(e.x-x,(e.y-y)*.8);if(d<q){q=d;c=e;}}}
   if(!c)return;pick=C.indexOf(c);const ok=pick===bird;st='reveal';wait=ok?1.25:2;lift=0;c.up=1;ring(c,.34);
   if(ok){won++;streak++;hop=1;keep();[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{vel:.18,at:now()+180+i*75}));for(let i=0;i<18;i++)fx.push({x:c.x,y:c.y-10,vx:(R()-.5)*200,vy:-70-R()*150,l:1,c:['#ffe08a','#fff','#ff9f7a'][i%3]});PK.hint(streak>4&&streak%5===0?'<b>'+streak+' in a row!</b>':'<b>There!</b>');}
@@ -59,12 +60,12 @@ function step(dt){
   if(paused||st==='over')return;feel();if((st==='pick'||st==='ready')&&now()-lt>60000)PK.listen(false);
   if(st==='show'){wait-=dt;C[bird].up+=((wait>.4?1:0)-C[bird].up)*Math.min(1,dt*13);if(wait<=0){C[bird].up=0;st='mix';wait=.18;}}
   else if(st==='mix'){if(mv.length){let on=0;for(const q of mv){q.u=Math.min(1,q.u+dt/q.T);const e=q.u<.5?2*q.u*q.u:1-2*(1-q.u)*(1-q.u),h=q.f?Math.sin(q.u*3.1416)*.36:e,[ax,ay]=SL[m][q.a],[bx,by]=SL[m][q.b],dx=bx-ax,dy=by-ay,l=Math.hypot(dx,dy),b=Math.sin(h*3.1416)*(q.f?20:Math.min(56,24+l*.13))*q.sg,nx=-dy/l,ny=dx/l;q.x.x=ax+dx*h+nx*b;q.x.y=ay+dy*h+ny*b;q.y.x=bx-dx*h-nx*b;q.y.y=by-dy*h-ny*b;if(q.u<1)on=1;}if(!on){for(const c of C){[c.x,c.y]=SL[m][c.s];}mv=[];wait=Math.max(.03,.13-rd*.006);}}
-    else{wait-=dt;if(wait<=0)go();}}
+    else if(peek>=0){if(!peekT){peekT=.8;PK.sound('wood',58,{vel:.14});}peekT-=dt;if(peekT<=0){peek=-1;peekT=0;}}else{wait-=dt;if(wait<=0)go();}}
   else if(st==='reveal'){wait-=dt;const b=C[bird];if(pick!==bird&&wait<1.4)b.up+=(1-b.up)*Math.min(1,dt*10);if(wait<=0){if(lives<=0){st='over';overT=now();keep();PK.listen(false);b.up=1;PK.hint('<b>'+won+'</b> found.'+(won>b0?' Your best yet.':'')+' Touch to play again.');ui();}else{if(pick===bird)rd++;else rd=Math.max(0,rd-1);setup();round();}}}
 }
 const G=PK.game({title:'CUPS',palette:['2f7f88','ffe6b8','143f4c','ff8a5a','fff8e6'],ink:'fff8e6',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#1f5f6c');s.addColorStop(1,'#2f8a8c');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){pause('Stopped. Touch to go on.');},pony:'The <b>shivering key</b> hides the chick. Follow the cups as they rise and swap. Press it.',lift:raise,led:lamp});
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#1f5f6c');s.addColorStop(1,'#2f8a8c');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){pause('Stopped. Touch to go on.');},pony:'The <b>shivering key</b> hides the chick. Follow the swaps, then press it. Peek once.',lift:raise,led:lamp});
 $('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden)pause('Paused. Touch to go on.');});
 // 止めた所からそのまま続ける (見失った時に止めても得をしない)
 function pause(s){PK.cut();PK.listen(false);keep();if(st==='show'||st==='mix'||st==='reveal'){paused=1;PK.hint(s);}}

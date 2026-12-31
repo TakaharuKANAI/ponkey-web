@@ -21,7 +21,7 @@
 // DICE — 16個のサイコロ = 16小節のワルツ。目の数 = その小節の音の数。6^16 = 2,821,109,907,456 曲。
 //   18世紀に流行った「サイコロ作曲」の遊びから。旋律は当時の譜面ではなく、下の和声と規則から作る (同じ小節・同じ目なら、いつも同じ節)。
 //   本体 (と PC の 1〜V): 16鍵 = 16小節。軽く押すと転がり、出た目の数だけその鍵がコツコツ打つ。押し続けると指の下で 1、2、3… と打つので、ほしい数で離すとその目になる。
-//   下の両はしを一緒に押すと曲が始まる・止まる。上の両はしを一緒に押すと全部を振る。曲の間は次の小節の鍵が浮く (= いま振れば間に合う)。
+//   (曲の間は熱をためないよう数えて打つのをやめる。その小節が来れば音の数でわかる)。下の両はしを一緒に押すと曲が始まる・止まる。上の両はしを一緒に押すと全部を振る。曲の間は次の小節の鍵が浮く (= いま振れば間に合う)。
 const $=PK.$,db=PK.store('ponkey_dice_v01'),ALL=6**16;
 const CH={G:[7,11,2],D:[2,6,9,0],C:[0,4,7]},BASS={G:43,D:38,C:48},PAH={G:[59,62,67],D:[60,62,66],C:[60,64,67]};
 const HAR='GGDDDDGGGCDGCGDG',START=[71,74,72,69,74,72,71,74,79,76,74,71,76,74,69,71];     // 和声と、各小節の出だしの音
@@ -42,15 +42,15 @@ const roll=()=>Math.random()*6|0;let D=fromNum(fromHash()||(ok(db.get({n:0}).n)?
 let gen=0,playing=false,now=-1,busy=0;
 const spin=new Float32Array(16),ang=new Float32Array(16).map(()=>(Math.random()-.5)*.5),aTo=ang.slice(),face=Float32Array.from(D);
 const save=()=>{db.set({n:num(D)});if(location.hash)history.replaceState(null,'',location.pathname+location.search);};
-function throwDie(k,wait=0,v=(D[k]+1+(Math.random()*5|0))%6){   // 1個だけなら、必ず違う目
+function throwDie(k,wait=0,v=(D[k]+1+(Math.random()*5|0))%6,st=true){   // 1個だけなら、必ず違う目
   const g=++tick[k];setTimeout(()=>{if(g!==tick[k])return;D[k]=v;spin[k]=1;aTo[k]=ang[k]+(Math.random()<.5?-1:1)*(4+Math.random()*3);save();ui();
-    PK.note(k,'wood',70+(k%5),{vel:.4,color:[255,226,160],glow:.6});PK.sound('wood',77,{at:performance.now()+110,vel:.24});PK.sound('wood',74,{at:performance.now()+210,vel:.14});},wait);
+    PK.note(k,'wood',70+(k%5),{vel:.4,color:[255,226,160],glow:.6,strike:st});PK.sound('wood',77,{at:performance.now()+110,vel:.24});PK.sound('wood',74,{at:performance.now()+210,vel:.14});},wait);
 }
 const tick=new Int32Array(16);
 // 本体: 手の中のサイコロ
 const hand=new Map();let knocks=[];
 function grab(k,src){const o=k===12?15:k===15?12:k===0?3:k===3?0:-1,m=[...hand].find(h=>h[1].k===o);if(m){hand.delete(m[0]);knocks=[];if(o>11)playing?halt():start();else rollAll();return;}hand.set(src,{k,t:performance.now(),n:0});}
-function let_go(src){const h=hand.get(src);if(!h)return;hand.delete(src);knocks=knocks.filter(q=>q.k!==h.k);if(h.n){throwDie(h.k,0,h.n-1);return;}const v=(D[h.k]+1+(Math.random()*5|0))%6,a=performance.now();throwDie(h.k,0,v);for(let i=0;i<=v;i++)knocks.push({k:h.k,at:a+420+i*190,i});}
+function let_go(src){const h=hand.get(src);if(!h)return;hand.delete(src);knocks=knocks.filter(q=>q.k!==h.k);if(h.n){throwDie(h.k,0,h.n-1);return;}const v=(D[h.k]+1+(Math.random()*5|0))%6,a=performance.now();throwDie(h.k,0,v,false);knocks=[];if(!playing)for(let i=0;i<=v;i++)knocks.push({k:h.k,at:a+420+i*190,i});}
 setInterval(()=>{const a=performance.now();for(const h of hand.values())if(h.n<6&&a-h.t>450+h.n*360){h.n++;PK.note(h.k,'wood',62+h.n*3,{vel:.35,color:[255,226,160],glow:.8});if(!playing)PK.hint('<b>'+h.n+'</b>'+(h.n>1?' notes':' note')+'. Let go to keep it.');}
   for(const q of knocks)if(a>=q.at&&!q.done){q.done=1;PK.note(q.k,'wood',65+q.i*3,{vel:.22,color:[255,226,160],glow:.7});}knocks=knocks.filter(q=>!q.done);},20);
 const nxt=()=>playing&&now>=0&&!(now===15&&clk.n>=186)?(now+1)%16:-1;

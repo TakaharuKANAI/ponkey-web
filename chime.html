@@ -35,8 +35,10 @@ let ringing=0,gen=0;
 function bell(i,k,at,vel){PK.note(k,'glass',BELL[i],{at,vel,color:COL[i]});PK.sound('glass',BELL[i]-12,{at,vel:vel*.55});}
 // 本体の綱: 1つずつ「引かれるか、時間が来るか」で進む。引く人がいる間は、少し待つ
 let rope=null,feel=-1,feelT=0,holdT=0;
-function pulls(q,hour,vel){const l=[];Q[q].forEach((p,n)=>PH[p].forEach((i,j)=>l.push({b:i,gap:j||!l.length?520:1150})));if(q===0)for(let j=0;j<(hour%12||12);j++)l.push({hour:1,j,gap:j?1500:1700});
+function pulls(q,hour,vel){PK.call();const l=[];Q[q].forEach((p,n)=>PH[p].forEach((i,j)=>l.push({b:i,gap:j||!l.length?520:1150})));if(q===0)for(let j=0;j<(hour%12||12);j++)l.push({hour:1,j,gap:j?1500:1700});
   const t=performance.now();rope={g:++gen,l,i:0,at:t+500,up:t+100,vel,by:0,last:t<feelT+6000?t:-1e9};ringing=1e15;PK.hint('Pull the <b>raised rope</b> to ring its bell.');}
+// 鐘の途中で別のタブへ行ったら、残りを前もって予約する鳴らし方へ渡す (裏ではタイマーが遅くなり、間がのびるため)
+function handoff(){const r=rope;rope=null;if(!r||r.g!==gen)return;let t=Math.max(r.at,performance.now()+60);for(let i=r.i;i<r.l.length;i++){const s=r.l[i];if(i>r.i)t+=s.gap;bells.push({g:r.g,at:t,f:s.hour?at=>{PK.sound('glass',52,{at,vel:r.vel*.9});PK.sound('glass',40,{at,vel:r.vel*.8});}:at=>bell(s.b,12+s.b,at,r.vel)});}ringing=t+1500;pump();}
 function toll(hand){const r=rope,s=r.l[r.i],t=performance.now();if(s.hour){PK.sound('glass',52,{vel:r.vel*(hand?1:.8)});PK.sound('glass',40,{vel:r.vel*(hand?1:.7)});for(const k of[12,15])PK.hit(k,[255,170,90],{strike:!hand});}
   else{PK.note(12+s.b,'glass',BELL[s.b],{vel:r.vel,color:COL[s.b],strike:!hand});PK.sound('glass',BELL[s.b]-12,{vel:r.vel*.55});}
   if(hand){r.by++;r.last=t;}r.i++;if(r.i>=r.l.length){PK.hint(r.by?`You rang <b>${r.by} of ${r.l.length}</b> bells.`:'Each column is one digit. Add up the lit lamps: 8, 4, 2, 1.');rope=null;ringing=0;ui();return;}
@@ -66,7 +68,7 @@ function check(){
   ring(m/15|0,d.getHours(),.55);
 }
 async function lock(){if(wl&&!wl.released)return;try{const w=await navigator.wakeLock.request('screen');if(started)wl=w;else w.release();}catch(_){}}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(holdT);if(started&&!document.hidden)lock();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(holdT);handoff();}if(started&&!document.hidden)lock();});
 PK.mount({title:'CHIME',palette:['cfe3f5','f7e3c8','d8eef0','f3d9e4','1c2436'],hint:'Each column is one digit. Add up the lit lamps: 8, 4, 2, 1.',
   foot:`<div class="row"><span class="big" id="tm"></span><span id="ap"></span><button class="txt" id="num"></button></div>
   <div class="row"><div class="seg" id="ch" role="group" aria-label="Chimes"><button data-v="quarter">Every 15 min</button><button data-v="hour">Hourly</button><button data-v="off">Off</button></div></div>
