@@ -105,9 +105,21 @@ PK.sound=function(tone,pitch,{dur=.3,vel=.8,at=0}={}){
   if(!ac||ac.state!=='running'){early.push({tone,pitch,dur,vel,at,t:performance.now()});if(early.length>8)early.shift();return;}
   emit(tone,pitch,dur,vel,at);
 };
+let ch=null;                                  // いま鳴らしている音の出口。PK.cut() でまとめて静かに切れる
+const chan=()=>{if(!ch){ch={d:ac.createGain(),w:ac.createGain()};ch.d.connect(bus);ch.w.connect(wet);}return ch;};
+PK.cut=function(){early=[];if(!ch)return;const c=ch,t=ac.currentTime;ch=null;for(const g of [c.d.gain,c.w.gain]){g.setValueAtTime(1,t);g.linearRampToValueAtTime(0,t+.12);}setTimeout(()=>{c.d.disconnect();c.w.disconnect();},400);};
+// 触らずに聴く・待つあいだ、画面を消さない
+let wake=false,wlk=null,asking=false;
+PK.awake=async function(v){
+  wake=v;if(!v){if(wlk){wlk.release().catch(()=>{});wlk=null;}return;}
+  if(asking||document.hidden||!navigator.wakeLock||(wlk&&!wlk.released))return;
+  asking=true;try{const w=await navigator.wakeLock.request('screen');if(wake)wlk=w;else w.release().catch(()=>{});}catch(_){}asking=false;
+};
+document.addEventListener('visibilitychange',()=>{if(wake&&!document.hidden)PK.awake(true);});
 function emit(tone,pitch,dur,vel,at){
+  const o=chan();
   const t=ac.currentTime+Math.max(0,(at||0)-performance.now())/1000+.003;
-  TONES[tone](ac,t,pitch,dur,clamp(vel,0,1),(n,s)=>{n.connect(bus);const g=ac.createGain();g.gain.value=s;n.connect(g);g.connect(wet);});
+  TONES[tone](ac,t,pitch,dur,clamp(vel,0,1),(n,s)=>{n.connect(o.d);const g=ac.createGain();g.gain.value=s;n.connect(g);g.connect(o.w);});
 }
 // 音量の確認: 音の並びを無音のまま書き出し、最大値と実効値を返す
 PK.measure=async function(list,sec){const c=new OfflineAudioContext(2,44100*sec,44100),g=graph(c,c.destination);

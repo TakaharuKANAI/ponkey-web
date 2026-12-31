@@ -39,7 +39,7 @@ const dip=new Float32Array(16),dipTo=new Float32Array(16),ring=new Float32Array(
 const all=()=>S.f.every(Boolean);
 function pick(){if(Math.random()<.07)return null;const w=SP.map((f,i)=>f.w*(S.f[i]?1:2.2));let r=Math.random()*w.reduce((a,b)=>a+b,0);return SP.findIndex((_,i)=>(r-=w[i])<0);}   // null = 長ぐつ
 async function pond(){
-  const g=++gen;run=true;missed=0;const live=()=>g===gen;ui();
+  const g=++gen;run=true;missed=0;PK.awake(true);const live=()=>g===gen;ui();
   while(live()){
     phase='';spot=-1;await W(rn(1300,3800));if(!live())return;
     const i=pick(),f=i==null?{win:1100,nib:2}:SP[i];cur=i;let k;do{k=Math.random()*16|0;}while(PK.isHeld(k)&&Math.random()<.9);
@@ -69,15 +69,15 @@ function land(k){
 const E8=260;
 function playBar(i,t0,ok,tone='mallet',up=0,vel=.75){let t=0;for(const [d,l] of SP[i].b){const at=t0+t*E8;setTimeout(()=>{if(ok())PK.note(tone==='mallet'?PK.keyOf(d):null,tone,M(d)+up,{vel,color:SP[i].c,dur:l*E8/1000*.8});},at-performance.now());t+=l;}}
 function playSong(){
-  halt();song=true;const g=gen,ok=()=>g===gen&&song,t0=performance.now()+300,bar=6*E8,full=all(),V=full?[['mallet',0,.75],['pluck',12,.42],['box',12,.55]]:[['mallet',0,.75]],len=(full?16:8)+(V.length-1)*2;
+  halt();song=true;PK.awake(true);const g=gen,ok=()=>g===gen&&song,t0=performance.now()+300,bar=6*E8,full=all(),V=full?[['mallet',0,.75],['pluck',12,.42],['box',12,.55]]:[['mallet',0,.75]],len=(full?16:8)+(V.length-1)*2;
   V.forEach(([tone,up,vel],v)=>{for(let r=0;r<(full?2:1);r++)for(let i=0;i<8;i++){const at=t0+(v*2+r*8+i)*bar;
     if(S.f[i])playBar(i,at,ok,tone,up,vel);else if(!v)[0,3].forEach(q=>setTimeout(()=>{if(ok())PK.sound('wood',q?72:76,{vel:.16});},at+q*E8-performance.now()));}});
   for(let b=0;b<len;b++)setTimeout(()=>{if(ok()){PK.sound('bass',b%8===7||b%2===0?36:43,{vel:.4});show=b%8;ui();}},t0+b*bar-performance.now());
   setTimeout(()=>{if(ok()){stopSong();PK.hint(full?'A round for eight fish. Touch the water to go on fishing.':`The ticks are the ${SP.filter((_,i)=>!S.f[i]).length} fish you have not met yet.`);}},t0+len*bar+400-performance.now());
   PK.hint(full?'Row, row, row your boat…':'Every fish you have caught sings its own bar.');ui();
 }
-let show=-1;function stopSong(){song=false;show=-1;gen++;ui();}
-function halt(){gen++;run=false;song=false;show=-1;spot=-1;phase='';dipTo.fill(0);ui();}
+let show=-1;function stopSong(){PK.awake(false);song=false;show=-1;gen++;ui();}
+function halt(){PK.awake(false);gen++;run=false;song=false;show=-1;spot=-1;phase='';dipTo.fill(0);ui();}
 const svg=(c,on)=>`<svg viewBox="0 0 40 22" aria-hidden="true"><path d="M3 11q9-10 21-7q5 1 7 5l7-5q-2 7 0 14l-7-5q-3 5-9 5.500q-11 1-19-7.500z" fill="${on?`rgb(${c})`:'none'}" stroke="${on?'none':'#eaf6ee'}" stroke-opacity=".45" stroke-dasharray="2 2"/>${on?'<circle cx="10" cy="9.500" r="1.400" fill="#12282c"/>':''}</svg>`;
 function card(n,t,c){$('card').innerHTML=`<i>${svg(c,true)}</i><div><strong>${n}</strong><span>${t}</span></div>`;$('card').classList.remove('in');void $('card').offsetWidth;$('card').classList.add('in');}
 PK.mount({title:'FISHING',palette:['2c7a80','1f5f70','4c9a88','24505f','0c2228'],ink:'eaf6ee',hint:' ',
