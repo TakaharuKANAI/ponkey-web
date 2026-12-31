@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SKI</title>
+<meta name="theme-color" content="#e8f1f8">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SKI">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// SKI — 触るたびに曲がる向きが入れかわる。旗のあいだを通ると旋律が1音すすみ、続けて通るほど伴奏が増える。
+//   滑った跡は雪に残る。旗を3回のがすか、木にぶつかると終わり。だんだん速くなる。
+const $=PK.$,db=PK.store('ponkey_ski_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
+const W=390,H=620,SY=190,CH=[[57,60,64,67,72],[53,57,60,65,69],[48,55,60,64,67],[55,59,62,67,71]],MEL=[2,3,4,3,2,1,2,0,3,4,3,2,1,2,1,0];
+let sk,gates,trees,tr,st='ready',score=0,run=0,lost=0,overT=0,pow=[],cam=0,gi=0,pop=[],shake=0,gen=0,t=0,flakes=[];const R=Math.random;
+function fresh(){gen++;sk={x:195,y:0,a:.5,d:1,v:150};gates=[];trees=[];tr=[];pow=[];pop=[];score=0;run=0;lost=0;gi=0;st='ready';let px=195;gates.push({x:235,y:230,w:96,i:0});for(let i=1;i<9;i++)more();for(let y=-300;y<500;y+=70)forest(y);PK.hint('Tap to change direction. Ski between the flags.');ui();}
+function more(){const p=gates.at(-1),i=p.i+1,gap=205+R()*50+Math.min(60,i),w=Math.max(58,96-i*.8),s=i%2?-1:1,off=60+R()*62;let x=p.x+s*off;if(x<78||x>312)x=p.x-s*off;gates.push({x:PK.clamp(x,74,316),y:p.y+gap,w,i});forest(p.y+gap*.5);forest(p.y+gap);}
+function forest(y){for(const s of[-1,1]){const n=1+(R()*2|0);for(let i=0;i<n;i++)trees.push({x:s<0?-6+R()*30:366+R()*30,y:y+R()*70,s:.8+R()*.6,h:0});}
+  if(gates.length>5&&R()<.42){const a=gates.at(-2),b=gates.at(-1),m=(a.x+b.x)/2,side=R()<.5?-1:1,x=m+side*(105+R()*40);if(x>44&&x<346&&Math.abs(x-a.x)>a.w*.5+34&&Math.abs(x-b.x)>b.w*.5+34)trees.push({x,y:(a.y+b.y)/2+R()*30-15,s:.8+R()*.3,h:0});}}
+function press(){if(st==='over'){if(performance.now()-overT>900)fresh();return;}if(st==='ready'){st='run';PK.awake(true);return;}sk.d*=-1;PK.sound('hat',0,{vel:.3});PK.sound('hush',0,{vel:.7,dur:.28});}
+function step(dt){
+  t+=dt;if(st!=='run')return;const sp=PK.clamp(150+score*3.0,150,330);sk.v+=(sp-sk.v)*dt*1.2;sk.a+=(sk.d*.98-sk.a)*Math.min(1,dt*(3.4+sp*.006));const oy=sk.y;sk.x+=Math.sin(sk.a)*sk.v*dt*1.05;sk.y+=Math.cos(sk.a)*sk.v*dt;
+  tr.push([sk.x,sk.y,sk.a]);if(tr.length>520)tr.shift();if(R()<dt*60*Math.abs(sk.a)*.7)pow.push({x:sk.x-Math.sin(sk.a)*8,y:sk.y-6,vx:-Math.sign(sk.d)*(-30-R()*70),vy:-20-R()*50,l:1,r:1.5+R()*3});
+  if(sk.x<14||sk.x>376)return crash();for(const q of trees)if(Math.abs(q.y-sk.y)<9&&Math.abs(q.x-sk.x)<11*q.s+4)return crash();
+  for(const g of gates)if(!g.d&&oy<g.y&&sk.y>=g.y){g.d=1;const o=Math.abs(sk.x-g.x);if(o<g.w/2+3)pass(g,o);else fail(g);}
+  while(gates.at(-1).y<sk.y+H+200)more();if(gates[0].y<sk.y-320)gates.shift();trees=trees.filter(q=>q.y>sk.y-300);
+}
+function pass(g,o){g.ok=t;run++;const mid=o<9,add=mid?2:1;score+=add;const c=CH[(gi>>3)%4],m=c[MEL[gi%16]],now=performance.now();gi++;PK.note((gi*5)%16,'mallet',m+(run>12?12:0),{vel:.85,color:[255,140,110]});PK.sound('glass',m+12,{vel:.2+.12*mid,at:now+70});if(gi%2)PK.sound('bass',c[0]-12,{vel:.5});if(run>=4)PK.sound('kick',0,{vel:.42});if(run>=8){PK.sound('pluck',c[(gi+2)%5],{vel:.3,at:now+140});PK.sound('snare',0,{vel:.14,at:now+200});}
+  if(mid)pop.push({x:g.x,y:g.y-16,t,s:'+2'});for(let i=0;i<10;i++)pow.push({x:sk.x,y:sk.y,vx:(R()-.5)*160,vy:-R()*110,l:1,r:1.5+R()*2.5});if(score>=4&&score<7)PK.hint('Right through the middle counts <b>double</b>.');else if(score>12)PK.hint('');ui();}
+function fail(g){g.no=t;run=0;lost++;PK.sound('buzz',48,{vel:.28});pop.push({x:g.x,y:g.y-16,t,s:'missed'});if(lost>=3)end('Three gates missed.');ui();}
+function crash(){shake=9;for(let i=0;i<40;i++)pow.push({x:sk.x,y:sk.y,vx:(R()-.5)*320,vy:(R()-.7)*260,l:1.3,r:2+R()*4});PK.sound('kick',0,{vel:.6});PK.sound('hush',0,{vel:1,dur:.6});end('Into the snow.');}
+function end(m){st='over';overT=performance.now();PK.awake(false);[64,60,57].forEach((p,i)=>PK.sound('mallet',p,{at:overT+150+i*140,vel:.4}));const rec=score>S.best;if(rec){S.best=score;db.set(S);}PK.hint(m+' <b>'+score+'</b>'+(rec?', your best yet.':'.')+' Tap to ski again.');ui();}
+const G=PK.game({title:'SKI',palette:['e8f1f8','ffffff','c8dcec','f4d9d4','1f3350'],ink:'1f3350',hint:'',w:W,h:H,hintRoom:0,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><span id="lf" style="font-size:14px;letter-spacing:3px"></span></div>`,
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#dbe8f3');s.addColorStop(.5,'#f3f8fc');s.addColorStop(1,'#e2edf6');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run')end('Paused.');});
+function ui(){$('sc').textContent=score;$('b').textContent='best '+S.best;$('lf').textContent='⚑'.repeat(Math.max(0,3-lost));}
+function tree(g,q){const s=q.s;g.save();g.translate(q.x,q.y);g.fillStyle='#5b7aa033';g.beginPath();g.ellipse(-22*s,6*s,30*s,8*s,-.18,0,7);g.fill();g.fillStyle='#6b4a3a';g.fillRect(-3*s,-6*s,6*s,10*s);for(let j=0;j<3;j++){const w=(20-j*4.5)*s,y=(-4-j*14)*s;g.fillStyle=j%2?'#2f7a68':'#27695a';g.beginPath();g.moveTo(0,y-24*s);g.quadraticCurveTo(w*.35,y-6*s,w,y);g.quadraticCurveTo(0,y+6*s,-w,y);g.quadraticCurveTo(-w*.35,y-6*s,0,y-24*s);g.fill();g.fillStyle='#ffffffd8';g.beginPath();g.moveTo(0,y-24*s);g.quadraticCurveTo(w*.3,y-9*s,w*.62,y-5*s);g.quadraticCurveTo(w*.2,y-9*s,0,y-6*s);g.quadraticCurveTo(-w*.3,y-10*s,-w*.5,y-7*s);g.quadraticCurveTo(-w*.25,y-12*s,0,y-24*s);g.fill();}g.restore();}
+function draw(g,v,time){
+  const now=performance.now();shake*=.88;const to=sk.y-SY;cam+=(to-cam)*(Math.abs(to-cam)>400?1:.25);g.save();g.translate((R()-.5)*shake,-cam+(R()-.5)*shake);const T=cam-160,B=cam+H+200;
+  // 雪のうねり
+  for(let y=Math.floor(T/90)*90;y<B;y+=90){const k=(y/90)%7;g.fillStyle=k%2?'#b9d2e622':'#ffffff66';g.beginPath();g.ellipse(195+Math.sin(y)*150,y,170+40*Math.sin(y*2),20,Math.sin(y)*.1,0,7);g.fill();}
+  // 滑った跡
+  for(const o of[-3.6,3.6]){g.strokeStyle='#9dbbd4';g.lineWidth=2.6;g.lineJoin='round';g.beginPath();tr.forEach((p,i)=>{const X=p[0]+Math.cos(p[2])*o,Y=p[1]-Math.sin(p[2])*o;i?g.lineTo(X,Y):g.moveTo(X,Y);});g.stroke();}
+  const L=[...trees.map(q=>({y:q.y,f:()=>tree(g,q)})),...gates.map(q=>({y:q.y,f:()=>gate(g,q,time)})),{y:sk.y,f:()=>skier(g,time)}].filter(q=>q.y>T&&q.y<B).sort((a,b)=>a.y-b.y);L.forEach(q=>q.f());
+  pow=pow.filter(p=>{p.l-=.03;p.x+=p.vx/60;p.y+=p.vy/60;p.vy+=4;if(p.l<=0)return false;g.globalAlpha=Math.min(1,p.l);g.fillStyle='#fff';g.strokeStyle='#b9d2e6';g.lineWidth=.8;g.beginPath();g.arc(p.x,p.y,p.r,0,7);g.fill();g.stroke();return true;});g.globalAlpha=1;
+  g.textAlign='center';g.font='900 16px Arial';pop=pop.filter(p=>{const e=(t-p.t)/.9;if(e>1)return false;g.globalAlpha=1-e;g.fillStyle=p.s==='missed'?'#7d94ac':'#e8503a';g.fillText(p.s,p.x,p.y-e*24);return true;});g.globalAlpha=1;g.restore();
+  g.fillStyle='#fff';for(let i=0;i<34;i++){const x=((i*61.7+Math.sin(time+i)*12-time*8)%W+W)%W,y=((i*83.1+time*38-cam*.25)%H+H)%H;g.globalAlpha=.9;g.beginPath();g.arc(x,y,1.2+(i%3)*.7,0,7);g.fill();}g.globalAlpha=1;
+  // 上下の文字の下は雪煙で隠す
+  let f=g.createLinearGradient(0,H-46,0,H+4);f.addColorStop(0,'rgba(236,244,250,0)');f.addColorStop(1,'rgba(236,244,250,.96)');g.fillStyle=f;g.fillRect(-900,H-46,W+1800,600);
+  if(!v.land){f=g.createLinearGradient(0,14,0,74);f.addColorStop(0,'rgba(228,238,247,.94)');f.addColorStop(1,'rgba(228,238,247,0)');g.fillStyle=f;g.fillRect(-900,-600,W+1800,674);}
+}
+function gate(g,q,time){const c=q.no?'#a9bccd':q.ok?'#ffb03c':q.i%2?'#e8503a':'#2f7fd1',f=q.ok?Math.max(0,1-(t-q.ok)*1.4):0;if(!q.d){g.strokeStyle=c+'44';g.lineWidth=2;g.setLineDash([3,7]);g.beginPath();g.moveTo(q.x-q.w/2,q.y);g.lineTo(q.x+q.w/2,q.y);g.stroke();g.setLineDash([]);}if(f>0){g.globalAlpha=f*.35;g.fillStyle='#ffb03c';g.beginPath();g.ellipse(q.x,q.y,q.w*.6+(1-f)*30,12+(1-f)*10,0,0,7);g.fill();g.globalAlpha=1;}
+  for(const s of[-1,1]){const x=q.x+s*q.w/2,b=Math.sin(time*4+q.i+s)*2.5+f*Math.sin(t*40)*4;g.strokeStyle='#5b7aa044';g.lineWidth=3;g.beginPath();g.moveTo(x,q.y);g.lineTo(x-20,q.y+5);g.stroke();g.strokeStyle='#41566e';g.lineWidth=2.6;g.lineCap='round';g.beginPath();g.moveTo(x,q.y);g.lineTo(x+b*.3,q.y-36);g.stroke();g.fillStyle=c;g.beginPath();g.moveTo(x+b*.3,q.y-36);g.quadraticCurveTo(x+s*-10+b*.3,q.y-39+b,x-s*20+b*.3,q.y-30+b);g.quadraticCurveTo(x-s*10,q.y-25+b,x+b*.2,q.y-22);g.fill();}}
+function skier(g,time){const a=sk.a;g.save();g.translate(sk.x,sk.y);g.fillStyle='#5b7aa044';g.beginPath();g.ellipse(-9,4,14,5,0,0,7);g.fill();if(st==='over'&&lost<3)g.rotate(1.7);
+  g.save();g.rotate(-a);g.fillStyle='#e8503a';g.beginPath();g.roundRect(-6.5,-17,4,34,2);g.roundRect(2.5,-17,4,34,2);g.fill();g.restore();const lean=Math.sin(a)*9;g.lineCap='round';g.strokeStyle='#1f3350';g.lineWidth=5.5;g.beginPath();g.moveTo(-3,-1);g.lineTo(lean*.3-3,-12);g.moveTo(3,-1);g.lineTo(lean*.3+3,-12);g.stroke();
+  g.strokeStyle='#41566e';g.lineWidth=1.8;g.beginPath();g.moveTo(lean-9,-20);g.lineTo(-17-lean*.5,3);g.moveTo(lean+9,-20);g.lineTo(17-lean*.5,3);g.stroke();g.fillStyle='#2fa89a';g.beginPath();g.roundRect(lean*.6-9,-31,18,21,8);g.fill();g.fillStyle='#ffd45e';g.fillRect(lean*.6-9,-20,18,3.5);g.fillStyle='#f3c7a2';g.beginPath();g.arc(lean,-37,7.5,0,7);g.fill();g.fillStyle='#e8503a';g.beginPath();g.arc(lean,-39.5,7.8,Math.PI,0);g.fill();g.fillStyle='#fff';g.fillRect(lean-8,-40.5,16,3);g.beginPath();g.arc(lean,-48.5,3,0,7);g.fill();
+  g.strokeStyle='#ffd45e';g.lineWidth=4;g.beginPath();g.moveTo(lean,-30);g.quadraticCurveTo(lean-sk.d*10,-36,lean-sk.d*18,-34+Math.sin(time*14)*3);g.stroke();g.restore();}
+fresh();
+</script>
+</body>
+</html>
