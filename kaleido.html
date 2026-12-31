@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>KALEIDO</title>
+<meta name="theme-color" content="#241a4a">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="KALEIDO">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// KALEIDO — 万華鏡。1つ触ると、鏡に映った鍵もいっしょに鳴って動く。模様は触った場所と順番で変わり、ゆっくり回る。
+//   Two = 左右 / Four = 上下左右 / Turn = 90度ずつ回した4つ。どこを触っても濁らない五音だけ。
+const $=PK.$,db=PK.store('ponkey_kaleido_v01'),S=db.get({m:'four'});if(!['two','four','turn'].includes(S.m))S.m='four';
+const KEYS=[[57,[0,3,5,7,10]],[60,[0,2,4,7,9]],[53,[0,2,4,7,9]],[55,[0,2,5,7,9]]];
+const COL=[[255,92,120],[255,170,70],[250,225,95],[90,220,170],[80,170,255],[190,120,255]];
+let N=PK.scale(...KEYS[0]),key=0,hits=0,gen=0,spin=0,vel=0;
+const sh=new Float32Array(12);                                   // 模様のかけら 6つ: [角度のずれ, 中心からの遠さ]
+const pw=new Float32Array(6);let nx=0;
+function mirror(k){                                              // 触った鍵を先頭に、映った鍵を重複なく
+  const x=k%4,y=k>>2,a=S.m==='two'?[[x,y],[3-x,y]]:S.m==='four'?[[x,y],[3-x,y],[x,3-y],[3-x,3-y]]:[[x,y],[3-y,x],[3-x,3-y],[y,3-x]];
+  return [...new Set(a.map(([i,j])=>j*4+i))];
+}
+function press(k){
+  const x=k%4-1.5,y=(k>>2)-1.5,c=nx,ks=mirror(k),t=performance.now();
+  sh[nx*2]=Math.atan2(y,x);sh[nx*2+1]=Math.hypot(x,y);pw[nx]=1;nx=(nx+1)%6;vel+=S.m==='turn'?.5:.3*(x<0?-1:1);
+  if(++hits%24===0){key=(key+1)%KEYS.length;N=PK.scale(...KEYS[key]);}                       // 24回触るごとに、色合いの違う調へ
+  ks.forEach((j,i)=>PK.note(j,i?'glass':'mallet',N(PK.degOf(j)),{at:t+i*75,vel:i?.34:.62,color:COL[c]}));
+  const g=gen,echo=(n,v)=>setTimeout(()=>{if(g===gen)ks.forEach((j,i)=>PK.note(j,'box',N(PK.degOf(j))+(PK.degOf(j)<9?12:0),{at:performance.now()+i*60,vel:v,color:COL[c],strike:false,glow:v}));},n);
+  echo(620,.3);echo(1240,.16);
+}
+PK.mount({title:'KALEIDO',palette:['2c2060','47206a','1c3a78','6a2860','0e0a26'],ink:'fff0fb',hint:'Touch anywhere. The mirrors play along.',slide:true,
+  foot:`<div class="row"><div class="seg" id="m" role="group" aria-label="Mirrors"><button data-v="two">Two</button><button data-v="four">Four</button><button data-v="turn">Turn</button></div><button class="pill" id="shake" style="color:#241a4a">Shake</button></div>`,
+  down:press,stop(){gen++;PK.cut();},led:()=>null});
+PK.seg('m',S.m,v=>{S.m=v;db.set(S);});
+$('shake').onclick=()=>{PK.audio();key=(key+1)%KEYS.length;N=PK.scale(...KEYS[key]);vel+=5;const t=performance.now();for(let i=0;i<6;i++){sh[i*2]=Math.random()*6.28;sh[i*2+1]=.4+Math.random()*1.8;pw[i]=.75;}
+  for(let i=0;i<9;i++)PK.sound('glass',N(6+(Math.random()*10|0)),{at:t+i*55+Math.random()*30,vel:.12+.02*i});};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){gen++;PK.cut();}});
+for(let i=0;i<6;i++){sh[i*2]=i*1.3+.4;sh[i*2+1]=.5+.33*i;pw[i]=.55;}
+PK.fall=.5;
+PK.art(`
+// X[0-5] = (角度, 遠さ, 強さ, -)  G = (回転, 鏡の数, 流れ, 0)
+vec3 gem(int i){float f=float(i);return f<.5?vec3(1.,.36,.47):f<1.5?vec3(1.,.67,.27):f<2.5?vec3(.98,.88,.37):f<3.5?vec3(.35,.86,.67):f<4.5?vec3(.31,.67,1.):vec3(.75,.47,1.);}
+vec3 paint(vec2 uv,vec2 p){
+ vec2 q=p-2.;float r=length(q),a=atan(q.y,q.x)+G.x,n=G.y,w=6.2832/n;
+ a=mod(a,w);a=abs(a-w*.5);vec2 z=vec2(cos(a),sin(a))*r;                                    // 鏡: 扇を折り返す
+ vec3 col=mix(C[0]*.8,C[1],.5+.5*sin(r*1.5-T*.25));col=mix(col,C[2],.45*smoothstep(.3,.8,vn(z*1.3+vec2(T*.07,0.))));
+ // 色ガラス
+ for(int i=0;i<6;i++){vec4 x=X[i];float f=float(i),pa=mod(x.x+f*.37+G.z*(.35+.09*f),w);pa=abs(pa-w*.5);
+  float rr=.35+x.y*.78+.10*sin(T*.5+f*2.);vec2 c=vec2(cos(pa),sin(pa))*rr;vec2 d=z-c;float rot=T*.13*(mod(f,2.)<.5?1.:-1.)+f*1.1+x.x;d=mat2(cos(rot),-sin(rot),sin(rot),cos(rot))*d;
+  float sd=mod(f,3.);float s=.30+.34*x.z+.05*f;float g=sd<.5?max(abs(d.x)*.866+d.y*.5,-d.y)-s*.52:sd<1.5?(abs(d.x)+abs(d.y)*.62)-s*.60:length(d)-s*.56;
+  vec3 gc=gem(i);float in1=smoothstep(.012,-.012,g);float fac=.5+.5*sin(d.x*9.+d.y*5.+f*3.);
+  vec3 gl=gc*(.40+.34*fac+.26*x.z)+.10*film(d.x*.5+d.y*.4+T*.04);col=mix(col,col*.25+gl,in1*(.66+.2*x.z));
+  col+=(gc*.75+.25)*(.26+.26*x.z)*exp(-sq(g*46.));col+=gc*x.z*.09*exp(-max(g,0.)*4.5);}
+ // 外側: 薄い花びらを二重に
+ for(int i=0;i<2;i++){float f=float(i),ro=2.95+f*.95,wa=abs(mod(a+f*w*.25+G.z*(.12-.2*f),w*.5)-w*.25);vec2 d=vec2(cos(wa),sin(wa))*r-vec2(ro,0.);float g=length(d*vec2(.62,1.))-(.52+.10*f);
+  vec3 gc=mix(C[1],gem(int(4.+f)),.55);col=mix(col,col*.6+gc*.30,.6*smoothstep(.02,-.02,g));col+=gc*.30*exp(-sq(g*30.));}
+ // 鏡の合わせ目と、まんなかの星
+ float seam=min(a,w*.5-a)*r;col+=vec3(1.,.95,1.)*.16*exp(-seam*42.)*smoothstep(.1,.6,r);
+ float st=r*(1.+.5*cos(a*n));col=mix(col,vec3(1.,.96,.86),.85*smoothstep(.17,.13,st));col+=vec3(1.,.8,.6)*.28*exp(-r*3.4);
+ // 鍵: 薄いレンズ
+ for(int i=0;i<16;i++){vec2 k=p-cell(i);float d=length(k)-.37,e=E[i].w;if(d>.5)continue;
+  col=mix(col,col*1.18+.05,smoothstep(.01,-.01,d));col+=vec3(1.)*(.20+.5*e)*exp(-sq((d+.012)*60.));col+=vec3(1.)*.20*smoothstep(.0,-.12,d)*smoothstep(.16,.0,length(k-vec2(-.14,-.16)));
+  col=mix(col,E[i].rgb*(1.05-.35*smoothstep(-.37,0.,d)),.80*e*smoothstep(.01,-.03,d));col+=E[i].rgb*e*.22*exp(-max(d,0.)*9.);}
+ col*=1.-.55*smoothstep(2.6,5.2,r);float mx=max(col.r,max(col.g,col.b));return col/(1.+max(mx-.80,0.)*.95);
+}`,dt=>{
+  dt=Math.min(dt,.05);vel*=Math.exp(-dt*1.6);spin+=(vel+.05)*dt;PK.g[0]=spin*.5;PK.g[2]=spin;const n=S.m==='two'?4:S.m==='four'?8:12;PK.g[1]=n;
+  for(let i=0;i<6;i++){pw[i]+=(.30-pw[i])*Math.min(1,dt*.55);PK.x[i*4]+=(sh[i*2]-PK.x[i*4])*Math.min(1,dt*5);PK.x[i*4+1]+=(sh[i*2+1]-PK.x[i*4+1])*Math.min(1,dt*5);PK.x[i*4+2]+=(pw[i]-PK.x[i*4+2])*Math.min(1,dt*9);}
+});
+</script>
+</body>
+</html>
