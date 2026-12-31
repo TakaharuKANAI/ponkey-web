@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SAFE</title>
+<meta name="theme-color" content="#2b3348">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SAFE">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// SAFE — 金庫破り。ダイヤルを回すとカチカチ鳴り、当たりの目盛りだけ低い音がする。そこで回す向きを変えると、かんぬきが1本はずれる。
+//   進むほど音のちがいが小さくなり、4つめからは高い音のおとりがまじる。夜明けまでに何個あけられるか。
+const $=PK.$,db=PK.store('ponkey_safe_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
+const W=390,H=560,CX=195,CY=275,N=40,TK=Math.PI*2/N,FULL=80,COL=['#4f8a8b','#b5654a','#6a6fb0','#8a7a3f','#8a4f7d','#3f7a5a'];
+let st='ready',lv=1,left=FULL,pins=[],got=0,a=0,ext=0,dir=0,lastN=0,grab=null,t=0,overT=0,door=0,openT=0,shake=0,shk=0,decoy=[],flash=0,fx=[];
+const mod=n=>((n%N)+N)%N,gap=()=>Math.max(3,13-lv*1.3),count=()=>lv<3?3:lv<7?4:5;
+function lock(){pins=[];while(pins.length<count()){const p=4+Math.floor(Math.random()*33),q=pins[pins.length-1];if(q==null||Math.min(mod(p-q),mod(q-p))>=6)pins.push(p);}got=0;door=0;mkDecoy();a=0;ext=0;dir=0;lastN=0;}
+function mkDecoy(){decoy=[];if(lv>=4)for(let i=0;i<Math.min(3,lv-3);i++){const p=Math.floor(Math.random()*N);if(p!==pins[got])decoy.push(p);}}
+function fresh(){PK.listen(false);lv=1;left=FULL;fx=[];grab=null;lock();st='ready';PK.hint('Turn the dial and <b>listen</b>. At the low clunk, turn back the other way.');ui();}
+function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);}if(o.x!=null)grab={id:o.id,p:Math.atan2(o.y-CY,o.x-CX)};}
+function move(o){if(!grab||grab.id!==o.id)return;const p=Math.atan2(o.y-CY,o.x-CX);if(Math.hypot(o.x-CX,o.y-CY)<18){grab.p=p;return;}let d=p-grab.p;d=Math.atan2(Math.sin(d),Math.cos(d));grab.p=p;turn(PK.clamp(d,-.9,.9));}
+function release(o){if(grab&&grab.id===o.id)grab=null;}
+function turn(d){
+  if(st!=='run'||!d)return;a+=d;const n=Math.round(a/TK);while(lastN!==n){lastN+=Math.sign(n-lastN);tick(mod(-lastN));}
+  // 向きを変えた所 = ext。1.4目盛りもどったら「変えた」とみなす
+  if(!dir){if(Math.abs(a-ext)>TK*1.4)dir=Math.sign(a-ext),ext=a;return;}
+  if((a-ext)*dir>0)ext=a;else if(Math.abs(a-ext)>TK*1.4){const e=mod(-Math.round(ext/TK));dir=-dir;ext=a;const k=pins[got],off=Math.min(mod(e-k),mod(k-e));if(off<=1)unpin();}
+}
+function tick(n){const hot=n===pins[got],dc=decoy.includes(n),now=performance.now();if(!hot&&now-(tick.t||0)<16)return;tick.t=now;if(hot){PK.note(lv*3%16,'wood',84-gap(),{vel:.62,color:PK.rgb('#ffd98a')});PK.sound('kick',0,{vel:Math.max(.08,.42-lv*.045)});shake=1;}else PK.sound('wood',84+(dc?Math.max(3,gap()*.6):0),{vel:.30});}
+function unpin(){got++;flash=1;const r=60;PK.note(got*4%16,'mallet',r+[0,4,7,12,16][got-1],{vel:.6,color:PK.rgb('#ffd98a')});PK.sound('bass',36,{vel:.5});for(let i=0;i<8;i++)fx.push({x:CX,y:CY-150,vx:(Math.random()-.5)*160,vy:-Math.random()*90,l:1});if(got>=pins.length){st='open';openT=0;grab=null;const now=performance.now();[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{at:now+250+i*90,vel:.3}));PK.sound('soft',48,{at:now+200,dur:1.2,vel:.5});PK.hint('<b>Open.</b> Safe '+(lv+1)+' is a little quieter.');}else{mkDecoy();if(lv===1)PK.hint('One bolt is back. <b>'+(pins.length-got)+'</b> to go.');}ui();}
+function step(dt){
+  t+=dt;shake*=Math.exp(-dt*9);flash*=Math.exp(-dt*4);for(const f of fx){f.l-=dt*1.3;f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=260*dt;}fx=fx.filter(f=>f.l>0);
+  if(st==='open'){openT+=dt;door=Math.min(1,openT*1.5);if(openT>2){lv++;left=Math.min(FULL,left+Math.max(5,26-lv*2));lock();st='run';PK.hint(lv===4?'Mind the <b>high</b> ticks. They are only noise.':'Safe <b>'+lv+'</b>. Listen for the low one.');ui();}return;}
+  if(st!=='run')return;const L=G.held(-1),R=G.held(1);if(!grab&&L!==R)turn((R?1:-1)*dt*1.5);
+  left-=dt;const s=Math.ceil(left);if(s!==step.s){step.s=s;ui();if(s<=5&&s>0)PK.sound('glass',60,{vel:.14});}if(left<=0){left=0;st='over';overT=performance.now();grab=null;PK.listen(false);const n=lv-1,rec=n>S.best;if(rec){S.best=n;db.set(S);}[4,2,0].forEach((d,i)=>PK.sound('mallet',60+d,{at:overT+150+i*190,vel:.4}));PK.hint('Morning. '+(rec?'<b>'+n+' open, your best.</b>':n+' open.')+' The number was '+pins[got]+'. Touch to go again.');ui();}
+}
+const G=PK.game({title:'SAFE',palette:['2b3348','4a5674','161b2a','ffd98a','f3ead8'],ink:'f3ead8',hint:'',w:W,h:H,hintRoom:40,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" style="white-space:nowrap" id="re">Start over</button></div>`,
+  press,move,release,step,back,draw,stop(){PK.cut();fresh();},led:k=>k<got*4?PK.rgb('#ffd98a').map(v=>v*.15):[4,5,9]});
+$('re').onclick=()=>{if(lv-1>S.best){S.best=lv-1;db.set(S);}PK.cut();fresh();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){grab=null;if(st==='run'){st='ready';PK.cut();PK.listen(false);PK.hint('Paused. Touch the dial to go on.');}}});
+function ui(){$('sc').textContent=lv-1+(st==='open'?1:0);$('b').textContent='open, '+Math.ceil(left)+'s, best '+S.best;}
+function back(g,v){const u=1-left/FULL,s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,PK.mix('#232a40','#5a5478',u));s.addColorStop(1,PK.mix('#1a1f30','#8a5a5c',u*.8));g.fillStyle=s;g.fillRect(0,0,v.W,v.H);}
+function draw(g,v,time){
+  const u=1-left/FULL,c=COL[(lv-1)%6];for(let i=0;i<9;i++){g.fillStyle='#ffffff06';g.fillRect(-900+i*230,-300,2,1500);}
+  // 懐中電灯
+  let q=g.createRadialGradient(CX,CY,60,CX,CY,300);q.addColorStop(0,'#ffe9b055');q.addColorStop(1,'#ffe9b000');g.fillStyle=q;g.beginPath();g.arc(CX,CY,300,0,7);g.fill();
+  g.fillStyle='#0a0d1666';g.beginPath();g.roundRect(28,62,346,446,20);g.fill();g.fillStyle=PK.mix(c,'#11141f',.45);g.beginPath();g.roundRect(22,52,346,440,20);g.fill();g.fillStyle='#11141f';for(const x of[52,298]){g.beginPath();g.roundRect(x,488,40,16,4);g.fill();}g.fillStyle=PK.mix(c,'#11141f',.7);g.beginPath();g.roundRect(38,68,314,408,12);g.fill();
+  if(door>0){const y=PK.ease?0:0;g.save();g.beginPath();g.roundRect(38,68,314,408,12);g.clip();q=g.createRadialGradient(CX,300,20,CX,300,230);q.addColorStop(0,'#ffe08a');q.addColorStop(1,'#7a4a1c');g.fillStyle=q;g.fillRect(38,68,314,408);
+    const w=lv%3;for(let i=0;i<11;i++){const x=80+i*23,h=440-(i*37)%50;if(w===0){g.fillStyle=i%2?'#ffcf4a':'#ffe48a';g.beginPath();g.arc(x,h,15,0,7);g.fill();g.fillStyle='#c98a1c';g.font='700 15px system-ui';g.textAlign='center';g.fillText('♪',x,h+5);}else if(w===1){g.fillStyle=['#f3ead8','#e8604c','#8ec5c0'][i%3];g.beginPath();g.ellipse(x,h,14,18,.2,0,7);g.fill();g.fillStyle='#fff8';g.beginPath();g.ellipse(x-4,h-6,4,6,.2,0,7);g.fill();}else{g.fillStyle=['#8a5a38','#a8744f'][i%2];g.beginPath();g.arc(x,h,14,0,7);g.arc(x-11,h-11,6,0,7);g.arc(x+11,h-11,6,0,7);g.fill();g.fillStyle='#22202a';g.beginPath();g.arc(x-5,h-2,2,0,7);g.arc(x+5,h-2,2,0,7);g.fill();}}g.restore();}
+  g.save();g.translate(40,0);g.scale(1-door*.86,1);g.translate(-40,0);
+  g.fillStyle=c;g.beginPath();g.roundRect(42,72,306,400,10);g.fill();g.strokeStyle='#ffffff22';g.lineWidth=2;g.beginPath();g.roundRect(52,82,286,380,8);g.stroke();for(const[x,y]of[[64,94],[326,94],[64,450],[326,450]]){g.fillStyle='#0003';g.beginPath();g.arc(x+1,y+2,6,0,7);g.fill();g.fillStyle='#d8d2c4';g.beginPath();g.arc(x,y,5,0,7);g.fill();}
+  const np=pins.length;for(let i=0;i<np;i++){const x=CX+(i-(np-1)/2)*42,on=i<got;g.fillStyle='#161b2a';g.beginPath();g.roundRect(x-16,98,32,16,8);g.fill();g.fillStyle=on?'#ffd98a':'#7c8596';g.beginPath();g.arc(x+(on?8:-8),106,6.500,0,7);g.fill();if(i===got-1&&flash>.05){g.strokeStyle='#ffd98a';g.globalAlpha=flash;g.lineWidth=3;g.beginPath();g.arc(x+8,106,8+(1-flash)*20,0,7);g.stroke();g.globalAlpha=1;}}
+  const vis=Math.max(0,1-(lv-1)*.3),jx=shake*vis*Math.sin(time*70)*3;g.fillStyle='#0004';g.beginPath();g.arc(CX+4,CY+8,118,0,7);g.fill();g.fillStyle='#d8d2c4';g.beginPath();g.arc(CX,CY,118,0,7);g.fill();g.fillStyle='#1c2233';g.beginPath();g.arc(CX,CY,110,0,7);g.fill();
+  g.save();g.translate(CX+jx,CY);g.rotate(a);for(let i=0;i<N;i++){g.save();g.rotate(i*TK);const m=i%5===0;g.strokeStyle='#f3ead8';g.globalAlpha=m?1:.6;g.lineWidth=m?3:1.6;g.beginPath();g.moveTo(0,-105);g.lineTo(0,m?-91:-97);g.stroke();if(m){g.globalAlpha=1;g.fillStyle='#f3ead8';g.font='600 14px system-ui';g.textAlign='center';g.fillText(i,0,-76);}g.restore();}
+  q=g.createLinearGradient(-50,-50,50,50);q.addColorStop(0,'#f6f1e6');q.addColorStop(1,'#8d8a86');g.fillStyle='#0005';g.beginPath();g.arc(3,5,60,0,7);g.fill();g.fillStyle=q;g.beginPath();for(let i=0;i<48;i++){const r=i%2?59:55,x=Math.cos(i*Math.PI/24)*r,y=Math.sin(i*Math.PI/24)*r;i?g.lineTo(x,y):g.moveTo(x,y);}g.fill();g.fillStyle='#bab5aa';g.beginPath();g.arc(0,0,44,0,7);g.fill();g.fillStyle='#e9e3d6';g.beginPath();g.roundRect(-9,-46,18,92,8);g.fill();g.fillStyle='#c23a2c';g.beginPath();g.arc(0,-36,4,0,7);g.fill();g.restore();
+  g.fillStyle=shake*vis>.15?'#ffd98a':'#e8604c';g.beginPath();g.moveTo(CX-9,CY-128);g.lineTo(CX+9,CY-128);g.lineTo(CX,CY-108);g.fill();
+  g.fillStyle='#161b2a';g.beginPath();g.roundRect(CX-31,418,62,32,7);g.fill();g.fillStyle='#ffd98a';g.font='700 20px ui-monospace,monospace';g.textAlign='center';g.fillText(String(mod(-Math.round(a/TK))).padStart(2,'0'),CX,441);
+  if(st==='ready'){g.strokeStyle='#ffd98a';g.lineWidth=4;g.lineCap='round';g.globalAlpha=.55+.4*Math.sin(time*4);g.beginPath();g.arc(CX,CY,134,-.9,-.2);g.stroke();g.beginPath();g.arc(CX,CY,134,3.34,4.04);g.stroke();g.globalAlpha=1;}g.restore();
+  for(const f of fx){g.globalAlpha=f.l;g.fillStyle='#ffd98a';g.beginPath();g.arc(f.x,f.y,3,0,7);g.fill();}g.globalAlpha=1;PK.grain(g,W,H,.05);
+}
+fresh();
+</script>
+</body>
+</html>
