@@ -21,6 +21,8 @@
 // SLIDE — 並べると曲になる 15 パズル。16拍の曲を1拍ずつ15枚の石に分け、最後の1拍(のばす音)が空きになっている。
 //   ぐるぐる鳴り続けるので、そろえるほど知っている曲に近づく。同じ高さの石はどれでもよい (聞こえ方が合っていれば正解)。
 //   色 = 音の高さ。正しい場所にある石には白い輪がつく。
+//   本体: 空きの隣の動かせる石 (2〜4枚) だけが浮く。押すと沈んで空きへすべり、次に動かせる石が浮く。拍ごとに、鳴っている石の鍵が打たれるので、合わない音の場所がわかる。
+//     そろったら自分の手で弾く: 次の拍の鍵が1つずつ浮く (左2列と右2列を両手や2人で)。弾き終わると右下が浮き、押すと次の並べ直し。
 const $=PK.$,db=PK.store('ponkey_slide_v01'),S=db.get({song:'twinkle',lv:'20',done:{}});
 // 1拍ずつ。大文字 = 上のオクターブ、_ = 前の音をのばす、2文字 = 8分音符2つ、e. = 付点+次の拍に食い込み。すべて著作権の切れた曲
 const SONG={
@@ -38,12 +40,17 @@ const px=new Float32Array(16),py=new Float32Array(16),ok=new Float32Array(16),bi
 const good=k=>beats[board[k]]===beats[k];
 const solved=()=>board[15]===15&&board.every((_,k)=>good(k));
 function deal(){
-  gen++;beats=SONG[S.song].s.split(' ');won=false;moves=0;listen=-1;
+  gen++;beats=SONG[S.song].s.split(' ');won=false;moves=0;listen=-1;ply=-1;over=0;halt=0;
   do{board=[...Array(16).keys()];let g=15,last=-1;for(let i=0;i<+S.lv;i++){const n=nb(g).filter(x=>x!==last),t=n[Math.random()*n.length|0];board[g]=board[t];board[t]=15;last=g;g=t;}}while(board.filter((_,k)=>!good(k)).length<Math.min(6,+S.lv*.7));
   say();ui();
 }
 const nb=g=>[g-4,g+4,g%4?g-1:-1,g%4<3?g+1:-1].filter(x=>x>=0&&x<16);
-const say=t=>PK.hint(t||`Slide the stones until it sounds like <b>${SONG[S.song].n}</b>. A white ring means that one is right.`);
+let ply=-1,over=0,halt=0;      // ply = 自分で弾く時の次の拍 (-1 = まだ)
+const lift=k=>halt||listen>=0?0:won?(ply>=0?(k===ply?3:0):over&&performance.now()-over>1500&&k===15?1:0):nb(board.indexOf(15)).includes(k)?1:0;
+function playOn(k){const now=performance.now();if(k!==ply){sing(beats[board[k]],k,now,200,.35);return;}
+  if(clk.on){clk.stop();PK.cut();loop=false;}sing(beats[k]==='_'?beats[k-1].slice(-1):beats[k],k,now,stepMs(),.8);if(k%4===0){PK.sound('soft',BASS[S.song][k>>2],{at:now,vel:.45,dur:stepMs()*3.2/1000});PK.sound('bass',BASS[S.song][k>>2]-12,{at:now,vel:.4});}
+  if(++ply>15){ply=-1;over=now;[0,4,7,12,16].forEach((s,i)=>PK.sound('glass',72+s,{at:now+500+i*70,vel:.32}));PK.hint('You played it yourself. The <b>last key</b> shuffles again.');}ui();}
+const say=t=>PK.hint(t||(PK.live()&&moves===0?`The keys that rise can move. Press them until it sounds like <b>${SONG[S.song].n}</b>.`:'')||`Slide the stones until it sounds like <b>${SONG[S.song].n}</b>. A white ring means that one is right.`);
 function sing(tok,k,at,step,vel){               // 1拍ぶん
   if(!tok||tok==='_')return;const col=c=>COL[CI[c]];
   if(tok[0]==='-'){PK.note(k,'mallet',P[tok[1]],{at:at+step/2,vel:vel*.8,color:col(tok[1])});return;}
@@ -61,19 +68,20 @@ const clk=PK.clock(stepMs,(n,at)=>{
 PK.mount({title:'SLIDE',palette:['f2dcc0','f5bfae','bfe0dc','f7e8a8','23202b'],hint:' ',
   foot:`<div class="row"><select id="song" aria-label="Song">${Object.entries(SONG).map(([k,v])=>`<option value="${k}">${v.n}</option>`).join('')}</select><div class="seg" id="lv" role="group" aria-label="Level"><button data-v="8">Easy</button><button data-v="20">Medium</button><button data-v="70">Hard</button></div></div>
   <div class="row"><span class="big" id="mv"></span><button class="txt" id="loop"></button><button class="txt" id="hear">Hear the tune</button><button class="pill" id="new">Shuffle</button></div>`,
-  down(k){
-    const g=board.indexOf(15);if(k===g)return;
+  down(k,src=''){
+    const g=board.indexOf(15),bd=src[0]==='d';halt=0;if(bd&&won){if(ply>=0)playOn(k);else if(over&&k===15&&performance.now()-over>1500){deal();loop=true;clk.start(500);ui();}else if(k!==g)sing(beats[board[k]],k,performance.now(),200,.7);return;}
+    if(k===g)return;
     if(won){sing(beats[board[k]],k,performance.now(),200,.7);return;}
     const same=(k>>2)===(g>>2)?Math.sign(k-g):(k&3)===(g&3)?Math.sign(k-g)*4:0;
     if(!same){big[k]=.6;sing(beats[board[k]],k,performance.now(),200,.5);return;}           // 動けない石は鳴るだけ
     let x=g;while(x!==k){board[x]=board[x+same];x+=same;moves++;}board[k]=15;
     PK.sound('wood',79,{vel:.35});sing(beats[board[g]],g,performance.now(),200,.7);
     if(!clk.on&&loop)clk.start(500);
-    if(solved())win();ui();},
-  stop(){clk.stop();PK.cut();loop=false;ui();},
+    if(solved())win(bd);ui();},
+  stop(){clk.stop();PK.cut();loop=false;halt=1;ui();},lift,pony:'<b>Raised keys</b> can move. Listen for the wrong ones. Solved? Play it yourself.',
   led:k=>board[k]===15?null:COL[CI[beats[board[k]].replace('-','')[0]]||0].map(v=>beats[board[k]]==='_'?12:v*(good(k)?.2:.07))});
 let loop=true,wonMsg='';
-function win(){won=true;S.done[S.song]=1;db.set(S);listen=-1;loop=true;clk.start(500);
+function win(bd){won=true;if(bd)setTimeout(()=>{if(won&&!halt&&!over){ply=0;PK.hint('Now <b>you play it</b>. Press each key as it rises.');}},stepMs()*17);S.done[S.song]=1;db.set(S);listen=-1;loop=true;clk.start(500);
   [0,4,7,12,16].forEach((s,i)=>PK.sound('glass',72+s,{at:performance.now()+i*60,vel:.35}));wonMsg=`That’s it! <b>${SONG[S.song].n}</b> in ${moves} moves.`;say(wonMsg);}
 function ui(){PK.listen(clk.on);$('mv').textContent=moves;$('loop').textContent=clk.on||(loop&&!clk.on&&moves===0&&false)?'Pause':'Play';
   [...$('song').options].forEach(o=>o.textContent=SONG[o.value].n+(S.done[o.value]?' ✓':''));}

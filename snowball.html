@@ -24,6 +24,8 @@
 //   大きすぎる物にぶつかると、はね返って少し小さくなり、くっつけた物が落ちる。終わると雪玉が雪だるまの体になり、集めた物がくっついたまま立つ。
 //   大きさは本当の cm。画面の縮尺が玉に合わせて引いていくので、さっき大きかった物が豆つぶになる。物は画面の外に、いまの玉の 0.2〜2.2 倍の大きさで置かれる。
 //   指を置いた方へころがる (遠いほど速い)。鍵は 4×4 の向き (まん中から見た方向) で、光る鍵がくっつけられる物のある方。矢印は向きを変えながら進み、Space で止まる。
+//   本体: くっつけられる物のある向きの、ふちの鍵が浮く。押し続けるとそちらへころがる。いちばん大きいごちそうが別の向きにあれば、その鍵も光る。
+//     大きすぎる物へ近づくと、押さえた鍵が押し返して震え、近いほど細かくなる (放すか、向かいの鍵を一緒に押すと踏んばって止まる)。同じ側の2鍵を両手で押すと、よいしょと少し速い。
 const $=PK.$,db=PK.store('ponkey_snowball_v01'),S=db.get({best:0});if(!(S.best>0&&S.best<1e7))S.best=0;
 const W=390,H=560,R=Math.random,now=()=>performance.now(),LEN=75,CX=195,CY=290,PT=[0,2,4,7,9,12,14,16,19,21,24];
 const TY=[['acorn',1.2],['berry',2],['mitten',3.6],['carrot',5.5],['robin',8],['bucket',13],['rabbit',19],['sled',30],['snowman',48],['bench',75],['lamp',115],['pine',180],['cabin',300],['bus',460],['church',800],['tower',1500],['hill',3200]];
@@ -31,7 +33,13 @@ let st='ready',r=5,x=0,y=0,vx=0,vy=0,I=[],K=[],T=0,t=0,cnt=0,big=null,aim=null,F
 const sc=()=>px/r,fmt=c=>c<100?Math.round(c)+' cm':c<1000?(c/100).toFixed(1)+' m':Math.round(c/100)+' m';
 function kind(s){let k=0;while(k<TY.length-1&&s>Math.sqrt(TY[k][1]*TY[k+1][1]))k++;return k;}
 function put(near){const q=sc(),a=R()*6.283,few=I.filter(i=>i.s<r*.86).length<14,s=r*(few?.3+R()*.5:Math.exp(-1.6+R()*2.4)),d=near?(90+R()*300)/q:(Math.min(VW/Math.max(.01,Math.abs(Math.cos(a))),VH/Math.max(.01,Math.abs(Math.sin(a))))+R()*150)/q+s,X=x+Math.cos(a)*d,Y=y+Math.sin(a)*d;if(I.some(i=>Math.hypot(i.x-X,i.y-Y)<(i.s+s)*1.15))return;if(near&&s>r)return;I.push({x:X,y:Y,s,k:kind(s),f:R()<.5?-1:1,w:R()*6});}
-function fresh(){PK.cut();PK.listen(false);r=5;x=y=vx=vy=0;I=[];K=[];T=cnt=0;hintT=0;big=null;aim=null;FI.clear();big2=0;hold={};fx=[];loop=[];st='ready';b0=S.best;hurt=0;px=24;end=0;auto=0;head=-1.57;for(let i=0;i<60&&I.length<22;i++)put(1);PK.hint('Roll over things <b>smaller than you</b>. Slide to steer.');ui();}
+function fresh(){PK.cut();PK.listen(false);r=5;x=y=vx=vy=0;I=[];K=[];T=cnt=0;hintT=0;big=null;aim=null;FI.clear();big2=0;hold={};fx=[];loop=[];st='ready';b0=S.best;hurt=0;px=24;end=0;auto=0;aimK=-1;aimT=wall=0;head=-1.57;for(let i=0;i<60&&I.length<22;i++)put(1);PK.hint(PK.live()?'<b>Hold</b> the key that rises to roll that way. If it <b>shakes</b>, turn.':'Roll over things <b>smaller than you</b>. Slide to steer.');ui();}
+const EDGE=[0,1,2,3,7,11,15,14,13,12,8,4],body=o=>typeof o.id==='string'&&o.id[0]==='d',angK=k=>Math.atan2((k>>2)-1.5,(k&3)-1.5);let shv=0,aimT=0,aimK=-1,wall=0;
+// いちばん近い、くっつけられる物の向きの鍵 (0.12秒ごとに見直し、少しの違いでは変えない)
+function seek(){let b=null,m=1e9;for(const i of I)if(i.s<r*.86){const d=Math.hypot(i.x-x,i.y-y)/Math.sqrt(i.s);if(d<m){m=d;b=i;}}if(!b)return -1;const a=Math.atan2(b.y-y,b.x-x),f=k=>Math.cos(a-angK(k));let q=EDGE[0];for(const k of EDGE)if(f(k)>f(q))q=k;return aimK>=0&&f(aimK)>.93?aimK:q;}
+// 進む先の大きすぎる物までの近さ (0 = 無い、1 = 当たる)
+function danger(){const v=Math.hypot(vx,vy);if(v*sc()<20)return 0;const ux=vx/v,uy=vy/v;let n=0;for(const i of I)if(i.s>=r*.86){const dx=i.x-x,dy=i.y-y,f=dx*ux+dy*uy,s=Math.abs(dx*uy-dy*ux),R0=r*.88+i.s*.8;if(f>0&&s<R0)n=Math.max(n,1-Math.max(0,Math.hypot(dx,dy)-R0)*sc()/110);}return PK.clamp(n,0,1);}
+function lift(k){if(st!=='run')return 0;for(const i in hold)if(hold[i].k===k)return wall>.05?2:0;return k===aimK?3:0;}
 function press(o){lt=now();if(st==='over'){if(now()-overT>1800)fresh();return;}if(st==='hold'||st==='ready'){if(st==='hold')PK.hint('');st='run';PK.listen(true);if(o.id==='space')auto=0;}
   if(o.x!=null){aim={id:o.id,x:o.x-CX,y:o.y-CY};FI.set(o.id,aim);}else{if(/^(space|left|right)$/.test(o.id)){auto=o.id==='space'?1-auto:1;hold[o.id]=1;}else hold[o.id]={k:o.k};}}
 function move(o){const a=FI.get(o.id);if(a&&o.x!=null){lt=now();a.x=o.x-CX;a.y=o.y-CY;}}
@@ -44,7 +52,8 @@ const HWD=[.7,.8,.8,.42,.85,.7,.65,.85,.6,.9,.45,.72,.9,.95,.85,.42,.9];let hint
 function step(dt){t+=dt;for(const f of fx){f.l-=dt;f.x+=(f.vx||0)*dt;f.y+=(f.vy||0)*dt;if(f.g)f.vy+=f.g*dt;}fx=fx.filter(f=>f.l>0);pop*=Math.exp(-dt*7);for(const f of flakes){f[1]+=f[2]*18*dt;f[0]+=Math.sin(t+f[2]*9)*8*dt;if(f[1]>600)f[1]=-40;}
   if(st==='over'){end=Math.min(1,end+dt*1.1);return;}if(st!=='run')return;if(now()-lt>40000&&!aim&&!auto&&!Object.keys(hold).length){halt('Resting. Touch to go on.');return;}
   if(aim||Object.keys(hold).length)lt=now();T+=dt;if(T>=LEN){finish();return;}const q=sc();px=24+Math.min(18,Math.log(r/5)*3.2);hurt=Math.max(0,hurt-dt);
-  let wx=0,wy=0;if(aim){const d=Math.hypot(aim.x,aim.y),s=Math.min(1,d/95);if(d>8){wx=aim.x/d*s;wy=aim.y/d*s;}}else{let g=0;for(const i in hold){const h=hold[i];if(h.k!=null){wx+=(h.k&3)-1.5;wy+=(h.k>>2)-1.5;g=1;}}if(g){const d=Math.hypot(wx,wy);if(d>.1){wx/=d;wy/=d;head=Math.atan2(wy,wx);}auto=0;}else if(auto){head+=((hold.right?1:0)-(hold.left?1:0))*3*dt;wx=Math.cos(head);wy=Math.sin(head);}}
+  let wx=0,wy=0;if(aim){const d=Math.hypot(aim.x,aim.y),s=Math.min(1,d/95);if(d>8){wx=aim.x/d*s;wy=aim.y/d*s;}}else{let g=0;for(const i in hold){const h=hold[i];if(h.k!=null){wx+=(h.k&3)-1.5;wy+=(h.k>>2)-1.5;g=1;}}if(g){const d=Math.hypot(wx,wy);if(d>.1){const u=Object.keys(hold).filter(i=>i[0]==='d').length>1?1.15:1;wx*=u/d;wy*=u/d;head=Math.atan2(wy,wx);}auto=0;}else if(auto){head+=((hold.right?1:0)-(hold.left?1:0))*3*dt;wx=Math.cos(head);wy=Math.sin(head);}}
+  if(PK.live()){if((aimT-=dt)<=0){aimT=.12;aimK=seek();wall=danger();}if(wall>.05&&(shv-=dt)<=0){shv=.32-.2*wall;PK.shiver(110,55+wall*14);}}
   const mv=195/q;if(hurt<=0){vx+=(wx*mv-vx)*Math.min(1,dt*5);vy+=(wy*mv-vy)*Math.min(1,dt*5);}else{vx*=Math.exp(-dt*3);vy*=Math.exp(-dt*3);}const dx=vx*dt,dy=vy*dt;x+=dx;y+=dy;
   // ころがり: くっついた物を球の上で回す
   const an=Math.hypot(dx,dy)/r;if(an>0){r*=1+an*.0016;const ux=-dy/(an*r),uy=dx/(an*r),c=Math.cos(an),s=Math.sin(an);for(const k of K){const[a,b,z]=k.v,dt0=ux*a+uy*b;k.v=[a*c+uy*z*s+ux*dt0*(1-c),b*c-ux*z*s+uy*dt0*(1-c),z*c+(ux*b-uy*a)*s];}}
@@ -55,7 +64,7 @@ function finish(){st='over';overT=now();const c=r*2;if(c>S.best){S.best=c;db.set
 function halt(s){PK.cut();PK.listen(false);hold={};aim=null;auto=0;if(st==='run'){st='hold';PK.hint(s);}}
 const G=PK.game({title:'SNOWBALL',palette:['7ab8e0','ffffff','24406a','ff8a6a','f4faff'],ink:'24406a',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc" style="white-space:nowrap">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,move,release,step,back(g,v){g.fillStyle='#e4f0fa';g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led:k=>{if(st!=='run')return null;let b=null,m=1e9;for(const i of I)if(i.s<r*.86){const d=Math.hypot(i.x-x,i.y-y)/Math.sqrt(i.s);if(d<m){m=d;b=i;}}if(!b)return null;const a=Math.atan2(b.y-y,b.x-x),q=Math.atan2((k>>2)-1.5,(k&3)-1.5),d=Math.cos(a-q);return d>.9?[150,200,255].map(v=>v*.45):[6,10,16];}});
+  press,move,release,step,lift,pony:'<b>Raised key</b> = something to roll up. Hold it to go there. Shaking = too big, let go!',back(g,v){g.fillStyle='#e4f0fa';g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led:k=>{if(st!=='run')return null;let b=null,m=1e9;for(const i of I)if(i.s<r*.86){const d=Math.hypot(i.x-x,i.y-y)/Math.sqrt(i.s);if(d<m){m=d;b=i;}}if(!b)return null;if(PK.live()){let g=null;for(const i of I)if(i.s<r*.86&&i.s>r*.55&&Math.hypot(i.x-x,i.y-y)*sc()<260&&(!g||i.s>g.s))g=i;return k===aimK?[90,130,190]:g&&EDGE.includes(k)&&Math.cos(Math.atan2(g.y-y,g.x-x)-angK(k))>.95?[110,70,10]:[6,10,16];}const a=Math.atan2(b.y-y,b.x-x),q=Math.atan2((k>>2)-1.5,(k&3)-1.5),d=Math.cos(a-q);return d>.9?[150,200,255].map(v=>v*.45):[6,10,16];}});
 $('re').onclick=()=>{lt=now();fresh();};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt('Paused. Touch to go on.');});
 function ui(){$('sc').textContent=fmt(r*2);$('b').textContent=S.best?'best '+fmt(Math.max(S.best,r*2)):'across';}
 // 物の絵。半径 1 の円に収まる大きさで描く

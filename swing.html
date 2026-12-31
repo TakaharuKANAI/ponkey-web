@@ -20,23 +20,35 @@
 <script src="game.js"></script>
 <script>
 // SWING — つるからつるへ。押している間つるにつかまってゆれ、離すと飛ぶ。つかむたびに曲が1音すすむ。落ちるか、後ろから来るハチの群れに追いつかれたら終わり。
+//   本体: 鍵 = つる。はじめに押した列から右へ1列ずつ進み (右はしの次は左はし)、高いつるほど奥の段。次のつるの鍵が浮いて待つので、もう片方の手で押さえておくと、届いた時につかまる (1つ隣の鍵でもよい)。
+//     つかまっている鍵は、前へゆれる間だけ指を押し返し、後ろへゆれると沈む。離しどきに震える。左の列の赤い光 = ハチの近さ。
 const $=PK.$,db=PK.store('ponkey_swing_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,GR=640,MEL=[0,4,7,9,7,4,2,0,2,5,9,12,9,7,5,2,4,7,11,12,11,7,4,2,0,4,7,12,16,12,7,4];
 let me,rope,an,fruit,st='ready',t=0,cam=0,bee=-260,buzz=0,warn=0,n=0,sc=0,ate=0,overT=0,fx=[],trail=[],held=0,sky=0,last=-1,hi=0;
+let hk=new Map(),hold=null,bod=0,shv=0,off=0;const body=o=>typeof o.id==='string'&&o.id[0]==='d',keyA=a=>(a.i+off&3)+4*PK.clamp((a.y-66)/141*4|0,0,3),
+nextA=()=>an.find(a=>a.i===(rope?rope.a.i:Math.max(last,0))+1),nearK=(a,k)=>{const q=keyA(a);return Math.abs((q&3)-(k&3))<=1&&Math.abs((q>>2)-(k>>2))<=1;};
+// 離しどき: 前へ上がりはじめてから、上がりきる前まで
+const good=()=>rope&&me.vx>60&&me.x>rope.a.x+rope.l*.42;
+function lift(k){if(st!=='run')return 0;if(rope&&hold!=null&&hk.get(hold)===k)return me.vx>0?2:0;const a=nextA();return a&&keyA(a)===k&&!(rope&&keyA(rope.a)===k)?3:0;}
+function led(k){if(st!=='run')return[4,12,6];const nr=1-(me.x-bee-22)/210,a=nextA();if(rope&&keyA(rope.a)===k)return[50,90,40];if(a&&keyA(a)===k)return[120,96,20];return nr>0&&(k&3)===0?[30+nr*150,16,0]:[4,12,6];}
 const more=()=>{while(an[an.length-1].x<cam+900){const p0=an[an.length-1],i=p0.i+1,k=Math.min(1,i/60),p=an[an.length-1],x=p.x+118+k*34+Math.random()*(26+k*34),y=PK.clamp(p.y+(Math.random()-.5)*(60+k*70),66,206);an.push({x,y,i,g:0});if(i>2&&Math.random()<.6)fruit.push({x:(p.x+x)/2,y:300+(Math.random()-.5)*110,c:i%3});}};
-function fresh(){PK.listen(false);cam=0;bee=-260;warn=0;n=sc=ate=0;last=-1;an=[{x:176,y:120,i:0,g:0}];fruit=[];fx=[];trail=[];more();const a=-.75;me={x:176+Math.sin(a)*168,y:120+Math.cos(a)*168,vx:0,vy:0,r:0};rope={a:an[0],l:168};held=0;st='ready';PK.hint('<b>Hold</b> to hang on, <b>let go</b> to fly to the next vine.');ui();}
-function press(o){if(st==='over'){if(performance.now()-overT>900)fresh();return;}held++;if(st==='ready'){st='run';PK.listen(true);if(held===1)return;}if(!rope)grab();}
-function release(){held=Math.max(0,held-1);if(st==='run'&&!held&&rope){rope=null;const v=Math.hypot(me.vx,me.vy),b=PK.clamp((t-(me.g0||0))/.35,0,1);me.vy-=54*b;me.vx+=26*b;      // すぐ離すと勢いがつかない (連打では進めない)
+function fresh(){hk.clear();hold=null;bod=0;PK.listen(false);cam=0;bee=-260;warn=0;n=sc=ate=0;last=-1;an=[{x:176,y:120,i:0,g:0}];fruit=[];fx=[];trail=[];more();const a=-.75;me={x:176+Math.sin(a)*168,y:120+Math.cos(a)*168,vx:0,vy:0,r:0};rope={a:an[0],l:168};held=0;st='ready';PK.hint(PK.live()?'<b>Hold</b> any key to begin. The next vine <b>rises</b>.':'<b>Hold</b> to hang on, <b>let go</b> to fly to the next vine.');ui();}
+function press(o){if(st==='over'){if(performance.now()-overT>900)fresh();return;}
+  if(body(o)){hk.set(o.id,o.k);bod=1;if(st==='ready'){off=o.k&3;st='run';PK.listen(true);hold=o.id;held=1;me.g0=t;PK.hint('Let go when it <b>shakes</b>. Catch the key that rises.');return;}if(!rope)reach();return;}
+  if(bod){hk.clear();hold=null;held=0;bod=0;}held++;if(st==='ready'){st='run';PK.listen(true);if(held===1)return;}if(!rope)grab();}
+// 本体の手: 押さえている鍵のどれかが次のつる (か、その隣) なら、届いた時につかまる。いま離したつるへ戻ることもできる
+function reach(){for(const a of[nextA(),an.find(a=>a.i===Math.max(last,0))])if(a)for(const[id,k]of hk)if(a===nextA()?nearK(a,k):keyA(a)===k){const o=an;an=[a];grab();an=o;if(rope){hold=id;held=1;}return;}}
+function release(o){if(body(o)){if(!hk.delete(o.id)||hold!==o.id)return;hold=null;held=1;}held=Math.max(0,held-1);if(st==='run'&&!held&&rope){rope=null;const v=Math.hypot(me.vx,me.vy),b=PK.clamp((t-(me.g0||0))/.35,0,1);me.vy-=54*b;me.vx+=26*b;      // すぐ離すと勢いがつかない (連打では進めない)
     PK.sound('hush',0,{vel:Math.min(.8,.2+v/900),dur:.25});}}
 function grab(){
   let b=null,m=1e9;for(const a of an){const dx=a.x-me.x,dy=me.y-a.y;if(dx<-24||dx>205||dy<20||dy>330)continue;const d=Math.hypot(dx,dy)+(a.i===last?70:0)-(dx>30?20:0);if(d<m&&Math.hypot(dx,dy)<285){m=d;b=a;}}
-  if(!b)return;me.g0=t;const d=Math.hypot(b.x-me.x,b.y-me.y);rope={a:b,l:Math.min(d,Math.max(90,500-b.y-60)),want:PK.clamp(d*.86,96,186)};b.g=1;if(b.i>last){n++;sc+=Math.max(1,b.i-last);last=b.i;const p=57+MEL[n%32]+(n%64>31?12:0);PK.note((n*5)%16,'pluck',p,{vel:.55,color:PK.rgb('#ffe08a')});if(n%2===0)PK.sound('bass',33+[0,5,9,7][(n>>3)%4],{vel:.4});if(n%4===0)PK.sound('mallet',p+12,{vel:.25});if(n%25===0)PK.hint('<b>'+n+' vines.</b>');ui();}else PK.sound('wood',64,{vel:.3});
+  if(!b)return;me.g0=t;const d=Math.hypot(b.x-me.x,b.y-me.y);rope={a:b,l:Math.min(d,Math.max(90,500-b.y-60)),want:PK.clamp(d*.86,96,186)};b.g=1;if(b.i>last){n++;sc+=Math.max(1,b.i-last);last=b.i;const p=57+MEL[n%32]+(n%64>31?12:0);PK.note(keyA(b),'pluck',p,{vel:.55,color:PK.rgb('#ffe08a')});if(n%2===0)PK.sound('bass',33+[0,5,9,7][(n>>3)%4],{vel:.4});if(n%4===0)PK.sound('mallet',p+12,{vel:.25});if(n%25===0)PK.hint('<b>'+n+' vines.</b>');ui();}else PK.sound('wood',64,{vel:.3});
 }
-function over(why){st='over';overT=performance.now();PK.listen(false);rope=null;PK.sound('kick',0,{vel:.6});PK.sound(why==='bee'?'buzz':'hush',why==='bee'?50:0,{vel:.9,dur:.5});[4,2,0].forEach((d,i)=>PK.sound('mallet',57+d,{at:overT+240+i*150,vel:.4}));if(why==='water')for(let i=0;i<24;i++)fx.push({x:me.x,y:H-6,vx:(Math.random()-.5)*260,vy:-90-Math.random()*220,l:1.3,c:i%2?'#bfe8f0':'#ffffff'});const rec=sc>S.best;if(rec){S.best=sc;db.set(S);}PK.hint((why==='bee'?'The bees caught up. ':'Splash. ')+(rec?'<b>'+sc+', a new best.</b>':sc+' points.')+' Touch to swing again.');ui();}
+function over(why){st='over';overT=performance.now();PK.listen(false);rope=null;PK.sound('kick',0,{vel:.6});PK.sound(why==='bee'?'buzz':'hush',why==='bee'?50:0,{vel:.9,dur:.5});[4,2,0].forEach((d,i)=>PK.sound('mallet',57+d,{at:overT+240+i*150,vel:.4}));if(why==='water')for(let i=0;i<24;i++)fx.push({x:me.x,y:H-6,vx:(Math.random()-.5)*260,vy:-90-Math.random()*220,l:1.3,c:i%2?'#bfe8f0':'#ffffff'});const rec=sc>S.best;if(rec){S.best=sc;db.set(S);}hk.clear();hold=null;PK.hint((why==='bee'?'The bees caught up. ':'Splash. ')+(rec?'<b>'+sc+', a new best.</b>':sc+' points.')+' Touch to swing again.');ui();}
 function step(dt){
   t+=dt;for(const a of an)a.g*=Math.exp(-dt*3);for(const f of fx){f.l-=dt*1.6;f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=200*dt;}fx=fx.filter(f=>f.l>0);if(st==='ready'){const a=-.75+Math.sin(t*1.6)*.07;me.x=an[0].x+Math.sin(a)*168;me.y=an[0].y+Math.cos(a)*168;return;}
   if(st==='run'){
-    if(held&&!rope){held.t=0;grab();}me.vy+=GR*dt;me.x+=me.vx*dt;me.y+=me.vy*dt;
+    if(bod){if(!rope)reach();else if((shv-=dt)<=0&&good()){shv=.22;PK.shiver(180,60);}}else if(held&&!rope){held.t=0;grab();}me.vy+=GR*dt;me.x+=me.vx*dt;me.y+=me.vy*dt;
     if(rope){if(rope.want)rope.l+=(rope.want-rope.l)*Math.min(1,dt*2.6);const dx=me.x-rope.a.x,dy=me.y-rope.a.y,d=Math.hypot(dx,dy)||1;if(d>rope.l){const nx=dx/d,ny=dy/d;me.x=rope.a.x+nx*rope.l;me.y=rope.a.y+ny*rope.l;const vr=me.vx*nx+me.vy*ny;if(vr>0){me.vx-=vr*nx;me.vy-=vr*ny;}const tx=ny,ty=-nx,vt=me.vx*tx+me.vy*ty,push=Math.abs(vt)<430?95*dt*Math.sign(vt||1):0;me.vx+=tx*push;me.vy+=ty*push;}}
     const v=Math.hypot(me.vx,me.vy);if(v>640){me.vx*=640/v;me.vy*=640/v;}if(me.y<24){me.y=24;me.vy=Math.max(0,me.vy);}
     for(const f of fruit)if(!f.e&&Math.hypot(f.x-me.x,f.y-me.y)<34){f.e=1;ate++;sc+=2;PK.sound('glass',76+(ate%5)*2,{vel:.4});for(let i=0;i<9;i++)fx.push({x:f.x,y:f.y,vx:(Math.random()-.5)*170,vy:-Math.random()*130,l:.9,c:['#ff7a5a','#ffd04a','#ff9fc8'][f.c]});ui();}
@@ -44,9 +56,9 @@ function step(dt){
     trail.push([me.x,me.y]);if(trail.length>22)trail.shift();const c=rope?rope.a.x-178:Math.min(me.x-128+Math.min(50,me.vx*.09),me.x-60);if(c>cam)cam+=(c-cam)*Math.min(1,dt*5);bee+=Math.min(240,24+last*1.2)*dt;bee=Math.max(bee,cam-190);more();while(an.length>2&&an[1].x<cam-260)an.shift();fruit=fruit.filter(f=>f.x>cam-60&&!f.e);if(bee>me.x-22)return over('bee');buzz-=dt;const nr=1-(me.x-bee-22)/210;if(nr>0&&buzz<=0){buzz=.09;PK.sound('buzz',62+Math.sin(t*6),{vel:.2+nr*.6});if(nr>.45&&!warn){warn=1;PK.hint('<b>Bees!</b> Keep moving.');}}}
   const aim=rope?Math.atan2(rope.a.x-me.x,me.y-rope.a.y):PK.clamp(me.vx*.0016,-.7,.7);me.r+=(aim-me.r)*Math.min(1,dt*10);
 }
-const G=PK.game({title:'SWING',palette:['2f6b4f','7fb88a','1a3f34','ffd04a','f4f6dc'],ink:'f4f6dc',hint:'',w:W,h:H,hintRoom:40,
+const G=PK.game({title:'SWING',palette:['2f6b4f','7fb88a','1a3f34','ffd04a','f4f6dc'],ink:'f4f6dc',hint:'',lift,pony:'<b>Hold</b> to hang on. Let go when it <b>shakes</b>, and catch the key that rises.',w:W,h:H,hintRoom:40,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" style="white-space:nowrap" id="re">Start over</button></div>`,
-  press,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#2c6a55');s.addColorStop(.55,'#7fb48a');s.addColorStop(.8,'#3f7f7a');s.addColorStop(1,'#1f5560');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();keep();fresh();},led:k=>[4,12,6]});
+  press,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#2c6a55');s.addColorStop(.55,'#7fb48a');s.addColorStop(.8,'#3f7f7a');s.addColorStop(1,'#1f5560');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();keep();fresh();},led});
 const keep=()=>{if(sc>S.best){S.best=sc;db.set(S);}};
 $('re').onclick=()=>{keep();PK.cut();fresh();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){const q=sc;keep();PK.cut();fresh();if(q)PK.hint('Stopped at <b>'+q+'</b>. Hold to start a new swing.');}});

@@ -24,6 +24,8 @@
 //   作り方: 絵 (PIC) は丸い棒 [x1,y1,x2,y2,太さ] の集まり。それぞれの端に、でたらめな奥行きを足す。平行な光なので、正しい向きでは必ず元の絵になる。
 //   裏返し (180度) も正解にする。進むほど奥行きが深くなり、正しい向きでは絵の中に隠れてしまう「おとりの棒」が増える。
 //   鍵: 押している間まわる (まん中から見てその鍵の方向へ、外の鍵ほど速く)。
+//   本体: 正しい向きへ近づいている間だけ、押さえた鍵が指を押し返し、離れていく時は沈む。すぐそばまで来ると震え、近いほど細かくなる。
+//     向かい合う鍵を両手で押さえると回転がすぐ止まる (ここだ、と思った所で止めると絵が決まる)。隣り合う2鍵なら、まっすぐ横・まっすぐ縦。2人で左右と上下を分けてもよい。
 const $=PK.$,db=PK.store('ponkey_shade_v01'),S=db.get({at:0,done:0});for(const k of['at','done'])if(!Number.isInteger(S[k])||S[k]<0)S[k]=0;if(!Array.isArray(S.ok))S.ok=Array.from({length:Math.min(S.done,999)},(_,i)=>i);      // 解いた番号 (Skip した分は数えない)
 const W=390,H=560,now=()=>performance.now(),RD=Math.PI/180,o=(x,y,r)=>[x,y,x,y,r];
 const PIC=[['a fish',[[-25,0,15,0,30],o(-40,0,20),[38,0,66,-26,9],[38,0,66,26,9],[66,-26,66,26,6],[0,-26,14,-44,8]]],
@@ -46,6 +48,8 @@ const PIC=[['a fish',[[-25,0,15,0,30],o(-40,0,20),[38,0,66,-26,9],[38,0,66,26,9]
 ['a note',[[-22,46,-14,42,16],[2,40,2,-56,5],[2,-56,34,-28,8],[34,-28,30,-4,6]]]];
 const COL=['#ff8a6a','#ffc05a','#7fd0b8','#8ab0f8','#d09af0','#ff9fc0'];
 let n=S.at,name,B=[],yaw=0,pit=0,vy=0,vp=0,ty=0,tp=0,M,drag=null,key={},st='play',e=99,near=0,win=0,arp=0,idx=0,mv=0,t=0,fx=[],goal=null,lt=now(),root=57,hush=0,t0=0;
+let e0=99,near0=0,shv=0,off=0;const body=q=>typeof q.id==='string'&&q.id[0]==='d',kOn=new Map();      // near0 = 近づいている度合い (押し返す時間)、kOn = 本体で押さえている鍵
+const lift=k=>st==='play'&&!off&&[...kOn.values()].includes(k)&&(near0>0||e<14)?2:0,warm=v=>[90,74,138].map((a,i)=>a+([255,212,94][i]-a)*v);
 const mul=(a,b)=>a.map(r=>[0,1,2].map(j=>r[0]*b[0][j]+r[1]*b[1][j]+r[2]*b[2][j])),Rx=a=>[[1,0,0],[0,Math.cos(a),-Math.sin(a)],[0,Math.sin(a),Math.cos(a)]],Ry=a=>[[Math.cos(a),0,Math.sin(a)],[0,1,0],[-Math.sin(a),0,Math.cos(a)]],T=a=>[0,1,2].map(i=>[0,1,2].map(j=>a[j][i]));
 const mat=(y,p)=>mul(mul(Rx(p),Ry(y)),T(mul(Rx(tp),Ry(ty)))),ang=m=>Math.acos(PK.clamp((m[0][0]+m[1][1]+m[2][2]-1)/2,-1,1))/RD;
 const err=m=>Math.min(ang(m),ang(mul(m,Ry(Math.PI))));
@@ -54,27 +58,27 @@ function load(k){
   B=pc.map((q,i)=>{const z=(r()-.5)*2*dep,w=(r()-.5)*(n<2?40:90);return{a:[q[0],q[1],z-w/2],b:[q[2],q[3],z+w/2],r:q[4],c:i%6,ball:q[0]===q[2]&&q[1]===q[3]};});for(const b of B)if(b.ball)b.b=b.a.slice();
   const big=pc.filter(q=>q[4]>=16),m=big.length?Math.min(5,Math.floor((n+1)/3)):0;for(let i=0;i<m;i++){const q=big[r()*big.length|0],u=r(),rr=5,a=r()*6.283,d=r()*(q[4]-rr-2),x=q[0]+(q[2]-q[0])*u+Math.cos(a)*d,y=q[1]+(q[3]-q[1])*u+Math.sin(a)*d,z=(r()-.5)*60;B.push({a:[x,y,z-35-r()*25],b:[x,y,z+35+r()*25],r:rr,c:(i+3)%6,ball:false});}
   tp=(r()-.5)*70*RD;ty=r()*6.283;for(let i=0;i<99;i++){yaw=r()*6.283;pit=(r()-.5)*100*RD;M=mat(yaw,pit);e=err(M);if(e>(n<1?32:55)&&e<(n<1?50:100))break;}
-  vy=vp=0;st='play';drag=null;key={};near=0;win=0;mv=0;fx=[];goal=null;idx=0;t0=0;PK.hint(n===0?'<b>Drag</b> to turn the pieces. Somewhere, the shadow is a picture.':n===1?'Listen. The chord gets <b>clearer</b> as you get closer.':n===2?'Some pieces are only there to fool you.':'');ui();}
-function press(q){lt=now();if(st==='won'){if(win>1.1)load(n+1);return;}PK.listen(true);if(q.x==null){const d=q.id==='left'?[-1,0]:q.id==='right'?[1,0]:q.id==='space'?[0,-1]:[((q.k&3)-1.5)/1.5,((q.k>>2)-1.5)/1.5];key[q.id]=d;return;}drag={id:q.id,x:q.x,y:q.y};vy=vp=0;}
+  vy=vp=0;st='play';drag=null;key={};kOn.clear();e0=e;near0=0;near=0;win=0;mv=0;fx=[];goal=null;idx=0;t0=0;PK.hint(PK.live()&&n<3?'<b>Hold</b> a key to turn. It <b>pushes back</b> while you get closer.':n===0?'<b>Drag</b> to turn the pieces. Somewhere, the shadow is a picture.':n===1?'Listen. The chord gets <b>clearer</b> as you get closer.':n===2?'Some pieces are only there to fool you.':'');ui();}
+function press(q){lt=now();off=0;if(st==='won'){if(win>1.1)load(n+1);return;}PK.listen(true);if(q.x==null){const d=q.id==='left'?[-1,0]:q.id==='right'?[1,0]:q.id==='space'?[0,-1]:[((q.k&3)-1.5)/1.5,((q.k>>2)-1.5)/1.5];key[q.id]=d;if(body(q))kOn.set(q.id,q.k);return;}drag={id:q.id,x:q.x,y:q.y};vy=vp=0;}
 function move(q){if(!drag||drag.id!==q.id||q.x==null||st!=='play')return;lt=now();const dx=q.x-drag.x,dy=q.y-drag.y;drag.x=q.x;drag.y=q.y;yaw+=dx*.0085;pit=PK.clamp(pit-dy*.0085,-85*RD,85*RD);vy=vy*.6+dx*.0085*24;vp=vp*.6-dy*.0085*24;mv=Math.min(1,mv+Math.hypot(dx,dy)*.05);}
-function release(q){delete key[q.id];if(drag&&drag.id===q.id)drag=null;}
+function release(q){delete key[q.id];kOn.delete(q.id);if(drag&&drag.id===q.id)drag=null;}
 const RING=[[5,6,9,10],[0,3,12,15],[1,7,8,14],[2,4,11,13]];      // 同じ鍵ばかり打たないよう、4つずつ順に使う
 function chord(){
   // ずれ (度) がそのまま音のずれになる。60度で半音ずつ、6度なら10セントのうなり
-  const d=Math.min(1.3,e/60),i=idx++%4,p=[root,root+4-d,root+7+d*.8,root+12-d*.6][i],v=.15+mv*.1;PK.note(RING[(idx>>2)&3][i],e<25?'glass':'soft',p+(e<25?12:0),{vel:v,dur:.7,color:PK.rgb(PK.mix('#5a4a8a','#ffd45e',PK.clamp(1-e/70,0,1)))});PK.sound('soft',root-12+(i%2?d*.5:0),{vel:v*.7,dur:.6});if(e<14)PK.sound('glass',root+24+[0,4,7,12][i],{vel:.1});}
-function done(){st='won';win=0;S.done=Math.max(S.done,n+1);if(!S.ok.includes(n))S.ok.push(n);S.at=n+1;db.set(S);drag=null;key={};PK.listen(false);const a=now();[0,4,7,12,16,12,19].forEach((d,i)=>PK.note([12,9,6,3,7,11,15][i],'mallet',root+12+d,{vel:.32,at:a+120+i*130,color:PK.rgb(COL[i%6])}));PK.sound('soft',root,{vel:.3,dur:1.4,at:a+120});for(let i=0;i<26;i++)fx.push({x:195+(Math.random()-.5)*230,y:90+Math.random()*120,vy:-20-Math.random()*30,l:1.6,c:COL[i%6]});PK.hint('It was <b>'+name+'</b>. Touch for the next shadow.');ui();}
+  const d=Math.min(1.3,e/60),i=idx++%4,p=[root,root+4-d,root+7+d*.8,root+12-d*.6][i],v=.15+mv*.1;PK.note(kOn.size?null:RING[(idx>>2)&3][i],e<25?'glass':'soft',p+(e<25?12:0),{vel:v,dur:.7,color:warm(PK.clamp(1-e/70,0,1))});PK.sound('soft',root-12+(i%2?d*.5:0),{vel:v*.7,dur:.6});if(e<14)PK.sound('glass',root+24+[0,4,7,12][i],{vel:.1});}
+function done(){st='won';win=0;S.done=Math.max(S.done,n+1);if(!S.ok.includes(n))S.ok.push(n);S.at=n+1;db.set(S);drag=null;key={};kOn.clear();PK.listen(false);const a=now();[0,4,7,12,16,12,19].forEach((d,i)=>PK.note([12,9,6,3,7,11,15][i],'mallet',root+12+d,{vel:.32,at:a+120+i*130,color:PK.rgb(COL[i%6])}));PK.sound('soft',root,{vel:.3,dur:1.4,at:a+120});for(let i=0;i<26;i++)fx.push({x:195+(Math.random()-.5)*230,y:90+Math.random()*120,vy:-20-Math.random()*30,l:1.6,c:COL[i%6]});PK.hint('It was <b>'+name+'</b>. Touch for the next shadow.');ui();}
 function step(dt){
   t+=dt;for(const f of fx){f.l-=dt;f.y+=f.vy*dt;}fx=fx.filter(f=>f.l>0);if(st==='won'){win+=dt;const k=Math.min(1,dt*7);yaw+=(goal[0]-yaw)*k;pit+=(goal[1]-pit)*k;M=mat(yaw,pit);return;}
-  let kx=0,ky=0;for(const q in key){kx+=key[q][0];ky+=key[q][1];}if(kx||ky){lt=now();vy+=(kx*1.1-vy)*Math.min(1,dt*8);vp+=(-ky*1.1-vp)*Math.min(1,dt*8);mv=Math.min(1,mv+dt*3);}else{const f=Math.exp(-dt*(e<14?9:4.5));vy*=f;vp*=f;}
+  let kx=0,ky=0;for(const q in key){kx+=key[q][0];ky+=key[q][1];}if(kOn.size>1){kx/=kOn.size;ky/=kOn.size;if(Math.hypot(kx,ky)<.05)kx=ky=0;}if(kx||ky){lt=now();vy+=(kx*1.1-vy)*Math.min(1,dt*8);vp+=(-ky*1.1-vp)*Math.min(1,dt*8);mv=Math.min(1,mv+dt*3);}else{const f=Math.exp(-dt*(kOn.size>1?22:e<14?9:4.5));vy*=f;vp*=f;}
   if(!drag){yaw+=vy*dt;pit+=vp*dt;if(Math.abs(pit)>85*RD){pit=Math.sign(pit)*85*RD;vp=0;for(const q in key)if(q==='space')key[q][1]*=-1;}}
-  M=mat(yaw,pit);e=err(M);t0+=dt;const go=kx||ky||Math.hypot(vy,vp)>.12;if(!go)mv=Math.max(0,mv-dt*1.1);
+  M=mat(yaw,pit);e=err(M);t0+=dt;if(e<e0-.05){near0=.16;e0=e;}else if(e>e0+.05){near0=0;e0=e;}else near0=Math.max(0,near0-dt);if(kOn.size&&e<14&&(shv-=dt)<=0){shv=.12+e*.03;PK.shiver(90,70);}const go=kx||ky||Math.hypot(vy,vp)>.12;if(!go)mv=Math.max(0,mv-dt*1.1);
   arp-=dt;if(mv>.08&&arp<=0){arp=.21;chord();}
   if(e<6.5&&Math.hypot(vy,vp)<(drag?3:.7)||e<2.5){near+=dt;if(near>.22){const m=ang(M)<30?[ty,tp]:[ty+Math.PI,-tp];goal=[m[0]+Math.round((yaw-m[0])/6.28319)*6.28319,m[1]];done();}}else near=0;
   if(now()-lt>60000)PK.listen(false);}
 const G=PK.game({title:'SHADE',palette:['d8843a','ffe8c0','4a2438','ffd45e','3a1c30'],ink:'3a1c30',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">1</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><div style="display:flex;gap:14px"><button class="txt" id="pv">Prev</button><button class="txt" id="nx">Skip</button></div></div>`,
-  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#f0b878');s.addColorStop(1,'#d8906a');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();PK.listen(false);mv=0;vy=vp=0;drag=null;key={};},led:k=>{const w=PK.clamp(1-e/70,0,1),c=Math.max(Math.abs((k&3)-1.5),Math.abs((k>>2)-1.5));return st==='won'?PK.rgb(COL[k%6]).map(v=>v*.2):c<1?PK.rgb('#ffb84a').map(v=>v*(.03+w*w*.5)):w>.8?PK.rgb('#ffb84a').map(v=>v*(w-.8)):null;}});
-$('nx').onclick=()=>load(n+1);$('pv').onclick=()=>{if(n)load(n-1);};document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();PK.listen(false);drag=null;key={};mv=0;vy=vp=0;}});
+  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#f0b878');s.addColorStop(1,'#d8906a');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();PK.listen(false);mv=0;vy=vp=0;drag=null;key={};kOn.clear();off=1;},lift,pony:'<b>Hold</b> to turn. The key pushes back as you get closer. Opposite keys: stop.',led:k=>{const w=PK.clamp(1-e/70,0,1),c=Math.max(Math.abs((k&3)-1.5),Math.abs((k>>2)-1.5));return st==='won'?PK.rgb(COL[k%6]).map(v=>v*.2):c<1?PK.rgb('#ffb84a').map(v=>v*(.03+w*w*.5)):w>.8?PK.rgb('#ffb84a').map(v=>v*(w-.8)):null;}});
+$('nx').onclick=()=>load(n+1);$('pv').onclick=()=>{if(n)load(n-1);};document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();PK.listen(false);drag=null;key={};kOn.clear();mv=0;vy=vp=0;}});
 function ui(){$('sc').textContent=n+1;$('b').textContent=st==='won'?'found':S.ok.length?S.ok.length+' found':'find the picture';$('pv').style.opacity=n?1:.35;$('nx').textContent=st==='won'||n<S.done?'Next':'Skip';}
 const ap=(m,p)=>[m[0][0]*p[0]+m[0][1]*p[1]+m[0][2]*p[2],m[1][0]*p[0]+m[1][1]*p[1]+m[1][2]*p[2],m[2][0]*p[0]+m[2][1]*p[1]+m[2][2]*p[2]];
 function bar(g,x1,y1,x2,y2,r,c){g.strokeStyle=c;g.lineWidth=r*2;g.lineCap='round';g.beginPath();g.moveTo(x1,y1);g.lineTo(x2+.01,y2);g.stroke();}

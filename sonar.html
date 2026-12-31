@@ -21,39 +21,46 @@
 <script>
 // SONAR — 暗い海にクジラが隠れている。触った所から音の輪がひろがり、クジラに届くと、その子が歌って返事をする。
 //   輪は「そのクジラまでの距離」の色つきの円として海図に残る。向きは分からない → 2〜3回打って、円の交わる所を触れば見つかる。
+//   本体: 16鍵 = 海図。鍵を押すとそこから音が出て、クジラに届いた瞬間にその鍵が起き上がって指を押し返す (早く・長いほど近い。何頭もいれば何度も)。
+//     打った鍵には、いちばん近かった子の色が近いほど明るく残る。見つけたクジラは、その場所の鍵がその子の色で光り、ゆっくり浮き沈みする。両手で2か所を一緒に打つと「1回」に数える。
 //   点 = 打った回数の少なさ。海は番号で決まる (同じ番号はいつも同じ)。
 const $=PK.$,db=PK.store('ponkey_sonar_v01'),S=db.get({lv:1,tot:0});if(!Number.isInteger(S.lv)||S.lv<1)S.lv=1;if(!Number.isInteger(S.tot))S.tot=0;
 const W=390,H=560,SP=210,HIT=27,COL=['#ffb35c','#6fe3c4','#ff8fae','#9db4ff','#e6e36a','#d59bff'],RANGE=300;
 const SING=[[45,52,50],[57,55,60],[62,69,67],[50,57,53],[69,72,64],[74,71,76]];      // それぞれの歌
 let wh=[],pings=[],marks=[],used=0,st='play',gen=0,overT=0,shown=1,bub=[],miss=null;
-function level(){gen++;const n=S.lv,r=PK.rnd(n*7919+13);shown=n;wh=[];const c=Math.min(6,2+Math.floor((n-1)/2));let g=0;while(wh.length<c&&g++<900){const x=46+r()*(W-92),y=60+r()*(H-120);if(wh.every(w=>Math.hypot(w.x-x,w.y-y)>78))wh.push({x,y,i:wh.length,f:0,d:r()<.5?1:-1,s:.85+r()*.3,sing:-9});}
+let rep=[],off=0,free=-9;const body=o=>typeof o.id==='string'&&o.id[0]==='d',cell=(x,y)=>PK.clamp(x/W*4|0,0,3)+4*PK.clamp(y/H*4|0,0,3);      // rep = 返事で起き上がる鍵 {k, a 始まり, b 終わり}
+function lift(k){if(off)return 0;if(st==='play'&&rep.some(r=>r.k===k&&t>=r.a&&t<r.b))return 2;if(rep.length)return 0;return wh.some((w,i)=>w.f&&cell(w.x,w.y)===k&&t-w.f>1.2&&Math.sin(t*1.3+i*2.1)>.1)?1:0;}
+function led(k){const f=wh.find(w=>w.f&&cell(w.x,w.y)===k);if(f)return PK.rgb(COL[f.i]).map(v=>v*(.55+.2*Math.sin(t*1.3+f.i*2.1)));let m=null;for(const q of marks)if(q.k===k&&(!m||q.r<m.r))m=q;if(!m)return[1,8,11];const v=PK.clamp(1-m.r/RANGE,0,1);return PK.rgb(COL[m.i]).map(c=>c*(.05+.6*v*v));}
+function level(){rep=[];gen++;const n=S.lv,r=PK.rnd(n*7919+13);shown=n;wh=[];const c=Math.min(6,2+Math.floor((n-1)/2));let g=0;while(wh.length<c&&g++<900){const x=46+r()*(W-92),y=60+r()*(H-120);if(wh.every(w=>Math.hypot(w.x-x,w.y-y)>78))wh.push({x,y,i:wh.length,f:0,d:r()<.5?1:-1,s:.85+r()*.3,sing:-9});}
   pings=[];marks=[];used=0;st='play';miss=null;PK.hint(n===1?c+' whales are hiding. Touch the water to send a sound.':'Sea '+n+'. '+c+' whales.');ui();}
 function voice(i,at,v=1){const m=SING[i];PK.sound('soft',m[0],{at,dur:.35,vel:.75*v});PK.sound('soft',m[1],{at:at+330,dur:.3,vel:.7*v});PK.sound('soft',m[2],{at:at+640,dur:.8,vel:.75*v});PK.sound('glass',m[2]+12,{at:at+640,vel:.16*v});}
 let t=0;
-function press(o){
+function press(o){off=0;
   if(st==='done'){if(performance.now()-overT>1400){S.lv++;db.set(S);level();}return;}
   if(o.x!=null&&(o.x<-14||o.x>W+14||o.y<-30||o.y>H+30))return;
   const x=o.x==null?W/8+(o.k%4)*W/4:PK.clamp(o.x,0,W),y=o.y==null?H/8+(o.k>>2)*H/4:PK.clamp(o.y,0,H);
   const w=wh.filter(w=>!w.f).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];
   if(w&&Math.hypot(w.x-x,w.y-y)<(o.k!=null?88:HIT)){found(w);return;}
-  if(pings.length&&t-pings.at(-1).t<.35)return;
-  used++;const p={x,y,t,done:new Set()};pings.push(p);if(pings.length>5)pings.shift();PK.sound('glass',81,{vel:.34});PK.sound('soft',69,{vel:.2,dur:.12});PK.hit(o.k!=null?o.k:PK.clamp(x/W*4|0,0,3)+4*PK.clamp(y/H*4|0,0,3),'#bdf5ff',{vel:.6});ui();
+  const two=body(o)&&pings.length&&t-pings.at(-1).t<.16&&pings.at(-1).k!=null&&pings.at(-1).k!==o.k&&free!==pings.at(-1).t;      // 両手で一緒に打った2つめ
+  if(!two&&pings.length&&t-pings.at(-1).t<.35)return;
+  if(two)free=t;else used++;const p={x,y,t,done:new Set()};if(body(o))p.k=o.k;pings.push(p);if(pings.length>5)pings.shift();PK.sound('glass',81,{vel:.34});PK.sound('soft',69,{vel:.2,dur:.12});PK.hit(cell(x,y),'#bdf5ff',{vel:.6,strike:!body(o)});ui();
+  if(body(o)){if(S.lv===1&&used<3)PK.hint('Keep holding. The key <b>pushes back</b> when a whale answers. Sooner is nearer.');return;}
   if(S.lv===1&&used===1)PK.hint('A ring turns to color when it reaches a whale. That is <b>how far</b>, not where.');
   if(S.lv===1&&used===2)PK.hint('Same color, same whale. Touch where the circles <b>cross</b>.');
 }
 function found(w){
-  w.f=t||.001;marks=marks.filter(m=>m.i!==w.i);const now=performance.now();voice(w.i,now,1);PK.hit((w.i*5+2)%16,COL[w.i],{vel:.9});PK.sound('mallet',SING[w.i][2]+12,{at:now+640,vel:.4});for(let i=0;i<16;i++)bub.push({x:w.x+(Math.random()-.5)*60,y:w.y+(Math.random()-.5)*24,r:1+Math.random()*4,v:25+Math.random()*50,l:1});
+  w.f=t||.001;marks=marks.filter(m=>m.i!==w.i);rep=[];const now=performance.now();voice(w.i,now,1);PK.hit(cell(w.x,w.y),COL[w.i],{vel:.9});PK.sound('mallet',SING[w.i][2]+12,{at:now+640,vel:.4});for(let i=0;i<16;i++)bub.push({x:w.x+(Math.random()-.5)*60,y:w.y+(Math.random()-.5)*24,r:1+Math.random()*4,v:25+Math.random()*50,l:1});
   const left=wh.filter(q=>!q.f).length;if(left){PK.hint(left===1?'There. One more.':'There. '+left+' more.');}
-  else{st='done';overT=now;const par=wh.length*2+1,g=gen;S.tot+=wh.length;db.set({...S,lv:S.lv+1});PK.hint('All found with <b>'+used+(used===1?' sound':' sounds')+'</b>. '+(used<=wh.length?'Remarkable ears.':used<=par?'Lovely.':'Touch for the next sea.'));wh.forEach((q,i)=>setTimeout(()=>{if(g===gen){voice(q.i,performance.now(),.45);q.sing=t;PK.hit((q.i*5+2)%16,COL[q.i],{vel:.6});}},1300+i*420));}
+  else{st='done';overT=now;const par=wh.length*2+1,g=gen;S.tot+=wh.length;db.set({...S,lv:S.lv+1});PK.hint('All found with <b>'+used+(used===1?' sound':' sounds')+'</b>. '+(used<=wh.length?'Remarkable ears.':used<=par?'Lovely.':'Touch for the next sea.'));wh.forEach((q,i)=>setTimeout(()=>{if(g===gen){voice(q.i,performance.now(),.45);q.sing=t;PK.hit(cell(q.x,q.y),COL[q.i],{vel:.6});}},1300+i*420));}
   ui();
 }
 function step(dt){
-  t+=dt;for(const p of pings)for(const w of wh){if(w.f||p.done.has(w.i))continue;const d=Math.hypot(w.x-p.x,w.y-p.y);if((t-p.t)*SP>=d){p.done.add(w.i);if(d>RANGE)continue;const v=1-.62*d/RANGE;voice(w.i,performance.now(),v);w.sing=t;marks.push({x:p.x,y:p.y,r:d,i:w.i,t});if(marks.length>40)marks.shift();PK.hit((w.i*5+2)%16,COL[w.i],{vel:.35+.45*v});}}
+  t+=dt;for(const p of pings)for(const w of wh){if(w.f||p.done.has(w.i))continue;const d=Math.hypot(w.x-p.x,w.y-p.y);if((t-p.t)*SP>=d){p.done.add(w.i);if(d>RANGE)continue;const v=1-.62*d/RANGE;voice(w.i,performance.now(),v);w.sing=t;marks.push({x:p.x,y:p.y,r:d,i:w.i,t,k:p.k==null?cell(p.x,p.y):p.k});if(marks.length>40)marks.shift();const q=p.k==null?cell(p.x,p.y):p.k;PK.hit(q,COL[w.i],{strike:p.k==null,vel:.35+.45*v});if(p.k!=null)rep.push({k:q,a:t,b:t+.18+.45*v});}}rep=rep.filter(r=>t<r.b);
   bub=bub.filter(b=>{b.y-=b.v*dt;b.l-=dt*.55;return b.l>0;});if(Math.random()<dt*1.2)bub.push({x:Math.random()*W,y:H,r:.6+Math.random()*1.8,v:18+Math.random()*30,l:2.4});
 }
 const G=PK.game({title:'SONAR',palette:['06202e','0b3a4a','0f5560','04141f','d9f6f2'],ink:'d9f6f2',hint:'',w:W,h:H,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" id="re">Start over</button></div>`,
-  press,step,back,draw,stop(){PK.cut();level();},led:()=>[1,8,11]});
+  press,step,back,draw,stop(){PK.cut();level();off=1;},lift,led,pony:'<b>Hold</b> a key to send a sound. It pushes back when a whale answers: sooner is nearer.'});
 $('re').onclick=()=>{PK.cut();level();};document.addEventListener('visibilitychange',()=>{if(document.hidden)PK.cut();});
 function ui(){$('sc').textContent=used;$('b').textContent=(used===1?'sound':'sounds')+' sent, sea '+shown;}
 function back(g,v,time){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#0d4a5a');s.addColorStop(.5,'#082f40');s.addColorStop(1,'#041722');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);

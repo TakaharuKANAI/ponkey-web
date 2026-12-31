@@ -19,6 +19,8 @@
 <script src="play.js"></script>
 <script>
 // TALES — 影絵の舞台。16の窓がお話の効果音。Deal で3枚が選ばれるので、その3つが出てくるお話を作って語る。
+//   本体: 四すみの鍵が浮いていたら、みんなで同時に押すとお話が配られる。配られた3つの鍵は浮いて出番を待ち、語り手が押すと鳴って沈む。
+//     押さえている間は音がくり返し (雨・風・足音…)、指を押し返す。風と雷は本体ごと震える。とちゅうで呼んでいない1つが勝手に浮く (青い光) ので、それもお話に入れる。
 //   3つとも鳴らせたら、おしまいの鐘。音はぜんぶその場で作る (録音は使わない)。
 const $=PK.$,T=PK.TONES,GOLD=[255,196,110];
 // ── 効果音の部品。n = 雑音 / g = 音。f は [秒, 周波数] の折れ線
@@ -63,15 +65,23 @@ const W=[
 const OPEN=['Once, on the longest night of the year…','Nobody had opened that door for a hundred years…','It was much too early for visitors…','Far away, where the maps stop…','The smallest one in the house heard it first…','They had promised to be home before dark…','Behind the bakery, under the stairs…','It started with a letter that had no name on it…','Grandmother always said it was only the wind…','The boat came back, but it was empty…','On the day everything was the wrong size…','There was one rule: never wake the king…'];
 let gen=0,cards=[],got=new Set(),lastO=-1;const until=new Float64Array(16),lit=new Float32Array(16);
 const LONG={Rain:2600,Wind:2600,Thunder:2000,Creak:800,Cat:600,Splash:600};      // 長い音は、重ねすぎないよう間をおく (ms)
+const NEXT=[950,1680,1500,1300,2600,2600,2600,1900,2300,1960,1300,1560,2000,1100,1500,2580];      // 押さえている間、次にくり返すまで (ms)
+let guest=-1,guestAt=0,finAt=0,off=0,dealt=0;const hd=new Map(),lp=new Float64Array(16),COR=[0,3,12,15],now=()=>performance.now();
+const corners=()=>!cards.length||(got.size===3&&now()-finAt>5000);
+function lift(k){if(off||now()-dealt<250)return 0;if([...hd.values()].includes(k))return corners()&&COR.includes(k)?0:2;if(k===guest)return 5;if(corners())return COR.includes(k)?1:0;return cards.includes(k)&&!got.has(k)?3:0;}
+function tick(){if(off)return;const t=now();for(const k of new Set(hd.values()))if(t>=lp[k]&&!corners()){lp[k]=t+NEXT[k];until[k]=0;play(k,'',1);if(k===5||k===6)PK.shiver(700,k===5?52:60);}
+  if(guestAt&&t>guestAt){guestAt=0;if(PK.live()&&got.size<3){do{guest=Math.random()*16|0;}while(cards.includes(guest)||[...hd.values()].includes(guest));PK.sound('wood',69,{vel:.2});PK.hint('Wait. <b>Someone else</b> is here. Put that in the story too.');}}}
+function free(k,src){hd.delete(src);}
 const hush=()=>{gen++;until.fill(0);PK.cut();};
-function play(k){
+function play(k,src='',again=0){
+  if(src[0]==='d'){off=0;hd.set(src,k);lp[k]=now()+NEXT[k];if(corners()&&COR.every(c=>[...hd.values()].includes(c))){hd.clear();deal();return;}if(k===guest){guest=-1;PK.hint('In it goes. <b>And then?</b>');}else if(cards.length&&!got.size&&cards.includes(k))guestAt=now()+4000+Math.random()*4000;if(k===5||k===6)PK.shiver(700,k===5?52:60);}
   const [,L]=W[k],t=performance.now();if(t<until[k])return;until[k]=t+(LONG[W[k][0]]||Math.min(900,L.at(-1)[0]+160));
-  const G=gen;L.forEach(([ms,tone,p,vel,dur])=>{const go=()=>{if(G!==gen)return;PK.note(k,tone,p,{vel,dur,color:GOLD});};ms?setTimeout(go,ms):go();});
+  const G=gen;L.forEach(([ms,tone,p,vel,dur])=>{const go=()=>{if(G!==gen)return;PK.note(k,tone,p,{vel,dur,color:GOLD,strike:!again||!ms});};ms?setTimeout(go,ms):go();});
   const b=PK.cells[k].firstChild;b.classList.remove('on');b.getBoundingClientRect();b.classList.add('on');
-  if(cards.includes(k)&&!got.has(k)){got.add(k);ui();if(got.size===3)setTimeout(()=>{if(G!==gen)return;[67,72,76,79].forEach((p,i)=>PK.sound('glass',p,{at:performance.now()+i*110,vel:.35}));PK.hint('All three are in. Now, how does it end?');},L.at(-1)[0]+900);}
+  if(cards.includes(k)&&!got.has(k)){got.add(k);if(got.size===3)finAt=now();ui();if(got.size===3)setTimeout(()=>{if(G!==gen)return;[67,72,76,79].forEach((p,i)=>PK.sound('glass',p,{at:performance.now()+i*110,vel:.35}));PK.hint('All three are in. Now, how does it end?');},L.at(-1)[0]+900);}
 }
 function deal(){
-  PK.audio();hush();got.clear();const a=[...Array(16).keys()];cards=[0,1,2].map(()=>a.splice(Math.random()*a.length|0,1)[0]);
+  PK.audio();hush();got.clear();guest=-1;guestAt=0;off=0;dealt=now();const a=[...Array(16).keys()];cards=[0,1,2].map(()=>a.splice(Math.random()*a.length|0,1)[0]);
   let o;do{o=Math.random()*OPEN.length|0;}while(o===lastO);lastO=o;PK.hint(`<b>${OPEN[o]}</b>`);
   cards.forEach((k,i)=>PK.sound('wood',74+i*3,{at:performance.now()+i*130,vel:.3}));ui();
 }
@@ -79,11 +89,12 @@ PK.mount({title:'TALES',palette:['1b2147','2c2a5e','46356e','151a38','0b0d20'],i
   foot:`<style>.cell svg{width:58%;fill:#1c1436;overflow:visible;transition:opacity .4s}.cell svg .h{fill:#ffd58e}.cell svg .l{fill:none;stroke:#ffd58e;stroke-width:1.200;opacity:.75}.cell svg.on{animation:hop .55s}@keyframes hop{0%{transform:none}25%{transform:translateY(-7%) scale(1.14) rotate(-4deg)}60%{transform:rotate(4deg)}}
   #cards{display:flex;gap:8px;min-height:44px;align-items:center;flex-wrap:wrap}#cards span{border:1px solid #ffe9c466;border-radius:20px;padding:5px 13px;font-weight:700;transition:.3s}#cards span.got{background:#ffce7c;color:#1c1436;border-color:#ffce7c}</style>
   <div id="cards" aria-live="polite"></div><div class="row"><button class="txt" id="free">Clear</button><button class="pill" id="deal" style="color:#151a38">Deal a story</button></div>`,
-  down:play,stop(){hush();},led:k=>cards.includes(k)&&!got.has(k)?[70,44,14]:[8,5,2]});
+  down:play,up:free,stop(){hush();hd.clear();guest=-1;guestAt=0;off=1;},lift,pony:'Press the <b>four corners</b> together to deal. Each raised key waits for its cue.',
+  led:k=>k===guest?[30,60,160]:corners()&&COR.includes(k)?[60,30,70]:cards.includes(k)&&!got.has(k)?[70,44,14]:[8,5,2]});
 W.forEach(([nm,,art],k)=>{PK.cells[k].innerHTML=`<svg viewBox="0 0 40 40" aria-hidden="true">${art}</svg>`;PK.cells[k].setAttribute('aria-label',nm);});
-$('deal').onclick=deal;$('free').onclick=()=>{hush();cards=[];got.clear();PK.hint('Sixteen sounds for telling stories. Deal three, and make up the tale.');ui();};
+$('deal').onclick=deal;$('free').onclick=()=>{hush();cards=[];got.clear();guest=-1;guestAt=0;PK.hint('Sixteen sounds for telling stories. Deal three, and make up the tale.');ui();};
 function ui(){$('cards').innerHTML=cards.length?cards.map(k=>`<span class="${got.has(k)?'got':''}">${W[k][0]}</span>`).join(''):'';$('free').style.visibility=cards.length?'':'hidden';$('deal').textContent=cards.length?'Deal again':'Deal a story';}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)hush();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){hush();hd.clear();guestAt=0;}});
 PK.fall=.5;
 PK.art(`
 // X.x = 窓の明るさ (選ばれた窓は明るい)
@@ -103,7 +114,7 @@ vec3 paint(vec2 uv,vec2 p){
   vec3 lt=mix(vec3(1.,.90,.66),vec3(.96,.50,.20),smoothstep(.0,.46,length(q-vec2(0.,.08))))*pw;lt*=.93+.07*vn(p*22.);
   lt*=1.-.55*smoothstep(-.10,.0,-length(q-vec2(.035,.055))*-1.-.40)*step(d,0.);col=mix(col,lt,smoothstep(.006,-.006,d));}
  return col;
-}`,dt=>{for(let k=0;k<16;k++){const to=cards.length?(cards.includes(k)?(got.has(k)?.7:1+.15*Math.sin(performance.now()/300)):-.3):.55;lit[k]+=(to-lit[k])*Math.min(1,dt*5);PK.x[k*4]=lit[k];}});
+}`,dt=>{tick();for(let k=0;k<16;k++){const to=cards.length?(cards.includes(k)?(got.has(k)?.7:1+.15*Math.sin(performance.now()/300)):-.3):.55;lit[k]+=(to-lit[k])*Math.min(1,dt*5);PK.x[k*4]=lit[k];}});
 ui();
 </script>
 </body>

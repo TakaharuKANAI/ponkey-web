@@ -20,24 +20,34 @@
 <script src="game.js"></script>
 <script>
 // SUZU — 鈴を落として、同じ鈴どうしをくっつけると一回り大きい鈴になる。大きいほど音が低い。10番目がいちばん大きい鈴で、それが2つくっつくと箱から消えて大当たり。
-//   箱の上の線を越えたまま止まったら終わり。指の位置に合わせて、離すと落ちる。鍵は16個が左から右への落とす場所 (低い音 = 左)。矢印でも動く。
+//   箱の上の線を越えたまま止まったら終わり。指の位置に合わせて、離すと落ちる。PC のキーは16個が左から右への落とす場所 (低い音 = 左)。矢印でも動く。
+//   本体: 16鍵 = 箱の地図 (4列×4段、光 = そこにある鈴の色)。鍵を押さえると鈴がその列につるされて指を押し返し、離すと落ち、着いた場所の鍵が鳴る。
+//     いまの鈴と同じ鈴が上から届く所にあれば、その鍵が浮く (上の見えている鈴の鍵なら、まっすぐその上へねらう)。両手で2列を押さえると、その間に落ちる。線に近い列は奥の鍵が浮いて赤く光り、震える。
 const $=PK.$,db=PK.store('ponkey_suzu_v01'),S=db.get({best:0,top:0});for(const k of['best','top'])if(!Number.isInteger(S[k])||S[k]<0)S[k]=0;S.top=Math.min(9,S.top);
 const W=390,H=560,L=42,RR=348,LINE=128,FL=520,R=Math.random,now=()=>performance.now();
 const RAD=[13,18,24,31,38,47,56,66,77,89],COL=['#ffd84f','#ff8a5a','#ff6f94','#b78af0','#6a9af0','#5ac8c0','#8ad06a','#f2a83a','#f4ead8','#e8455a'],PIT=[96,91,88,84,79,76,72,67,60,48];
-let st='ready',B=[],x=195,cur=0,nxt=0,cool=0,hold=null,sc=0,fx=[],t=0,b0=0,overT=0,chain=0,ct=0,big=0,ring=0,ids=0,tick=0,seen=0,want=null,ar=[];      // want = 待ちの間に離した次の一粒、ar = 押している矢印 (後から押した方が勝つ)
+let st='ready',B=[],x=195,cur=0,nxt=0,cool=0,hold=null,sc=0,fx=[],t=0,b0=0,overT=0,chain=0,ct=0,big=0,ring=0,ids=0,tick=0,seen=0,want=null,ar=[],HK=new Map(),shv=0;      // want = 待ちの間に離した次の一粒、ar = 押している矢印 (後から押した方が勝つ)
 const pick=()=>{const m=Math.min(4,1+(sc>12)+(sc>45)+(sc>110));return Math.min(m,Math.floor(R()*R()*(m+1.6)));};
-function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;B=[];sc=0;x=195;cur=0;nxt=0;cool=0;hold=null;want=null;ar=[];fx=[];chain=0;big=0;st='ready';PK.hint('Aim, then <b>let go</b>. Two of the same become <b>one bigger bell</b>.');ui();}
+function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;B=[];sc=0;x=195;cur=0;nxt=0;cool=0;hold=null;want=null;ar=[];HK.clear();fx=[];chain=0;big=0;st='ready';PK.hint(PK.live()?'<b>Hold</b> a key to hang the bell, <b>let go</b> to drop it. A key that rises has <b>the same bell</b>.':'Aim, then <b>let go</b>. Two of the same become <b>one bigger bell</b>.');ui();}
 function keep(){let c=0;if(sc>S.best){S.best=sc;c=1;}if(big>S.top){S.top=big;c=1;}if(c)db.set(S);}
+const body=o=>typeof o.id==='string'&&o.id[0]==='d',cell=(x,y)=>PK.clamp((x-L)/(RR-L)*4|0,0,3)+4*PK.clamp((y-LINE)/98|0,0,3);
+// いまの鈴と同じで、上がふさがっていない鈴 (高い所から3つまで)
+const tops=()=>B.filter(b=>b.n&&!B.some(q=>q!==b&&q.y<b.y&&Math.abs(q.x-b.x)<(q.r+RAD[cur])*.8)).sort((a,b)=>a.y-b.y),pals=()=>tops().filter(b=>b.k===cur).slice(0,3);
+const hotK=()=>{let m=null;for(const q of B)if(q.o>.25&&(!m||q.o>m.o))m=q;return m?cell(m.x,0):-1;};
+function lift(k){if(st!=='run')return 0;for(const h of HK.values())if(h.k===k)return 2;if(hotK()===k)return 5;return !hold&&pals().some(b=>cell(b.x,b.y)===k)?3:0;}
+function led(k){const c=PK.rgb(COL[cur]);if(st==='over')return[20,8,10];for(const h of HK.values())if(h.k===k)return c.map(v=>v*.9);if(hotK()===k)return[200,20,10];let m=null;for(const q of B)if(cell(q.x,q.y)===k&&(!m||q.y<m.y))m=q;return m?PK.rgb(COL[m.k]).map(v=>v*(m.k===cur?.6:.2)):c.map(v=>v*.09);}
 const lim=v=>PK.clamp(v,L+RAD[cur],RR-RAD[cur]);
 function aim(o){if(o.id==='left'||o.id==='right'||o.id==='space')return;if(o.x!=null)x=lim(o.x);else x=lim(L+13+PK.degOf(o.k)/15*(RR-L-26));}
-function press(o){if(st==='over'){if(now()-overT>1400)fresh();return;}const a=o.id==='left'||o.id==='right';if(!a&&hold)return;if(st==='ready'){st='run';PK.listen(true);}if(a){ar=ar.filter(q=>q!==o.id);ar.push(o.id);return;}hold={id:o.id};aim(o);}
+function press(o){if(st==='over'){if(now()-overT>1400)fresh();return;}
+  if(body(o)){if(hold&&hold.id!=='d')return;if(st==='ready'){st='run';PK.listen(true);}const T=tops().filter(b=>cell(b.x,b.y)===o.k),p=T.find(b=>b.k===cur)||T[0];HK.set(o.id,{k:o.k,x:p?p.x:L+((o.k&3)+.5)*(RR-L)/4});hold={id:'d'};let s=0;for(const h of HK.values())s+=h.x;x=lim(s/HK.size);return;}
+  const a=o.id==='left'||o.id==='right';if(!a&&hold)return;if(st==='ready'){st='run';PK.listen(true);}if(a){ar=ar.filter(q=>q!==o.id);ar.push(o.id);return;}hold={id:o.id};aim(o);}
 function move(o){if(hold&&hold.id===o.id)aim(o);}
-function release(o){ar=ar.filter(q=>q!==o.id);if(!hold||hold.id!==o.id)return;hold=null;if(o.cancel||st!=='run')return;if(cool>0){want=x;return;}drop();}
-function drop(){const r=RAD[cur];x=lim(x);B.push({k:cur,x:x+(R()-.5)*.6,y:LINE-r-14,px:x,py:LINE-r-17,r,a:0,b:0,o:0,n:0,id:ids++});PK.note(Math.round((x-L)/(RR-L)*3)+12,'glass',PIT[cur],{vel:.24,color:PK.rgb(COL[cur])});cur=nxt;nxt=pick();cool=.48;x=lim(x);if(B.length===2&&!sc)PK.hint('');}
+function release(o){if(body(o)){if(!HK.delete(o.id)||!hold||hold.id!=='d')return;HK.clear();o={id:'d',cancel:o.cancel};}ar=ar.filter(q=>q!==o.id);if(!hold||hold.id!==o.id)return;hold=null;if(o.cancel||st!=='run')return;if(cool>0){want=x;return;}drop();}
+function drop(){const r=RAD[cur];x=lim(x);B.push({k:cur,x:x+(R()-.5)*.6,y:LINE-r-14,px:x,py:LINE-r-17,r,a:0,b:0,o:0,n:0,id:ids++});PK.sound('glass',PIT[cur],{vel:.24});cur=nxt;nxt=pick();cool=.48;x=lim(x);if(B.length===2&&!sc)PK.hint('');}
 function join(a,b){
   const k=a.k,X=(a.x+b.x)/2,Y=(a.y+b.y)/2;B=B.filter(q=>q!==a&&q!==b);chain=ct>0?chain+1:1;ct=.9;const at=now();
-  if(k===9){sc+=100;ring=1;for(let i=0;i<70;i++)fx.push({x:X,y:Y,vx:(R()-.5)*420,vy:-R()*380,l:2,c:COL[i%10]});[0,4,7,12,16,19,24].forEach((d,i)=>PK.sound('glass',72+d,{at:at+i*90,vel:.3}));PK.sound('temple',36,{vel:.5});PK.hint('<b>Two great bells.</b> The whole box rings.');}
-  else{const n=k+1,r=RAD[n];sc+=n*(n+1)/2;big=Math.max(big,n);B.push({k:n,x:X,y:Y,px:X-(a.x-a.px+b.x-b.px)*.4,py:Y-(a.y-a.py+b.y-b.py)*.4,r,a:(a.a+b.a)/2,b:1,o:0,n:0,id:ids++});const v=.34+Math.min(.14,n*.018);PK.note((n*5+chain*3)%16,n>7?'temple':n>4?'mallet':'glass',PIT[n],{vel:v,color:PK.rgb(COL[n])});if(n>5)PK.sound('soft',PIT[n],{vel:.3,dur:1});if(chain>1)PK.sound('glass',PIT[n]>84?PIT[n]:PIT[n]+12,{vel:.2,at:at+70});if(n>5)for(const q of[0,3,12,15])PK.hit(q,COL[n],{vel:.35});
+  if(k===9){sc+=100;ring=1;for(let i=0;i<70;i++)fx.push({x:X,y:Y,vx:(R()-.5)*420,vy:-R()*380,l:2,c:COL[i%10]});[0,4,7,12,16,19,24].forEach((d,i)=>PK.sound('glass',72+d,{at:at+i*90,vel:.3}));PK.sound('temple',36,{vel:.5});for(const q of[5,6,9,10])PK.hit(q,COL[9],{vel:.6});PK.hint('<b>Two great bells.</b> The whole box rings.');}
+  else{const n=k+1,r=RAD[n];sc+=n*(n+1)/2;big=Math.max(big,n);B.push({k:n,x:X,y:Y,px:X-(a.x-a.px+b.x-b.px)*.4,py:Y-(a.y-a.py+b.y-b.py)*.4,r,a:(a.a+b.a)/2,b:1,o:0,n:0,id:ids++});const v=.34+Math.min(.14,n*.018);PK.note(cell(X,Y),n>7?'temple':n>4?'mallet':'glass',PIT[n],{vel:v,color:PK.rgb(COL[n])});if(n>5)PK.sound('soft',PIT[n],{vel:.3,dur:1});if(chain>1)PK.sound('glass',PIT[n]>84?PIT[n]:PIT[n]+12,{vel:.2,at:at+70});
     for(let i=0;i<8+n*2;i++){const w=R()*6.283,u=60+R()*110;fx.push({x:X+Math.cos(w)*r*.8,y:Y+Math.sin(w)*r*.8,vx:Math.cos(w)*u,vy:Math.sin(w)*u,l:.9,c:i%3?COL[n]:'#fff'});}if(chain>1)fx.push({x:X,y:Y-r-6,l:1.2,s:chain+' in a row'});if(n>=5&&big===n&&n>seen){seen=n;PK.hint(n===9?'<b>The great bell.</b>':n>S.top?'<b>Your biggest bell yet.</b>':'A bigger bell.');}}
   ui();}
 function phys(dt){
@@ -45,16 +55,16 @@ function phys(dt){
   let J=null;for(let n=0;n<4;n++){for(let i=0;i<B.length;i++)for(let j=i+1;j<B.length;j++){const a=B[i],b=B[j],s=a.r+b.r,dy=b.y-a.y;if(dy>s||dy<-s)continue;const dx=b.x-a.x,d2=dx*dx+dy*dy;if(d2>=s*s)continue;const d=Math.sqrt(d2)||.01,ma=a.r*a.r,mb=b.r*b.r,e=(s-d)/d/(ma+mb);if(a.k===b.k&&!J)J=[a,b];a.x-=dx*e*mb;a.y-=dy*e*mb;b.x+=dx*e*ma;b.y+=dy*e*ma;if(!a.n||!b.n){const w=!a.n?a:b;if(w.vy0>1.2)land(w);w.n=1;}}
     for(const q of B){if(q.x<L+q.r)q.x=L+q.r;if(q.x>RR-q.r)q.x=RR-q.r;if(q.y>FL-q.r){q.y=FL-q.r;q.px+=(q.x-q.px)*.12;if(!q.n){q.n=1;land(q);}}}}
   if(J)join(J[0],J[1]);}
-function land(q){q.b=.5;if(tick<=0){tick=.06;PK.sound('glass',PIT[q.k],{vel:.12});}}
+function land(q){q.b=.5;if(!q.hit){q.hit=1;PK.hit(cell(q.x,q.y),COL[q.k],{vel:.4});}if(tick<=0){tick=.06;PK.sound('glass',PIT[q.k],{vel:.12});}}
 function step(dt){
   t+=dt;ring*=Math.exp(-dt*1.2);if(cool>0)cool-=dt;if(tick>0)tick-=dt;if(ct>0)ct-=dt;for(const f of fx){f.l-=dt*1.3;if(f.s)f.y-=dt*24;else{f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=300*dt;}}fx=fx.filter(f=>f.l>0);for(const q of B)q.b*=Math.exp(-dt*6);
   if(ar.length)x=lim(x+(ar[ar.length-1]==='left'?-1:1)*dt*190);if(st==='over')return;if(want!=null&&cool<=0&&st==='run'){const q=x;x=want;want=null;drop();if(hold)x=lim(q);}phys(dt);if(st!=='run')return;
-  let hot=0;for(const q of B){if(q.n&&q.y-q.r<LINE-2){if(Math.hypot(q.x-q.px,q.y-q.py)<.5)q.o+=dt;}else q.o=Math.max(0,q.o-dt*3);hot=Math.max(hot,q.o);}if(hot>2)end();}
-function end(){st='over';overT=now();hold=null;PK.listen(false);keep();const rec=sc>b0;B.slice().sort((a,b)=>a.k-b.k).slice(-8).forEach((q,i)=>PK.sound(q.k>4?'mallet':'glass',PIT[q.k],{at:overT+200+i*130,vel:.26}));PK.hint('Over the line. <b>'+sc+' points.</b>'+(rec?' Your best yet.':'')+' Touch for an empty box.');ui();}
+  let hot=0;for(const q of B){if(q.n&&q.y-q.r<LINE-2){if(Math.hypot(q.x-q.px,q.y-q.py)<.5)q.o+=dt;}else q.o=Math.max(0,q.o-dt*3);hot=Math.max(hot,q.o);}if(hot>.25&&(shv-=dt)<=0){shv=.5;PK.shiver(200,60);}if(hot>2)end();}
+function end(){st='over';overT=now();hold=null;HK.clear();PK.listen(false);keep();const rec=sc>b0;B.slice().sort((a,b)=>a.k-b.k).slice(-8).forEach((q,i)=>PK.sound(q.k>4?'mallet':'glass',PIT[q.k],{at:overT+200+i*130,vel:.26}));PK.hint('Over the line. <b>'+sc+' points.</b>'+(rec?' Your best yet.':'')+' Touch for an empty box.');ui();}
 const G=PK.game({title:'SUZU',palette:['7a2f3e','ffd84f','3f1522','ffe8c0','ffffff'],ink:'fff0d8',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#8a3546');s.addColorStop(1,'#3f1522');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},led:k=>PK.rgb(COL[cur]).map(v=>v*(PK.degOf(k)===Math.round((x-L-13)/(RR-L-26)*15)?.5:.05))});
-$('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();hold=null;want=null;ar=[];keep();PK.listen(false);}else if(st==='run')PK.listen(true);});
+  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#8a3546');s.addColorStop(1,'#3f1522');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},lift,led,pony:'<b>Hold</b> to hang the bell, let go to drop. A raised key has <b>the same bell</b>.'});
+$('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();hold=null;want=null;ar=[];HK.clear();keep();PK.listen(false);}else if(st==='run')PK.listen(true);});
 function ui(){$('sc').textContent=sc;$('b').textContent='best '+Math.max(S.best,sc);}
 function bell(g,k,X,Y,r,a,b,time,id){
   g.save();g.translate(X,Y);g.scale(1+b*.1,1-b*.1);const c=COL[k],d=PK.mix(c,'#3a1020',.38),l=PK.mix(c,'#ffffff',.5);g.rotate(a);
