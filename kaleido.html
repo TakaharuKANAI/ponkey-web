@@ -35,7 +35,7 @@ function press(k){
   sh[nx*2]=Math.atan2(y,x);sh[nx*2+1]=Math.hypot(x,y);pw[nx]=1;nx=(nx+1)%6;vel+=S.m==='turn'?.5:.3*(x<0?-1:1);
   if(++hits%24===0){key=(key+1)%KEYS.length;N=PK.scale(...KEYS[key]);}                       // 24回触るごとに、色合いの違う調へ
   ks.forEach((j,i)=>PK.note(j,i?'glass':'mallet',N(PK.degOf(j)),{at:t+i*75,vel:i?.34:.62,color:COL[c]}));
-  const g=gen,echo=(n,v)=>setTimeout(()=>{if(g===gen)ks.forEach((j,i)=>PK.note(j,'box',N(PK.degOf(j))+(PK.degOf(j)<9?12:0),{at:performance.now()+i*60,vel:v,color:COL[c],strike:false,glow:v}));},n);
+  const g=gen,echo=(n,v)=>setTimeout(()=>{if(g===gen)ks.forEach((j,i)=>PK.note(j,'box',N(PK.degOf(j))+(PK.degOf(j)<9?12:0),{at:performance.now()+i*60,vel:v,color:PK.env[j]>v?null:COL[c],strike:false,glow:v}));},n);
   echo(620,.3);echo(1240,.16);
 }
 PK.mount({title:'KALEIDO',palette:['2c2060','47206a','1c3a78','6a2860','0e0a26'],ink:'fff0fb',hint:'Touch anywhere. The mirrors play along.',slide:true,

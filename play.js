@@ -30,12 +30,14 @@ PK.mount=function(app){
     for(const ev of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(ev,e=>{const s='s'+e.pointerId;if(held.has(s))up(held.get(s),s);});
     if(app.slide)c.addEventListener('pointermove',e=>{      // 滑らせて弾く: 指が隣の鍵へ入ったら、そこを押したことにする
       const s='s'+e.pointerId;if(!held.has(s))return;const r=b.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*4|0,y=(e.clientY-r.top)/r.height*4|0;
-      if(e.clientX<r.left||e.clientY<r.top||x>3||y>3)return;if(y*4+x!==held.get(s))down(y*4+x,s);});
+      if(e.clientX<r.left||e.clientY<r.top||x>3||y>3)return;if(app.slide!==true&&Math.hypot((e.clientX-r.left)/r.width*4-x-.5,(e.clientY-r.top)/r.height*4-y-.5)>app.slide)return;   // slide が数なら、鍵のまんなか近くを通った時だけ (斜めに滑らせても隣を拾わない)
+      if(y*4+x!==held.get(s))down(y*4+x,s);});
     c.oncontextmenu=e=>e.preventDefault();
     b.appendChild(c);PK.cells.push(c);
   }
   $('btnConnect').onclick=connect;
 };
+if(!Array.prototype.at)Array.prototype.at=function(i){return this[i<0?this.length+i:i];};      // iOS 15.3 以前
 const held=new Map();           // src → 鍵
 function down(k,src){audio();if(held.has(src))up(held.get(src),src);held.set(src,k);A.down&&A.down(k,src);}
 function up(k,src){if(held.get(src)!==k)return;held.delete(src);A.up&&A.up(k,src);}

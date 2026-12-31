@@ -55,7 +55,7 @@ const clk=PK.clock(()=>140,(n,at)=>{
     t.next=n+w;const t0=at,t1=at+w*140;setTimeout(()=>{if(g===gen){t.a=k;t.t0=t0;t.t1=t1;t.to=b;}},Math.max(0,at-performance.now()));
     t.b=b;t.i=nx;});
   if(n%4===2)PK.sound('hat',0,{at,vel:.07});if(n%8===0)PK.sound('wood',52,{at,vel:.10});
-  for(let i=0;i<here.length;i++)for(let j=0;j<i;j++)if(here[i][1]===here[j][1]){const k=here[i][1];
+  for(const k of new Set(here.map(h=>h[1])))if(here.filter(h=>h[1]===k).length>1){
     [0,2,4].forEach((s,q)=>PK.sound('glass',N(PK.degOf(k)+s)+12,{at:at+q*70,vel:.24}));
     setTimeout(()=>{if(g===gen){PK.hint('Transfer at <b>'+NAME[k]+'</b>. '+(++meet)+(meet===1?' meeting so far.':' meetings so far.'));ring(k);}},Math.max(0,at-performance.now()));}
 });
@@ -70,13 +70,13 @@ function touch(k){
   else {PK.hint('<b>'+NAME[k]+'</b>');return;}
   save();draw();
 }
-PK.mount({title:'METRO',palette:['f3ead6','f8f1e2','cfe3ea','d5e3c3','e7dabf'],ink:'26231f',hint:'Pick a color, then touch the stations in order to draw its line.',slide:true,
+PK.mount({title:'METRO',palette:['f3ead6','f8f1e2','cfe3ea','d5e3c3','e7dabf'],ink:'26231f',hint:'Pick a color, then touch the stations in order to draw its line.',slide:.34,
   foot:`<style>#ln{display:flex;gap:8px}#ln button{width:44px;height:44px;border-radius:50%;border:0;padding:0;background:var(--c);opacity:.42;transition:.2s;box-shadow:inset 0 0 0 3px #f3ead6,0 0 0 0 var(--c)}#undo:disabled,#clr:disabled{opacity:.35}#ln button[aria-pressed=true]{opacity:1;box-shadow:inset 0 0 0 3px #f3ead6,0 0 0 3px var(--c)}</style>
   <div class="row"><div id="ln" role="group" aria-label="Line">${LN.map((l,i)=>`<button data-v="${i}" aria-label="${l.n} line" style="--c:${l.c}"></button>`).join('')}</div><div style="display:flex;gap:18px"><button class="txt" id="undo">Undo</button><button class="txt" id="clr">Clear</button></div></div><div class="row" style="margin-top:8px"><span id="st" style="font-size:12px"></span><button class="pill" id="go" style="background:#26231f;color:#f3ead6"></button></div>`,
   down:touch,stop(){halt();},led(k){const c=[0,0,0];L.forEach((l,i)=>{if(l.s.includes(k))LN[i].rgb.forEach((v,j)=>c[j]=Math.max(c[j],v/9|0));});return c;}});
 PK.seg('ln',0,v=>{cur=+v;PK.hint(LN[cur].n+' line. '+(L[cur].s.length?'Touch a new station to extend it.':'Touch its first station.'));draw();});
 $('go').onclick=()=>run?halt():start();
-$('undo').onclick=()=>{const l=L[cur];if(l.o)l.o=false;else l.s.pop();save();draw();};
+$('undo').onclick=()=>{const l=L[cur];if(l.o)l.o=false;else if(l.s.pop()===T[cur].b)T[cur].a=-1;save();draw();};
 $('clr').onclick=()=>{L[cur]={s:[],o:false};T[cur].a=T[cur].b=-1;T[cur].i=0;T[cur].d=1;save();draw();PK.hint(LN[cur].n+' line cleared. Touch its first station.');};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&run)halt();});
 // 地図 (SVG)
