@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>ATTIC</title>
+<meta name="theme-color" content="#3a3560">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ATTIC">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// ATTIC — 屋根裏からの脱出。手がかりは全部、音。答え (節・数・並び・ノック) は毎回変わる。時間切れも失敗もない。
+//   0 オルゴールの5音を、棚の木の鳥 (大きいほど低い) で弾く → 引き出しからねじ巻き。 1 ねじで大時計が動き、鐘を数えられる → 箱の針をその数に合わせて取っ手を引く → ろうそく。
+//   2 ろうそくで暗い隅が見える → 中の見えない5本のびんを、音の低い順に並べる (となりどうしを入れかえる)。 3 ねずみが出てくる。同じリズムで戸をたたくと開く。
+//   ノックは速さが違ってもよく、短い・長いの並びが合えばよい。Hint は次にすることを教える (回数は最後に出る)。
+//   鍵は 4×4 = 部屋の場所 (その場所にいちばん近い物に触る)。矢印で物を選び、Space で触る。
+const $=PK.$,db=PK.store('ponkey_attic_v01'),S=db.get({best:0,n:0});for(const k of['best','n'])if(!Number.isInteger(S[k])||S[k]<0)S[k]=0;
+const W=390,H=560,R=Math.random,now=()=>performance.now(),BN=[55,60,64,69],JN=[57,60,64,67,72],ri=n=>R()*n|0;
+let sg=0,tune=[],bo=[],gN=5,dial=12,jar=[],kn=[],Q=[],t=0,T=0,tr=[],kt=[],lit={},cu=null,fx=[],lt=now(),st='play',hints=0,hd=0,open={},overT=0,jc=[0,1,2,3,4],mouse=0,lev=0,ang=0,chi=0,door=0;
+const clock=s=>(s/60|0)+':'+String(s%60|0).padStart(2,'0');
+function fresh(){PK.cut();PK.listen(false);sg=0;tune=[ri(4)];while(tune.length<5){const a=ri(4);if(a!==tune[tune.length-1])tune.push(a);}if(new Set(tune).size<3)return fresh();jc=[0,1,2,3,4].sort(()=>R()-.5);bo=[0,1,2,3].sort(()=>R()-.5);if(bo.every((b,i)=>b===i))bo.reverse();gN=3+ri(8);dial=12;do jar=[0,1,2,3,4].sort(()=>R()-.5);while(jar.reduce((s,a,i)=>s+jar.slice(i+1).filter(b=>b<a).length,0)<4);do kn=[0,0,0,0].map(()=>ri(2));while(kn.every(k=>k===kn[0]));Q=[];T=0;tr=[];kt=[];lit={};cu=null;fx=[];st='play';hints=0;open={};mouse=0;door=0;chi=0;ang=0;PK.hint('Locked in the attic! Every clue here is a <b>sound</b>. Touch things.');ui();}
+// 触れる物: [名前, x, y, 広さ]
+function hot(){const L=[['box',150,300,34],...[0,1,2,3].map(i=>['b'+i,112+i*46,142,24]),['clock',46,270,46],['dial',72,458,30],['lever',128,452,24],['door',326,300,58]];if(sg>=2)for(let i=0;i<5;i++)L.push(['j'+i,206+i*38,448,20]);else L.push(['dark',286,462,70]);if(sg===2)for(let i=0;i<4;i++)L.push(['s'+i,225+i*38,512,19]);if(sg>=3)L.push(['mouse',256,384,26]);return L;}
+const at=(d,f)=>Q.push({w:d,f}),say=s=>PK.hint(s),snd=(...a)=>PK.sound(...a);
+function gain(n,s,x,y){sg=n;Q=[];hd=0;[0,4,7,12].forEach((d,i)=>at(.25+i*.09,()=>PK.note([12,9,6,3][i],'mallet',64+d,{vel:.24,color:[255,220,140]})));for(let i=0;i<14;i++)fx.push({x,y,vx:(R()-.5)*140,vy:-40-R()*100,l:.9,c:i%2?'#ffe08a':'#fff'});at(.7,()=>say(s));ui();}
+function touch(n){lit[n]=1;const c=n[0],i=+n[1];
+  if(n==='box'){Q=[];tr=[];tune.forEach((b,j)=>at(.15+j*.42,()=>{lit.box=1;snd('glass',BN[b]+12,{vel:.2});}));if(sg===0)say('A music box. <b>Five notes</b> ...');}
+  else if(c==='b'&&n!=='box'){const b=bo[i];PK.note([12,9,6,3][b],'mallet',BN[b],{vel:.3,color:[255,200,120]});if(sg===0){tr.push(b);tr=tr.slice(-5);if(tr.join()===tune.join()){open.drawer=1;snd('box',50,{vel:.2,at:now()+200});gain(1,'The drawer slides open. A <b>winding key!</b>',150,350);}else if(tr.length===1)say('Wooden birds. The big ones sing low.');}}
+  else if(n==='clock'){if(sg<1){snd('wood',40,{vel:.16});say('The old clock has stopped. It needs a <b>winding key</b>.');return;}Q=[];if(!open.clock){open.clock=1;for(let j=0;j<6;j++)at(j*.09,()=>snd('hat',0,{vel:.08}));}if(sg===1)say('It ticks! Count the <b>chimes</b> ...');for(let j=0;j<gN;j++)at(.8+j*.75,()=>{chi=1;snd('glass',60,{vel:.2,dur:.6});snd('soft',48,{vel:.2,dur:.6});});}
+  else if(n==='dial'){dial=dial%12+1;snd('wood',67,{vel:.12});if(sg<2)say('The hand points to <b>'+dial+'</b>.');}
+  else if(n==='lever'){lev=1;snd('box',46,{vel:.2});if(sg>1)return;if(sg===1&&dial===gN){open.chest=1;gain(2,'The chest opens. A <b>candle!</b> The dark corner lights up.',100,440);at(1.8,()=>say('Five bottles. Line them up from <b>low to high</b>, by ear.'));}else{at(.15,()=>snd('buzz',40,{vel:.07,dur:.12}));say('Stuck. The hand must point to the <b>right number</b>.');}}
+  else if(n==='dark'){snd('hush',0,{vel:.1,dur:.2});say('Too <b>dark</b> to see. You need a light.');}
+  else if(c==='j'){PK.note(12+(i&3),'glass',JN[jar[i]],{vel:.26,color:[150,220,255]});}
+  else if(c==='s'){[jar[i],jar[i+1]]=[jar[i+1],jar[i]];open.sw=i;open.st=1;snd('wood',60,{vel:.12});if(jar.every((a,j)=>a===j)){Q=[];jar.forEach((a,j)=>at(.35+j*.16,()=>{lit['j'+j]=1;snd('glass',JN[a],{vel:.22});}));at(1.3,()=>gain(3,'A <b>mouse</b> peeks out. It taps on the wall ...',256,380));at(2.6,()=>touch('mouse'));sg=2.5;}}
+  else if(n==='mouse'){Q=[];kt=[];let w=.4;[0,...kn].forEach((k,j)=>{if(j)w+=k?.62:.26;at(w,()=>{mouse=1;lit.mouse=1;snd('wood',76,{vel:.24});});});if(sg===3)at(w+.7,()=>say('Knock the <b>same rhythm</b> on the door.'));}
+  else if(n==='door'){PK.note(3,'box',45,{vel:.3,color:[255,190,120]});if(sg<3){if(!Q.length)say(sg?'Still locked.':'The door is locked. Someone else is in here ... but who?');return;}Q=Q.filter(q=>q.k);kt.push(t);kt=kt.slice(-5);}}
+function judge(){const g=kt.slice(1).map((v,i)=>v-kt[i]),a=Math.min(...g),b=Math.max(...g),m=Math.sqrt(a*b);if(b/a>1.4&&g.every((v,i)=>(v>m?1:0)===kn[i])){win();}else{kt=[];snd('buzz',45,{vel:.06,dur:.15});say(b/a>1.4?'Not quite. Listen to the <b>mouse</b> again.':'Make the <b>long</b> gaps longer.');}}
+function win(){sg=4;st='over';overT=now();Q=[];S.n++;const s=Math.round(T),nb=!S.best||s<S.best;if(nb)S.best=s;db.set(S);[0,4,7,12,16,19].forEach((d,i)=>at(.5+i*.13,()=>PK.note([12,9,6,3,7,11][i],'mallet',55+d,{vel:.28,color:[255,230,170]})));at(1.5,()=>PK.listen(false));PK.hint('<b>You are out!</b> '+clock(s)+(hints?', with '+hints+(hints>1?' hints':' hint'):', no hints')+'.'+(nb&&S.n>1?' Your fastest yet.':'')+' Touch for a new attic.');ui();}
+const HT=[['Touch the <b>music box</b> and listen.','Play its five notes on the <b>wooden birds</b>.',()=>'The first bird is number <b>'+(bo.indexOf(tune[0])+1)+'</b> from the left, the next is <b>'+(bo.indexOf(tune[1])+1)+'</b>.'],['Wind the big <b>clock</b> and count.','Set the hand on the <b>chest</b> to that number, then pull the lever.',()=>'It chimes <b>'+gN+'</b> times.'],['Touch each bottle. The <b>lowest</b> goes on the left.','Swap neighbours with the small <b>arrows</b>.',()=>'The lowest is number <b>'+(jar.indexOf(0)+1)+'</b> now, the highest is <b>'+(jar.indexOf(4)+1)+'</b>.'],['Touch the <b>mouse</b> to hear it again.','Knock on the <b>door</b>, short and long.',()=>'It goes: tap '+kn.map(k=>k?'... tap':'tap').join(' ')]];
+function press(o){lt=now();PK.listen(true);if(st==='over'){if(now()-overT>2200)fresh();return;}const L=hot();let b=null;
+  if(o.x!=null){cu=null;let m=1;for(const h of L){const d=Math.hypot(h[1]-o.x,(h[2]-o.y)*(h[0]==='door'||h[0]==='clock'?.42:1))/h[3];if(d<m+.25&&(!b||d<m)){m=d;b=h;}}if(b)touch(b[0]);return;}
+  if(o.id==='left'||o.id==='right'){const i=L.findIndex(h=>h[0]===cu);cu=L[i<0?0:(i+(o.id==='left'?L.length-1:1))%L.length][0];snd('wood',72,{vel:.06});return;}if(o.id==='space'){if(!cu||!L.some(h=>h[0]===cu))cu=L[0][0];touch(cu);return;}const n=KM(o.k);if(n)touch(n);}
+// 鍵の割りあて: 上の段 = 鳥4羽、2段目 = 時計・オルゴール・ねずみ・戸、3段目と4段目は場面で変わる (箱の針・取っ手 → びん・入れかえ)
+const KM=k=>k<4?'b'+k:k<8?['clock','box',sg>=3?'mouse':'box','door'][k-4]:sg===2?(k<12?'j'+(k-8):'s'+(k-12)):k<12?['dial','dial','lever','lever'][k-8]:sg<2?['dial','dial','lever','dark'][k-12]:['dial','lever','j3','j4'][k-12];
+function step(dt){t+=dt;for(const k in lit){lit[k]*=Math.exp(-dt*5);if(lit[k]<.01)delete lit[k];}mouse*=Math.exp(-dt*9);chi*=Math.exp(-dt*3);lev*=Math.exp(-dt*5);if(open.st)open.st=Math.max(0,open.st-dt*5);ang+=(((dial/12*6.2832-ang)%6.2832+9.4248)%6.2832-3.1416)*Math.min(1,dt*12);for(const f of fx){f.l-=dt;f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=220*dt;}fx=fx.filter(f=>f.l>0);if(st==='over')door+=(1-door)*Math.min(1,dt*2);
+  if(st==='play'&&now()-lt<30000)T+=dt;if(now()-lt>60000){lt=now()-31000;PK.listen(false);}
+  for(const q of Q)q.w-=dt;const r=Q.filter(q=>q.w<=0);if(r.length){Q=Q.filter(q=>q.w>0);for(const q of r)q.f();}
+  if(sg===3&&kt.length===5&&t-kt[4]>.35)judge();else if(kt.length&&t-kt[kt.length-1]>2.4)kt=[];}
+function halt(){PK.cut();PK.listen(false);if(sg===2.5){sg=3;say('A <b>mouse</b> peeks out. Touch it to listen.');ui();}Q=[];kt=[];}
+const G=PK.game({title:'ATTIC',palette:['3a3560','ffd890','15122c','c8743a','fff0d0'],ink:'fff0d0',hint:'',w:W,h:H,hintRoom:0,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><div style="display:flex;gap:14px"><button class="txt" id="hi">Hint</button><button class="txt" id="re" style="white-space:nowrap">New attic</button></div></div>`,
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#2a2650');s.addColorStop(1,'#1c1838');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt();},led:k=>{const n=KM(k);if(!n||st==='over')return null;const c=n[0]==='j'?[110,180,230]:n[0]==='s'?[70,70,90]:[230,170,90];return c.map(v=>v*(.09+(lit[n]||0)*.45));}});
+$('hi').onclick=()=>{lt=now();if(st!=='play')return;const h=HT[Math.min(3,Math.floor(sg))],x=h[Math.min(2,hd)];hd=Math.min(2,hd+1);hints++;say(typeof x==='function'?x():x);};$('re').onclick=()=>{lt=now();fresh();};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt();});
+function ui(){$('sc').textContent=Math.floor(sg);$('b').textContent='of 4'+(S.best?'  best '+clock(S.best):'');$('hi').style.display=st==='play'?'':'none';}
+const E=(g,c,x,y,a,b,r=0)=>{g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,b,r,0,7);g.fill();},B=(g,c,x,y,w,h,q=0)=>{g.fillStyle=c;g.beginPath();q?g.roundRect(x,y,w,h,q):g.rect(x,y,w,h);g.fill();},P=(g,c,...p)=>{g.fillStyle=c;g.beginPath();g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1]);g.fill();};
+function draw(g,v,time){const l=n=>lit[n]||0,lt2=sg>=2;
+  // 屋根裏: 斜めの梁、丸窓と月、床板
+  B(g,'#4a4070',-900,-300,2200,704);for(let i=-20;i<36;i++)B(g,i%2?'#463c6a':'#4e4476',i*30,-300,30,704);P(g,'#2a2448',-900,-300,-900,330,-20,120,120,20,270,20,410,120,1300,330,1300,-300);P(g,'#6a4a3a',-60,150,122,22,122,38,-60,170);P(g,'#6a4a3a',450,150,268,22,268,38,450,170);B(g,'#6a4a3a',100,18,190,16);E(g,'#6a4a3a',195,78,34,34);E(g,'#1a2258',195,78,28,28);E(g,'#fff0c0',203,72,13,13);for(const[a,b]of[[180,64],[178,90],[210,94]])E(g,'#fff',a,b,1.300,1.300);B(g,'#6a4a3a',193,48,4,60);B(g,'#6a4a3a',165,76,60,4);g.fillStyle='#fff0c014';g.beginPath();g.moveTo(170,90);g.lineTo(220,90);g.lineTo(300,404);g.lineTo(90,404);g.fill();
+  B(g,'#7a5240',-900,404,2200,900);for(let i=0;i<9;i++)B(g,'#6a4434',-900,404+i*i*5+i*14,2200,3);
+  // 棚の鳥
+  B(g,'#8a5a3a',84,166,206,10,3);B(g,'#5a3a28',98,176,8,16);B(g,'#5a3a28',268,176,8,16);for(let i=0;i<4;i++){const b=bo[i],s=1.25-b*.2,x=112+i*46,y=166,q=l('b'+i),c=['#c85a4a','#e0a040','#5a9a7a','#5a8ac8'][i];g.save();g.translate(x,y-q*7);g.scale(s,s);B(g,'#5a3a28',-2,-5,4,5);E(g,c,0,-16,13,11);E(g,c,8,-27,8,8);P(g,c,-8,-18,-23,-24,-19,-12);P(g,'#ffc850',15,-29,23,-27-(q>.3?3:0),15,-24);if(q>.3)P(g,'#ffc850',15,-25,22,-22,15,-22);E(g,'#1a1430',10,-28,1.600,1.600);E(g,'#ffffff40',-2,-14,8,5,-.2);g.restore();}
+  // 大時計
+  B(g,'#5a3424',14,176,64,228,8);B(g,'#7a4a30',20,186,52,54,26);E(g,'#fff4d8',46,214,22,22);for(let i=0;i<12;i++)E(g,'#5a3424',46+Math.sin(i*.5236)*18,214-Math.cos(i*.5236)*18,1.400,1.400);g.strokeStyle='#2a1a20';g.lineCap='round';const ca=open.clock?time*.4:2.2;g.lineWidth=2.500;g.beginPath();g.moveTo(46,214);g.lineTo(46+Math.sin(ca)*14,214-Math.cos(ca)*14);g.moveTo(46,214);g.lineTo(46+Math.sin(ca/12+1)*9,214-Math.cos(ca/12+1)*9);g.stroke();B(g,'#2a1a28',26,252,40,120,5);const pa=open.clock?Math.sin(time*3.1)*.28:0;g.strokeStyle='#d8a840';g.lineWidth=2.500;g.beginPath();g.moveTo(46,254);g.lineTo(46+Math.sin(pa)*86,254+Math.cos(pa)*86);g.stroke();E(g,'#f0c050',46+Math.sin(pa)*86,254+Math.cos(pa)*86,10,10);B(g,'#5a3424',8,396,76,12,3);P(g,'#5a3424',10,178,46,150,82,178);if(chi>.05){g.globalAlpha=chi;g.strokeStyle='#ffe08a';g.lineWidth=3;for(const r of[32,42]){g.beginPath();g.arc(46,214,r+(1-chi)*14,0,7);g.stroke();}g.globalAlpha=1;}if(sg===1&&!open.clock)E(g,'#ffe08a',62,240,3+Math.sin(time*6),3+Math.sin(time*6));
+  // 机とオルゴール
+  B(g,'#8a5a3a',98,324,122,10,3);B(g,'#7a4a30',104,334,110,30);B(g,'#5a3424',106,364,8,42);B(g,'#5a3424',204,364,8,42);const od=open.drawer?10:0;B(g,'#9a6a44',118,338+od,82,22,3);if(od)B(g,'#3a2420',122,338,74,9);E(g,'#ffc850',159,349+od,4,4);const q=l('box');B(g,'#b84a5a',124,300-q*2,52,24,4);B(g,'#ffc850',124,308-q*2,52,3);P(g,'#d86a7a',124,300-q*2,132,284-q*6,184,284-q*6,176,300-q*2);g.save();g.translate(150,286-q*5);g.rotate(Math.sin(time*2)*.2+q);E(g,'#fff0f4',0,-6,3.500,4);P(g,'#fff0f4',-7,6,7,6,0,-4);E(g,'#ffd8b0',0,-12,3,3);g.restore();g.strokeStyle='#ffc850';g.lineWidth=3;g.beginPath();g.moveTo(176,312);g.lineTo(184,312);g.lineTo(184,304+Math.sin(time*9)*q*6);g.stroke();if(sg>=1&&!open.clock){g.strokeStyle='#ffe08a';g.lineWidth=3;g.beginPath();g.arc(150,346+od,5,0,7);g.moveTo(155,346+od);g.lineTo(170,346+od);g.lineTo(170,351+od);g.stroke();}
+  // 戸
+  B(g,'#2a1a20',278,200,96,206,[46,46,0,0]);if(door>.02){const s=g.createLinearGradient(0,200,0,404);s.addColorStop(0,'#5a8ae0');s.addColorStop(1,'#ffe0a0');g.fillStyle=s;g.beginPath();g.roundRect(284,206,84,200,[40,40,0,0]);g.fill();for(let i=0;i<9;i++)E(g,'#fff',296+(i*29)%64,226+(i*17)%70,1.600,1.600);P(g,'#4a8a6a',284,404,284,372,326,352,368,376,368,404);}
+  g.save();g.translate(284,0);g.scale(1-door*.82,1);g.fillStyle='#9a5a3a';g.beginPath();g.roundRect(0,206,84,200,[40,40,0,0]);g.fill();for(let i=1;i<4;i++)B(g,'#7a4430',i*21-1,212,2.500,192);B(g,'#5a3424',0,262,84,8);B(g,'#5a3424',0,356,84,8);E(g,'#ffc850',72,312,5.500,5.500);const dk=l('door');if(dk>.1){g.strokeStyle='#ffe0a0';g.globalAlpha=dk;g.lineWidth=3;for(const r of[12,22]){g.beginPath();g.arc(42,306,r+(1-dk)*14,0,7);g.stroke();}g.globalAlpha=1;}g.restore();if(sg===3)for(let i=0;i<5;i++)E(g,i<kt.length?'#ffe08a':'#ffffff30',300+i*13,190,4,4);
+  // ねずみ穴
+  B(g,'#1a1220',240,372,32,34,[16,16,0,0]);if(sg>=3){const m=mouse;g.save();g.translate(256,394-m*4);E(g,'#b8b0c0',0,2,11,10);for(const s of[-1,1]){E(g,'#b8b0c0',s*9,-9,7,7);E(g,'#ffb8c0',s*9,-9,4,4);E(g,'#1a1430',s*4,-1,1.800,2);}E(g,'#ff8a9a',0,4,2.200,1.800);E(g,'#b8b0c0',12,-2-m*12,4,4);g.restore();}
+  // 宝箱
+  const oc=open.chest;B(g,'#00000030',24,494,132,10,5);B(g,'#8a4a2a',28,434,124,62,6);B(g,'#c8913a',28,434,124,6);B(g,'#c8913a',44,434,6,62);B(g,'#c8913a',138,434,6,62);if(oc){P(g,'#6a3420',28,434,36,404,144,404,152,434);B(g,'#2a1420',34,428,112,8);}else{g.fillStyle='#a05a34';g.beginPath();g.moveTo(28,436);g.quadraticCurveTo(28,410,50,410);g.lineTo(130,410);g.quadraticCurveTo(152,410,152,436);g.fill();B(g,'#c8913a',44,410,6,26);B(g,'#c8913a',138,410,6,26);}
+  E(g,'#fff4d8',80,462,25,25);g.strokeStyle='#5a3424';g.lineWidth=2;g.beginPath();g.arc(80,462,25,0,7);g.stroke();g.fillStyle='#5a3424';g.font='900 8px Arial';g.textAlign='center';for(let i=1;i<13;i++)g.fillText(i,80+Math.sin(i*.5236)*19,465-Math.cos(i*.5236)*19);g.lineWidth=3;g.strokeStyle='#c83a3a';g.beginPath();g.moveTo(80,462);g.lineTo(80+Math.sin(ang)*13,462-Math.cos(ang)*13);g.stroke();E(g,'#5a3424',80,462,3,3);g.strokeStyle='#d8d0c0';g.lineWidth=5;g.beginPath();g.moveTo(124,476);g.lineTo(124+lev*8,450+lev*20);g.stroke();E(g,'#e85a4a',124+lev*8,448+lev*20,6.500,6.500);
+  // びんの棚
+  B(g,'#8a5a3a',184,476,196,9,3);B(g,'#5a3a28',192,485,8,22);B(g,'#5a3a28',364,485,8,22);if(sg>=2){for(let i=0;i<5;i++){let x=206+i*38;if(open.st&&(i===open.sw||i===open.sw+1))x+=(i===open.sw?1:-1)*38*open.st;const q=l('j'+i),c=['#7a5ac8','#4a9a8a','#c86a5a','#c89a3a','#5a8ad0'][jc[jar[i]]];g.save();g.translate(x,476);g.rotate(Math.sin(time*40)*q*.06);B(g,c,-13,-38,26,38,7);B(g,c,-6,-54,12,18,3);B(g,'#c8a070',-5,-60,10,8,2);B(g,'#ffffff40',-9,-33,5,26,3);B(g,'#fff0d0',-9,-24,18,13,2);g.restore();if(q>.1){g.strokeStyle='#bfe8ff';g.globalAlpha=q;g.lineWidth=2.500;g.beginPath();g.arc(x,446,24+(1-q)*16,0,7);g.stroke();g.globalAlpha=1;}}
+    if(sg===2)for(let i=0;i<4;i++){const x=225+i*38,y=512,q=l('s'+i);E(g,PK.mix('#5a4a80','#ffd890',Math.min(1,q)),x,y,15,15);P(g,'#fff0d0',x-11,y,x-4,y-6,x-4,y+6);P(g,'#fff0d0',x+11,y,x+4,y-6,x+4,y+6);}
+    const f=Math.sin(time*13)*1.500;B(g,'#fff0d8',170,452,10,34,3);P(g,'#ffb03a',170,450,180,450,175+f*.6,430-f);E(g,'#fff4c0',175,446,2.500,4);const s=g.createRadialGradient(175,440,4,175,440,120);s.addColorStop(0,'#ffd87a55');s.addColorStop(1,'#ffd87a00');g.fillStyle=s;g.fillRect(50,320,250,240);}
+  else{const s=g.createRadialGradient(290,470,20,290,470,150);s.addColorStop(0,'#0a0818');s.addColorStop(.62,'#0a0818ee');s.addColorStop(1,'#0a081800');g.fillStyle=s;g.fillRect(130,320,320,300);const b=(time%4.1)<.15?.2:1;for(const q of[-1,1])E(g,'#ffe08a',288+q*8,452,3.500,4*b);}
+  if(cu){const h=hot().find(h=>h[0]===cu);if(h){g.strokeStyle='#fff';g.lineWidth=2.500;g.setLineDash([6,5]);g.beginPath();g.arc(h[1],h[2],Math.min(40,h[3]+6),time,time+6.283);g.stroke();g.setLineDash([]);}}
+  for(const f of fx){g.globalAlpha=PK.clamp(f.l*2,0,1);E(g,f.c,f.x,f.y,3,3);}g.globalAlpha=1;PK.grain(g,W,H,.05);
+}
+fresh();
+</script>
+</body>
+</html>
