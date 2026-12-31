@@ -26,10 +26,11 @@ let me,rope,an,fruit,st='ready',t=0,cam=0,bee=-260,buzz=0,warn=0,n=0,sc=0,ate=0,
 const more=()=>{while(an[an.length-1].x<cam+900){const p0=an[an.length-1],i=p0.i+1,k=Math.min(1,i/60),p=an[an.length-1],x=p.x+118+k*34+Math.random()*(26+k*34),y=PK.clamp(p.y+(Math.random()-.5)*(60+k*70),66,206);an.push({x,y,i,g:0});if(i>2&&Math.random()<.6)fruit.push({x:(p.x+x)/2,y:300+(Math.random()-.5)*110,c:i%3});}};
 function fresh(){PK.listen(false);cam=0;bee=-260;warn=0;n=sc=ate=0;last=-1;an=[{x:176,y:120,i:0,g:0}];fruit=[];fx=[];trail=[];more();const a=-.75;me={x:176+Math.sin(a)*168,y:120+Math.cos(a)*168,vx:0,vy:0,r:0};rope={a:an[0],l:168};held=0;st='ready';PK.hint('<b>Hold</b> to hang on, <b>let go</b> to fly to the next vine.');ui();}
 function press(o){if(st==='over'){if(performance.now()-overT>900)fresh();return;}held++;if(st==='ready'){st='run';PK.listen(true);if(held===1)return;}if(!rope)grab();}
-function release(){held=Math.max(0,held-1);if(st==='run'&&!held&&rope){rope=null;const v=Math.hypot(me.vx,me.vy);me.vy-=54;me.vx+=26;PK.sound('hush',0,{vel:Math.min(.8,.2+v/900),dur:.25});}}
+function release(){held=Math.max(0,held-1);if(st==='run'&&!held&&rope){rope=null;const v=Math.hypot(me.vx,me.vy),b=PK.clamp((t-(me.g0||0))/.35,0,1);me.vy-=54*b;me.vx+=26*b;      // すぐ離すと勢いがつかない (連打では進めない)
+    PK.sound('hush',0,{vel:Math.min(.8,.2+v/900),dur:.25});}}
 function grab(){
   let b=null,m=1e9;for(const a of an){const dx=a.x-me.x,dy=me.y-a.y;if(dx<-24||dx>205||dy<20||dy>330)continue;const d=Math.hypot(dx,dy)+(a.i===last?70:0)-(dx>30?20:0);if(d<m&&Math.hypot(dx,dy)<285){m=d;b=a;}}
-  if(!b)return;const d=Math.hypot(b.x-me.x,b.y-me.y);rope={a:b,l:Math.min(d,Math.max(90,500-b.y-60)),want:PK.clamp(d*.86,96,186)};b.g=1;if(b.i>last){n++;sc+=Math.max(1,b.i-last);last=b.i;const p=57+MEL[n%32]+(n%64>31?12:0);PK.note((n*5)%16,'pluck',p,{vel:.55,color:PK.rgb('#ffe08a')});if(n%2===0)PK.sound('bass',33+[0,5,9,7][(n>>3)%4],{vel:.4});if(n%4===0)PK.sound('mallet',p+12,{vel:.25});if(n%25===0)PK.hint('<b>'+sc+' vines.</b>');ui();}else PK.sound('wood',64,{vel:.3});
+  if(!b)return;me.g0=t;const d=Math.hypot(b.x-me.x,b.y-me.y);rope={a:b,l:Math.min(d,Math.max(90,500-b.y-60)),want:PK.clamp(d*.86,96,186)};b.g=1;if(b.i>last){n++;sc+=Math.max(1,b.i-last);last=b.i;const p=57+MEL[n%32]+(n%64>31?12:0);PK.note((n*5)%16,'pluck',p,{vel:.55,color:PK.rgb('#ffe08a')});if(n%2===0)PK.sound('bass',33+[0,5,9,7][(n>>3)%4],{vel:.4});if(n%4===0)PK.sound('mallet',p+12,{vel:.25});if(n%25===0)PK.hint('<b>'+n+' vines.</b>');ui();}else PK.sound('wood',64,{vel:.3});
 }
 function over(why){st='over';overT=performance.now();PK.listen(false);rope=null;PK.sound('kick',0,{vel:.6});PK.sound(why==='bee'?'buzz':'hush',why==='bee'?50:0,{vel:.9,dur:.5});[4,2,0].forEach((d,i)=>PK.sound('mallet',57+d,{at:overT+240+i*150,vel:.4}));if(why==='water')for(let i=0;i<24;i++)fx.push({x:me.x,y:H-6,vx:(Math.random()-.5)*260,vy:-90-Math.random()*220,l:1.3,c:i%2?'#bfe8f0':'#ffffff'});const rec=sc>S.best;if(rec){S.best=sc;db.set(S);}PK.hint((why==='bee'?'The bees caught up. ':'Splash. ')+(rec?'<b>'+sc+', a new best.</b>':sc+' points.')+' Touch to swing again.');ui();}
 function step(dt){
@@ -48,7 +49,7 @@ const G=PK.game({title:'SWING',palette:['2f6b4f','7fb88a','1a3f34','ffd04a','f4f
   press,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#2c6a55');s.addColorStop(.55,'#7fb48a');s.addColorStop(.8,'#3f7f7a');s.addColorStop(1,'#1f5560');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();keep();fresh();},led:k=>[4,12,6]});
 const keep=()=>{if(sc>S.best){S.best=sc;db.set(S);}};
 $('re').onclick=()=>{keep();PK.cut();fresh();};
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){keep();PK.cut();fresh();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){const q=sc;keep();PK.cut();fresh();if(q)PK.hint('Stopped at <b>'+q+'</b>. Hold to start a new swing.');}});
 function ui(){$('sc').textContent=sc;$('b').textContent='best '+Math.max(S.best,sc);}
 function draw(g,v,time){
   const L=-Math.max(20,v.x/v.s+20)||-900,R=W+900;

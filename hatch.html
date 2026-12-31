@@ -25,9 +25,10 @@ const $=PK.$,db=PK.store('ponkey_hatch_v01'),S=db.get({n:0,l:[]});if(!Number.isI
 const F3=v=>v===0||v===1||v===2,ok=c=>c&&Array.isArray(c.f)&&c.f.length===5&&c.f.every(F3)&&Number.isInteger(c.c)&&c.c>=0&&c.c<6&&typeof c.nm==='string'&&/^[A-Za-z]{1,12}$/.test(c.nm)&&Array.isArray(c.ph)&&c.ph.length&&c.ph.length<=12&&c.ph.every(q=>Array.isArray(q)&&Number.isInteger(q[0])&&q[0]>=0&&q[0]<16&&Number.isFinite(q[1])&&q[1]>=0&&q[1]<9000);
 S.l=(Array.isArray(S.l)?S.l:[]).filter(ok).slice(-5);
 const W=390,H=560,NEED=24,SC=[0,2,4,7,9],P=i=>48+12*Math.floor(i/5)+SC[i%5],COL=['#ff8a6a','#ffc64a','#7fcf8a','#5fb8d8','#b08ae0','#ff8fb8'],VOICE=['soft','pluck','box'],EX=195,EY=272;
-let st='egg',ev=[],t=0,wob=0,crack=0,baby=null,bt=0,fx=[],nest=[],pops=[],shell=[],told=0;
+let quiet=0,st='egg',ev=[],t=0,wob=0,crack=0,baby=null,bt=0,fx=[],nest=[],pops=[],shell=[],told=0;
 const tot=l=>l.reduce((a,b)=>a+b,0),now=()=>performance.now();
-function fresh(){if(st==='born'&&baby){nest.push(baby);if(nest.length>5)nest.shift();}baby=null;st='egg';ev=[];crack=0;shell=[];told=0;PK.hint(S.n?'Another egg. Play it something <b>different</b>.':'Play to the egg. <b>High or low</b>, fast or slow, it is listening.');ui();}
+const next=()=>{PK.cut();for(const c of[...nest,baby])if(c)c.s=[];PK.listen(false);fresh();};
+function fresh(){quiet=0;if(st==='born'&&baby){nest.push(baby);if(nest.length>5)nest.shift();}baby=null;st='egg';ev=[];crack=0;shell=[];told=0;PK.hint(S.n?'Another egg. Play it something <b>different</b>.':'Play to the egg. <b>High or low</b>, fast or slow, it is listening.');ui();}
 function judge(){
   const p=ev.map(e=>e.i),g=ev.slice(1).map((e,i)=>Math.min(1500,e.t-ev[i].t)),m=tot(p)/p.length,gm=tot(g)/g.length,lp=tot(p.slice(1).map((v,i)=>Math.abs(v-p[i])))/g.length,sd=Math.sqrt(tot(g.map(v=>(v-gm)**2))/g.length)/Math.max(1,gm),kinds=new Set(p).size;
   const f=[m<5.5?0:m<10?1:2,gm>470?0:gm>240?1:2,lp<1.6?0:lp<4.2?1:2,sd>.55?0:sd>.24?1:2,kinds<=4?0:kinds<=9?1:2],c=(tot(p)+Math.round(gm/37))%6;
@@ -41,18 +42,18 @@ function sing(c,loud=1){const n=now()+40,v=c.f[2];c.s=c.ph.map(q=>n+q[1]);c.ph.f
 const busy=()=>{const n=now();return[...nest,baby].some(c=>c&&c.s&&c.s.length&&c.s[c.s.length-1]>n);};
 function press(o){
   const n=now();if(o.x!=null&&o.y>438){let b=null,m=44;for(const c of nest){const d=Math.hypot(c.x-o.x,c.y-o.y);if(d<m){m=d;b=c;}}if(b){if(!busy()){sing(b);b.j=1;}return;}}
-  if(st==='born'){if(bt<1.2)return;if(o.id==='space')return fresh();if(o.x==null||Math.hypot(o.x-EX,o.y-EY)<120){if(!busy()){sing(baby);baby.j=1;}}return;}
-  if(o.id==='space')return play(7,EX,EY,null);if(o.k!=null)return play(o.k,EX+((o.k&3)-1.5)*60,EY+((o.k>>2)-1.5)*50,o.k);play(PK.clamp(Math.floor((1-(o.y-20)/420)*16),0,15),o.x,o.y,null);}
+  if(st==='born'){if(bt<1.2)return;if(o.id==='space'||(o.k!=null&&o.k>=12))return next();if(o.x==null||Math.hypot(o.x-EX,o.y-EY)<120){if(!busy()){sing(baby);baby.j=1;}}return;}
+  if(o.id==='space')return play(7,EX,EY,null);if(o.k!=null)return play(PK.degOf(o.k),EX+((o.k&3)-1.5)*60,EY+((o.k>>2)-1.5)*50,o.k);play(PK.clamp(Math.floor((1-(o.y-20)/420)*16),0,15),o.x,o.y,null);}
 function step(dt){
   t+=dt;wob*=Math.exp(-dt*5);for(const f of fx)f.l-=dt*.9;fx=fx.filter(f=>f.l>0);for(const s of shell){s.x+=s.vx*dt;s.y+=s.vy*dt;s.vy+=520*dt;s.r+=s.w*dt;s.l-=dt*.7;}shell=shell.filter(s=>s.l>0);
   nest.forEach((c,i)=>{const X=195+(i-(nest.length-1)/2)*70;c.x+=(X-c.x)*Math.min(1,dt*4);c.y+=(488-c.y)*Math.min(1,dt*4);c.k=(c.k??1)+(.44-(c.k??1))*Math.min(1,dt*4);c.j=(c.j||0)*Math.exp(-dt*3);});if(baby)baby.j=(baby.j||0)*Math.exp(-dt*3);
-  if(st==='hatch'){bt+=dt;wob=Math.min(1,bt*1.4);if(bt>1){st='born';bt=0;PK.sound('snare',0,{vel:.3});PK.sound('glass',84,{vel:.35});PK.sound('glass',88,{vel:.35,at:now()+90});for(let i=0;i<16;i++){const a=i/16*6.28;shell.push({x:EX+Math.cos(a)*50,y:EY+Math.sin(a)*66,vx:Math.cos(a)*(110+Math.random()*90),vy:Math.sin(a)*130-150,r:a,w:(Math.random()-.5)*12,l:1,z:9+Math.random()*13});}const f=baby.f;PK.hint('This is <b>'+baby.nm+'</b>. '+WORD[0][f[0]][0].toUpperCase()+WORD[0][f[0]].slice(1)+', '+WORD[1][f[1]]+', '+WORD[2][f[2]]+' and '+WORD[3][f[3]]+', the way you played.');ui();}return;}
-  if(st==='born'){const o=bt;bt+=dt;if(o<1&&bt>=1)sing(baby);if(bt>30)PK.listen(false);}
+  if(st==='hatch'){bt+=dt;wob=Math.min(1,bt*1.4);if(bt>1){st='born';bt=0;if(!quiet){PK.sound('snare',0,{vel:.3});PK.sound('glass',84,{vel:.35});PK.sound('glass',88,{vel:.35,at:now()+90});}for(let i=0;i<16;i++){const a=i/16*6.28;shell.push({x:EX+Math.cos(a)*50,y:EY+Math.sin(a)*66,vx:Math.cos(a)*(110+Math.random()*90),vy:Math.sin(a)*130-150,r:a,w:(Math.random()-.5)*12,l:1,z:9+Math.random()*13});}const f=baby.f;PK.hint('This is <b>'+baby.nm+'</b>. '+WORD[0][f[0]][0].toUpperCase()+WORD[0][f[0]].slice(1)+', '+WORD[1][f[1]]+', '+WORD[2][f[2]]+' and '+WORD[3][f[3]]+', the way you played.');ui();}return;}
+  if(st==='born'){const o=bt;bt+=dt;if(o<1&&bt>=1&&!quiet)sing(baby);if(bt>30)PK.listen(false);}
 }
 const G=PK.game({title:'HATCH',palette:['f2d3b8','f7e6cc','d8a888','ff8a6a','4a3440'],ink:'4a3440',hint:'',w:W,h:H,hintRoom:42,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc" style="white-space:nowrap;font-size:32px"></span><span style="font-size:12px" id="b"></span></div><button class="pill" id="re">New egg</button></div>`,
-  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#f7dcc4');s.addColorStop(.7,'#f3cdb0');s.addColorStop(1,'#d9a684');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();for(const c of[...nest,baby])if(c)c.s=[];},led:k=>st==='egg'?PK.rgb(COL[k%6]).map(v=>v*(.03+crack*.08)):PK.rgb(COL[baby?baby.c:0]).map(v=>v*.1)});
-$('re').onclick=()=>{PK.audio();if(st==='hatch')return;PK.cut();for(const c of nest)c.s=[];PK.listen(false);fresh();};
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#f7dcc4');s.addColorStop(.7,'#f3cdb0');s.addColorStop(1,'#d9a684');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){if(st==='hatch'||(st==='born'&&bt<1))quiet=1;PK.listen(false);PK.cut();for(const c of[...nest,baby])if(c)c.s=[];},led:k=>st==='egg'?PK.rgb(COL[k%6]).map(v=>v*(.03+crack*.08)):PK.rgb(COL[baby?baby.c:0]).map(v=>v*.1)});
+$('re').onclick=()=>{PK.audio();if(st==='hatch')return;next();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();for(const c of[...nest,baby])if(c)c.s=[];}});
 function ui(){$('sc').textContent=st==='born'?baby.nm:st==='hatch'?'...':ev.length+'/'+NEED;$('b').textContent=st==='egg'?(S.n?S.n+' hatched':'notes'):'';}
 function beast(g,c,x,y,k,time){
