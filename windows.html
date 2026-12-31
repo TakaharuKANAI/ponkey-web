@@ -20,8 +20,8 @@
 <script>
 // WINDOWS — 夜のアパート。16の窓の灯りをぜんぶ消す。1つ押すと、上下左右の隣も切り替わる。
 //   点いている窓はそれぞれ小さく歌っている。消すほど静かになり、最後は音も灯りもなくなって、星が出る。
-//   本体: 光っている鍵 = 灯りのついた窓で、順に跳ねて歌う。残りが4つ以下になると、その鍵が浮く (起きている住人)。押し下げると眠り、隣の窓が起きると別の鍵が指を押し上げる。
-//     全部下りたら「おやすみ」。どれかの鍵で次の家へ。
+//   本体: 光っている鍵 = 灯りのついた窓で、順に跳ねて歌う。手が15秒止まるか Give me a hint で、次に押すとよい窓の鍵だけが浮いて震える (最短の一手。消えている窓のこともある)。
+//     押すと沈み、そのまま続けて教わる時は次が5秒で浮く。自分で別の窓を押すと、また15秒。全部消えたら「おやすみ」。どれかの鍵で次の家へ。
 //   面は「最短で何手か」を総当たりで求めてから出すので、必ず解ける。
 const $=PK.$,db=PK.store('ponkey_windows_v01'),S=db.get({lv:1});S.lv=PK.clamp(+S.lv|0,1,999);
 const NB=Array.from({length:16},(_,k)=>[k,k-4,k+4,k&3?k-1:-1,(k&3)<3?k+1:-1].filter(x=>x>=0&&x<16));
@@ -39,7 +39,7 @@ function level(){                              // 同じ番号の面はいつも
 const say=t=>PK.hint(t||(S.lv===1?'Put the house to bed. Each switch also flips the windows next to it.':`Turn every window dark. It can be done in ${par}.`));
 const note=PK.scale(50,[0,2,4,7,9]);
 const COL=[[255,190,90],[255,150,80],[255,214,130],[255,170,120],[250,200,110],[255,140,100],[255,224,150],[240,180,100]];
-let doneT=0;const lift=k=>!done&&lit(k)&&[...Array(16).keys()].filter(lit).length<5?1:0;
+let doneT=0,idle=0,hot=15,sv=0;const lift=k=>!done&&k===tip&&idle<75?1:0,best=()=>[...Array(16).keys()].find(k=>HOW[st]>>k&1)??-1;      // idle = 手が止まっている秒、hot = 何秒で教えるか
 const next=()=>{PK.audio();PK.listen(true);level();if(!clk.on)clk.start(400);};
 const lit=k=>st>>k&1,VO=['box','pluck','box','mallet'];
 // 窓の歌: 32歩のあいだに各窓が1〜2回。どの窓が残っても、すき間の多い節になる
@@ -49,18 +49,18 @@ const clk=PK.clock(()=>60000/84/4,(n,at)=>{
 PK.mount({title:'WINDOWS',palette:['141a33','2a2550','1a2f52','3b2a4a','0b0f22'],ink:'f6e6c4',hint:' ',
   foot:`<div class="row"><span class="big" id="mv"></span><span id="lv"></span></div>
   <div class="row"><button class="txt" id="hint2">Give me a hint</button><button class="txt" id="re">Start over</button><button class="pill" id="go" style="color:#141a33">Next</button></div>`,
-  lift,pony:'Lit keys are lit windows. Turn them all dark. The last few <b>rise</b>: press them down.',
+  lift,pony:'Lit keys are lit windows. Turn them all dark. Stuck? Wait, and press the key that <b>rises</b>.',
   down(k,s){if(done&&s&&s[0]==='d'){if(performance.now()-doneT>1500)next();return;}if(!done)PK.listen(true);if(!clk.on)clk.start(400);if(done){PK.sound('box',note(k%8),{vel:.3});return;}
-    st^=MASK[k];moves++;tip=-1;PK.sound('wood',lit(k)?88:76,{vel:.4});
+    hot=k===tip&&s&&s[0]==='d'?5:15;idle=0;st^=MASK[k];moves++;tip=-1;PK.sound('wood',lit(k)?88:76,{vel:.4});
     NB[k].forEach((x,i)=>{if(lit(x))PK.note(x,'box',note(PK.degOf(x)%11),{at:performance.now()+i*22,vel:.4,color:COL[x&7],strike:i===0});else if(i===0)PK.hit(x,[90,90,130],{glow:.3});});
     if(!st)night();ui();},
-  stop(){clk.stop();PK.listen(false);},led:k=>lit(k)?COL[k&7].map(v=>v*(k===tip?.5:.16)):k===tip?[30,40,90]:null});
+  stop(){clk.stop();PK.listen(false);tip=-1;idle=99;},led:k=>lit(k)?COL[k&7].map(v=>v*(k===tip?.5:.16)):k===tip?[30,40,90]:null});
 function night(){done=true;doneT=performance.now();PK.listen(false);const g=gen,b=moves<=par;[0,2,4,7].forEach((d,i)=>setTimeout(()=>{if(g===gen)PK.sound('box',note(d),{vel:.4-.07*i});},500+i*420));
   if(S.lv<999)S.lv++;db.set(S);say(b?`Good night. ${moves} ${moves===1?'switch':'switches'}, as few as possible.`:`Good night. ${moves} switches; it can be done in ${par}.`);}
 function ui(){$('mv').textContent=moves;$('lv').textContent=`House ${shown}`;$('go').style.visibility=done?'visible':'hidden';$('hint2').style.visibility=$('re').style.visibility=done?'hidden':'visible';}
 let paused=false;document.addEventListener('visibilitychange',()=>{if(document.hidden){paused=clk.on;clk.stop();PK.cut();}else if(paused){paused=false;clk.start(400);}});
 $('go').onclick=next;$('re').onclick=()=>{st=first;moves=0;tip=-1;say();ui();};
-$('hint2').onclick=()=>{const h=HOW[st];tip=[...Array(16).keys()].find(k=>h>>k&1);say('Try the switch with the blue frame.');};
+$('hint2').onclick=()=>{idle=0;tip=best();say('Try the switch with the blue frame.');};
 const on=new Float32Array(16),bl=new Float32Array(16);PK.fall=.35;
 PK.art(`
 // X = (灯り, 住人の種類, ヒント, 押されている) G = (静かな夜, 点いている割合)
@@ -100,7 +100,7 @@ vec3 paint(vec2 uv,vec2 p){
   col=mix(col,v,smoothstep(.006,-.006,d));
  }
  return col;
-}`,dt=>{let c=0;for(let k=0;k<16;k++){on[k]=PK.ease(on[k],lit(k),dt,.05,.09);bl[k]=PK.ease(bl[k],tip===k?1:0,dt,.15);c+=lit(k);PK.x[k*4]=on[k];PK.x[k*4+1]=[0,1,2,3,2,3,0,1,1,2,3,0,3,0,1,2][k];PK.x[k*4+2]=bl[k];}
+}`,dt=>{if(!done&&PK.live()&&clk.on){idle+=dt;if(tip<0&&idle>hot&&idle<75)tip=best();if(tip>=0&&idle<75&&(sv-=dt)<=0){sv=.5;PK.shiver(260,60);}}let c=0;for(let k=0;k<16;k++){on[k]=PK.ease(on[k],lit(k),dt,.05,.09);bl[k]=PK.ease(bl[k],tip===k?1:0,dt,.15);c+=lit(k);PK.x[k*4]=on[k];PK.x[k*4+1]=[0,1,2,3,2,3,0,1,1,2,3,0,3,0,1,2][k];PK.x[k*4+2]=bl[k];}
   PK.g[0]=PK.ease(PK.g[0],done?1:0,dt,1.4);PK.g[1]=c/16;});
 level();
 </script>
