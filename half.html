@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>HALF</title>
+<meta name="theme-color" content="#f2b8a0">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="HALF">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// HALF — お菓子をひと振りで切り分ける。切れ端の大きさが音の高さになる (大きいほど低い) ので、ぴったり半分なら2つの音が同じになり、3分の1なら1オクターブ、4分の1なら1オクターブと5度になる。
+//   ずれた分 (%) だけ皿の「おまけ」が減り、なくなったら終わり。ぴったりだと少し戻る。鍵は押している間、線が動き、離すと切れる (列 = 線の向き)。
+const $=PK.$,db=PK.store('ponkey_half_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
+const W=390,H=560,CX=195,CY=262,ROOM=24,R=Math.random,now=()=>performance.now(),TAU=Math.PI*2,ICE=['#ff9fb8','#8fd8d0','#ffd46a','#b8a0f0','#ff9a6a','#a8d878','#8a5a44'];
+const pol=(n,f)=>Array.from({length:n},(_,i)=>{const a=i/n*TAU,r=f(a,i);return[Math.cos(a)*r,Math.sin(a)*r];});
+const SH=[()=>pol(60,()=>1),()=>[[-1,-.7],[1,-.7],[1,.7],[-1,.7]],()=>pol(3,()=>1).map(([x,y])=>[y,-x]),()=>Array.from({length:60},(_,i)=>{const a=i/60*TAU,s=Math.sin(a);return[s*s*s*16,-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))];}),
+  ()=>pol(10,(a,i)=>i%2?.52:1.1),()=>[...Array.from({length:40},(_,i)=>{const a=.7+i/39*(TAU-1.4);return[Math.cos(a),Math.sin(a)];}),...Array.from({length:30},(_,i)=>{const a=TAU-1.02-i/29*(TAU-2.04);return[.36+Math.cos(a)*.78,Math.sin(a)*.76];})],
+  ()=>[[-.5,-1],[.15,-1],[.15,.25],[1,.35],[1,1],[-.5,1]],()=>pol(80,a=>1+.17*Math.cos(a*5)),()=>[...Array.from({length:30},(_,i)=>{const a=Math.PI+i/29*Math.PI;return[Math.cos(a),Math.sin(a)*.95];}),[.36,.1],[.46,1],[-.46,1],[-.36,.1]],
+  ()=>[...Array.from({length:44},(_,i)=>{const a=.3+i/43*(TAU-.6);return[-.25+Math.cos(a)*.95,Math.sin(a)*.6];}),[1.25,.55],[1.1,0],[1.25,-.55]],()=>Array.from({length:70},(_,i)=>{const a=i/70*TAU,y=-Math.cos(a);return[Math.sin(a)*(y<0?.5+.1*y:.5+.55*Math.sin(Math.min(1,y*1.5)*Math.PI*.6)),y*1.25];}),
+  ()=>{const p=R()*6,q=R()*6,s=R()*6;return pol(90,a=>1+.24*Math.cos(2*a+p)+.17*Math.cos(3*a+q)+.1*Math.cos(5*a+s));}];
+let st='ready',P=[],n=0,room=ROOM,tgt=.5,col=0,rot=0,rv=0,drag=null,cut=null,ct=0,fx=[],t=0,b0=0,overT=0,spr=[],perf=0,pop=0,sweep=null;
+const area=q=>{let a=0;for(let i=0;i<q.length;i++){const b=q[(i+1)%q.length];a+=q[i][0]*b[1]-b[0]*q[i][1];}return a/2;};
+// 直線 (点 x,y を通り向き a) の左側だけを残す。くぼんだ形でも面積は正しい
+const clip=(q,x,y,a)=>{const nx=-Math.sin(a),ny=Math.cos(a),o=[],d=p=>(p[0]-x)*nx+(p[1]-y)*ny;for(let i=0;i<q.length;i++){const A=q[i],B=q[(i+1)%q.length],u=d(A),v=d(B);if(u>=0)o.push(A);if((u>=0)!==(v>=0)){const k=u/(u-v);o.push([A[0]+(B[0]-A[0])*k,A[1]+(B[1]-A[1])*k]);}}return o;};
+function make(){const i=n<11?n:R()<.55?11:R()*11|0;let q=SH[i]();const a=n<2?0:n<11?(R()-.5)*.8:R()*TAU,c=Math.cos(a),s=Math.sin(a);q=q.map(([x,y])=>[x*c-y*s,x*s+y*c]);let k=Math.sqrt(40000/Math.abs(area(q))),xs=q.map(p=>p[0]),ys=q.map(p=>p[1]),mx=(Math.min(...xs)+Math.max(...xs))/2,my=(Math.min(...ys)+Math.max(...ys))/2;k=Math.min(k,300/(Math.max(...xs)-Math.min(...xs)),290/(Math.max(...ys)-Math.min(...ys)));P=q.map(([x,y])=>[(x-mx)*k,(y-my)*k]);
+  tgt=n<5?.5:n%5===0?1/3:n>12&&n%5===3?.25:.5;rot=0;rv=n>7&&n%4===0?(R()<.5?-1:1)*Math.min(.9,.35+n*.015):0;col=n%7;spr=Array.from({length:46},()=>[(R()-.5)*300,(R()-.5)*300,R()*3,R()*5|0]);cut=null;drag=null;sweep=null;pop=1;st=st==='ready'?st:'play';
+  PK.hint(n===0?'Swipe right through it. Cut it <b>exactly in half</b>.':tgt===1/3?'The mouse only wants <b>one third</b>.':tgt===.25?'Just <b>one quarter</b> for the mouse.':rv?'This one <b>turns</b>. Half and half.':n===1?'Even pieces sing the <b>same note</b>.':'Half and half.');ui();}
+function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;n=0;room=ROOM;fx=[];perf=0;st='ready';make();}
+function keep(){if(n>S.best){S.best=n;db.set(S);}}
+const begin=()=>{if(st==='ready'){st='play';PK.listen(true);}};
+function press(o){if(st==='over'){if(now()-overT>1300)fresh();return;}if(st==='cut'){if(ct>1.1)next();return;}if(drag||sweep)return;begin();if(o.x==null){sweep={id:o.id,a:[0,Math.PI/2,Math.PI/4,-Math.PI/4][(o.k||0)&3],s:0};return;}drag={id:o.id,x:o.x,y:o.y,X:o.x,Y:o.y,tr:[]};}
+function move(o){if(drag&&drag.id===o.id&&o.x!=null){drag.X=o.x;drag.Y=o.y;}}
+const swp=()=>{const d=((sweep.s*105)%680),e=d<340?d-170:510-d;return{x:CX-Math.sin(sweep.a)*e,y:CY+Math.cos(sweep.a)*e,a:sweep.a};};
+function release(o){if(sweep&&sweep.id===o.id){const q=swp();sweep=null;if(!o.cancel)slice(q.x,q.y,q.a);return;}if(!drag||drag.id!==o.id)return;const d=drag;drag=null;if(o.cancel)return;if(o.x!=null){d.X=o.x;d.Y=o.y;}if(Math.hypot(d.X-d.x,d.Y-d.y)<50){PK.hint('A longer swipe, <b>all the way</b> across.');return;}slice(d.x,d.y,Math.atan2(d.Y-d.y,d.X-d.x));}
+function world(){const c=Math.cos(rot),s=Math.sin(rot);return P.map(([x,y])=>[CX+x*c-y*s,CY+x*s+y*c]);}
+function slice(x,y,a){
+  if(st!=='play')return;const q=world(),A=Math.abs(area(q)),b=Math.abs(area(clip(q,x,y,a)))/A;if(b<.02||b>.98){PK.hint('Missed. Swipe <b>through</b> it.');PK.sound('hush',0,{vel:.3,dur:.1});return;}
+  const sm=Math.min(b,1-b),e=Math.abs(sm-tgt)*100,lim=Math.max(.45,1-n*.012),ok=e<=lim,T=now();st='cut';ct=0;cut={x,y,a,b,e,ok,sm};const loss=ok?0:e-lim;room=ok?Math.min(ROOM,room+Math.max(.3,2-n*.05)):room-loss;perf=ok?perf+1:0;
+  PK.sound('hush',0,{vel:.5,dur:.12});PK.sound('snare',0,{vel:.14});const pt=v=>64+12*Math.log2(.5/Math.max(.03,v)),p1=pt(b),p2=pt(1-b);
+  PK.note(4,'soft',p1,{at:T+260,vel:.42,dur:.5,color:PK.rgb(ICE[col])});PK.note(7,'soft',p2,{at:T+640,vel:.42,dur:.5,color:PK.rgb(ICE[col])});PK.sound('mallet',p1,{at:T+1040,vel:.3});PK.sound('mallet',p2,{at:T+1040,vel:.3});if(ok)[0,7,12].forEach((d,i)=>PK.sound('glass',76+d,{at:T+1300+i*80,vel:.28}));
+  for(let i=0;i<26;i++){const u=(R()-.5)*240;fx.push({x:CX+Math.cos(a)*u,y:CY+Math.sin(a)*u,vx:(R()-.5)*120,vy:-40-R()*120,l:.9,c:i%3?'#e8b878':ICE[col]});}
+  if(room<=0)room=0;else n++;keep();const w=ok?'Perfect.':e<2.5?'So close.':e<6?'Not bad.':'Hmm, <b>unfair</b>.';PK.hint((ok?'<b>'+w+'</b>'+(perf>1?' '+perf+' in a row.':''):w)+' Off by '+e.toFixed(1)+'%.');ui();}
+function next(){if(room<=0){st='over';overT=now();PK.listen(false);const rec=n>b0;PK.hint('No treats left to even it out. <b>'+n+' fair '+(n===1?'cut':'cuts')+'.</b>'+(rec?' Your best yet.':'')+' Touch to bake again.');[7,4,0].forEach((d,i)=>PK.sound('soft',60+d,{at:overT+i*140,vel:.3,dur:.5}));return;}st='play';make();}
+function step(dt){t+=dt;pop*=Math.exp(-dt*7);for(const f of fx){f.l-=dt*1.3;f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=420*dt;}fx=fx.filter(f=>f.l>0);if(sweep&&st==='play')sweep.s+=dt;if(st==='play'&&rv)rot+=rv*dt;if(st==='cut'){ct+=dt;if(ct>2.7)next();}}
+const G=PK.game({title:'HALF',palette:['f2b8a0','fff0e0','c06a5a','ffd46a','4a2a34'],ink:'4a2a34',hint:'',w:W,h:H,hintRoom:0,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
+  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#fbd9c4');s.addColorStop(1,'#eea58e');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},led:k=>{const c=k&3;return PK.rgb(ICE[col]).map(v=>v*(sweep&&st==='play'?.2:.07));}});
+$('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();drag=null;sweep=null;PK.listen(false);keep();}else if(st==='play'||st==='cut')PK.listen(true);});
+function ui(){$('sc').textContent=n;$('b').textContent='best '+Math.max(S.best,n);}
+const path=(g,q)=>{g.beginPath();q.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();};
+function treat(g){const c=ICE[col],q=P;g.lineJoin='round';g.save();g.translate(0,9);path(g,q);g.fillStyle=g.strokeStyle='#a8663f';g.lineWidth=2;g.fill();g.stroke();g.restore();path(g,q);g.fillStyle='#e8b878';g.fill();
+  g.save();path(g,q);g.clip();g.fillStyle=c;path(g,q);g.fill();g.strokeStyle='#e8b878';g.lineWidth=22;path(g,q);g.stroke();g.strokeStyle=PK.mix(c,'#ffffff',.4);g.lineWidth=3;g.globalAlpha=.7;g.restore();
+  g.save();path(g,q);g.clip();const S5=['#fff','#ff6f8a','#ffe08a','#6ac8d8','#8a5ad0'];g.lineCap='round';g.lineWidth=4;for(const[x,y,a,k]of spr){if(!g.isPointInPath&&0)continue;g.strokeStyle=S5[k];g.beginPath();g.moveTo(x-Math.cos(a)*4,y-Math.sin(a)*4);g.lineTo(x+Math.cos(a)*4,y+Math.sin(a)*4);g.stroke();}g.restore();}
+function face(g,x,y,k,mood,time,look){const b=Math.sin(time*(mood>0?9:2.4)+k*2)*(mood>0?5:1.5),m=tgt!==.5&&k===0;g.save();g.translate(x,y-(mood>0?Math.abs(b)*2:b));g.scale(m?.72:1,m?.72:1);const c=m?'#a8a4b8':k?'#8a5a44':'#d89a5a';g.fillStyle=c;for(const d of[-1,1]){g.beginPath();g.arc(d*(m?27:24),m?-27:-25,m?17:11,0,7);g.fill();}g.fillStyle=m?'#f0b8c4':PK.mix(c,'#ffffff',.45);for(const d of[-1,1]){g.beginPath();g.arc(d*(m?27:24),m?-27:-25,m?10:6,0,7);g.fill();}g.fillStyle=c;g.beginPath();g.ellipse(0,0,36,33,0,0,7);g.fill();g.fillStyle=PK.mix(c,'#ffffff',.55);g.beginPath();g.ellipse(0,11,16,12,0,0,7);g.fill();
+  for(const d of[-1,1]){g.fillStyle='#fff';g.beginPath();g.arc(d*13,-5,7.5,0,7);g.fill();g.fillStyle='#2a1a24';g.beginPath();g.arc(d*13+look*2.500,-6.500,4,0,7);g.fill();if(mood<0){g.strokeStyle='#2a1a24';g.lineWidth=3;g.lineCap='round';g.beginPath();g.moveTo(d*20,-18);g.lineTo(d*8,-13);g.stroke();}}g.fillStyle='#2a1a24';g.beginPath();g.ellipse(0,5,5,3.5,0,0,7);g.fill();g.strokeStyle='#2a1a24';g.lineWidth=2.500;g.lineCap='round';g.beginPath();if(mood>0){g.fillStyle='#8a2a3a';g.arc(0,11,8,0,Math.PI);g.fill();}else if(mood<0){g.arc(0,20,6,3.7,5.7);g.stroke();}else{g.arc(0,10,5,.4,2.74);g.stroke();}g.restore();}
+function draw(g,v,time){
+  g.fillStyle='#c97a62';g.beginPath();g.ellipse(CX,CY+162,172,20,0,0,7);g.fill();g.fillStyle='#fff8ee';g.beginPath();g.ellipse(CX,CY+4,182,176,0,0,7);g.fill();g.strokeStyle='#f0d8c4';g.lineWidth=3;g.beginPath();g.ellipse(CX,CY+4,160,154,0,0,7);g.stroke();
+  if(st==='cut'||st==='over'&&cut){const u=PK.clamp(ct/.35,0,1),k=1-(1-u)**3,nx=-Math.sin(cut.a),ny=Math.cos(cut.a),out=ct>2.35?0:0;for(const s of[1,-1]){g.save();g.translate(nx*s*k*20,ny*s*k*20);g.save();g.translate(cut.x,cut.y);g.rotate(cut.a);g.beginPath();g.rect(-900,s>0?0:-900,1800,900);g.restore();g.clip();g.translate(CX,CY);g.rotate(rot);treat(g);g.restore();}
+    if(ct>.3){const q=world();for(const s of[1,-1]){const h=clip(q,cut.x,cut.y,cut.a+(s>0?0:Math.PI)),m=h.reduce((a,p)=>[a[0]+p[0]/h.length,a[1]+p[1]/h.length],[0,0]),sh=s>0?cut.b:1-cut.b,x=PK.clamp(m[0]+nx*s*24,52,338),y=PK.clamp(m[1]+ny*s*24,CY-140,CY+140);g.font='900 24px Arial';g.textAlign='center';g.strokeStyle='#4a2a34';g.lineWidth=6;g.lineJoin='round';g.fillStyle='#fff';const T=(sh*100).toFixed(1)+'%';g.strokeText(T,x,y+8);g.fillText(T,x,y+8);}}}
+  else{g.save();g.translate(CX,CY);g.rotate(rot);g.scale(1-pop*.5,1-pop*.5);treat(g);g.restore();}
+  if(drag||sweep&&st==='play'){let x,y,a;if(drag){a=Math.atan2(drag.Y-drag.y,drag.X-drag.x);x=drag.x;y=drag.y;}else({x,y,a}=swp());if(!drag||Math.hypot(drag.X-drag.x,drag.Y-drag.y)>12){g.strokeStyle='#4a2a34';g.lineWidth=2;g.setLineDash([3,7]);g.beginPath();g.moveTo(x-Math.cos(a)*700,y-Math.sin(a)*700);g.lineTo(x+Math.cos(a)*700,y+Math.sin(a)*700);g.stroke();g.setLineDash([]);}if(drag){g.strokeStyle='#fff';g.lineWidth=6;g.lineCap='round';g.beginPath();g.moveTo(drag.x,drag.y);g.lineTo(drag.X,drag.Y);g.stroke();g.fillStyle='#fff';g.beginPath();g.arc(drag.x,drag.y,8,0,7);g.arc(drag.X,drag.Y,8,0,7);g.fill();}}
+  if(st==='cut'&&ct<.18){g.strokeStyle='#ffffff';g.globalAlpha=1-ct/.18;g.lineWidth=8;g.beginPath();g.moveTo(cut.x-Math.cos(cut.a)*500,cut.y-Math.sin(cut.a)*500);g.lineTo(cut.x+Math.cos(cut.a)*500,cut.y+Math.sin(cut.a)*500);g.stroke();g.globalAlpha=1;}
+  const md=st==='cut'&&ct>.7?(cut.e<2.5?1:cut.e>6?-1:0):st==='over'?-1:0;face(g,78,H-62,0,md&&md<0&&cut&&cut.sm<tgt?-1:md>0?1:0,time,1);face(g,312,H-62,1,md,time,-1);
+  // おまけの皿 (ずれた分だけ減る)
+  const w=120;g.fillStyle='#4a2a3430';g.beginPath();g.roundRect(CX-w/2,H-54,w,14,7);g.fill();if(room>0){g.fillStyle=room<7?'#e0485a':'#4a2a34';g.beginPath();g.roundRect(CX-w/2,H-54,Math.max(14,w*room/ROOM),14,7);g.fill();}g.fillStyle='#4a2a34';g.font='700 12px ui-monospace,Menlo,monospace';g.textAlign='center';g.fillText('fairness',CX,H-22);
+  for(const f of fx){g.globalAlpha=Math.min(1,f.l*2);g.fillStyle=f.c;g.fillRect(f.x-3,f.y-3,6,6);}g.globalAlpha=1;PK.grain(g,W,H,.04);
+}
+fresh();
+</script>
+</body>
+</html>
