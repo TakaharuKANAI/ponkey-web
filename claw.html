@@ -31,9 +31,11 @@ function pile(){toys=[];const o=R()*12|0,bag=[...Array(17)].map((_,i)=>(i+o)%12)
 function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;c={x:HOME,y:UP,o:1,sw:0,sv:0,v:0};held=null;left=TRY;won=0;fx=[];st='ready';pile();PK.hint('<b>Hold</b> to slide the claw. <b>Let go</b> to drop it.');ui();}
 function keep(){if(won>S.best)S.best=won;db.set(S);}
 function press(o){
-  if(o.y!=null&&o.y>FL+30&&st!=='over'){const k=Math.floor((o.x-L)/((RR-L)/12));if(k>=0&&k<12&&S.got[k]&&sing.t<=0){sing={k,t:1};voice(k);}return;}
+  if(o.y!=null&&o.y>FL+30&&st!=='over'){const k=Math.floor((o.x-L)/((RR-L)/12));if(k>=0&&k<12&&S.got[k]&&1){if(sing.t<=0){sing={k,t:1};voice(k);}return;}}
   if(st==='over'){if(now()-overT>1300)fresh();return;}if(st!=='ready'||c.id!=null)return;c.id=o.id;st='move';tk=0;lastN=0;PK.listen(true);PK.hint('');}
-function release(o){if(c.id!==o.id)return;c.id=null;if(st==='move'){if(c.x<WX+8){st='home';return;}drop();}}
+function release(o){if(c.id!==o.id)return;c.id=null;if(st==='move'){if(o.cancel||c.x<WX+8){st='home';return;}drop();}}
+// 1回ごとに機械がゆれて山が動く。同じ長さだけ押せば必ず取れる、をなくすため
+function stir(){for(const q of toys)q.px-=(R()*2.6-.5)*(q.x<WX+60?1.6:1);}
 function drop(){st='down';PK.sound('hush',0,{vel:.25,dur:.4});}
 function phys(dt){
   const g=900*dt*dt;for(const q of toys){if(q===held)continue;let vx=(q.x-q.px)*.992,vy=(q.y-q.py)*.996;const m=6;vx=PK.clamp(vx,-m,m);vy=PK.clamp(vy,-m,m);if(Math.abs(vx)<.004)vx=0;q.px=q.x;q.py=q.y;q.x+=vx;q.y+=vy+g;q.a+=vx/q.r*.8;}
@@ -46,11 +48,12 @@ function step(dt){
   const x0=c.x;
   if(st==='move'){c.x+=dt*128;const n=Math.floor((c.x-HOME)/22);if(n!==lastN){lastN=n;PK.sound('pluck',60+[0,2,4,7,9][n%5]+12*(n/5|0),{vel:.26});}if(c.x>=RR-26){c.x=RR-26;c.id=null;drop();}}
   else if(st==='down'){c.y+=dt*230;let stop=c.y>FL-46;for(const q of toys)if(Math.abs(q.x-c.x)<q.r*.8&&c.y+10>q.y-Math.sqrt(q.r*q.r-(q.x-c.x)**2))stop=true;if(stop){st='shut';wait=.34;PK.sound('wood',52,{vel:.3});}}
-  else if(st==='shut'){wait-=dt;c.o=Math.max(0,wait/.34);if(wait<=0){let b=null,m=1e9;for(const q of toys){const d=Math.hypot(q.x-c.x,(q.y-c.y-30)*.6);if(Math.abs(q.x-c.x)<q.r+3&&Math.abs(q.y-c.y-30)<32&&d<m){m=d;b=q;}}held=b;st='up';if(b){const g=Math.abs(b.x-c.x)/b.r;c.g=g;c.hold=g<.3?99:Math.max(.12,1.75-g*1.9);b.b=1;PK.note((b.k*5+1)%16,TONE[b.k],67+SONG[b.k][0],{vel:.42,color:PK.rgb(KIND[b.k][0])});if(g<.3)fx.push({x:b.x,y:b.y-34,l:1,s:'good grip',vy:-20});}else{PK.sound('hush',0,{vel:.3,dur:.12});PK.hint('Nothing there.');}}}
+  else if(st==='shut'){wait-=dt;c.o=Math.max(0,wait/.34);if(wait<=0){let b=null,m=1e9;for(const q of toys){const d=Math.hypot(q.x-c.x,(q.y-c.y-30)*.6);if(Math.abs(q.x-c.x)<q.r+3&&Math.abs(q.y-c.y-30)<32&&d<m){m=d;b=q;}}held=b;st='up';if(b){const wl=c.x<WX+34,g=Math.max(wl?.75:0,Math.abs(b.x-c.x)/b.r);c.g=g;c.wl=wl;      // 仕切りのきわは爪が開ききらず、つかみが甘い
+    c.hold=g<.3?99:Math.max(.12,1.75-g*1.9);b.b=1;PK.note((b.k*5+1)%16,TONE[b.k],67+SONG[b.k][0],{vel:.42,color:PK.rgb(KIND[b.k][0])});if(g<.3)fx.push({x:b.x,y:b.y-34,l:1,s:'good grip',vy:-20});}else{PK.sound('hush',0,{vel:.3,dur:.12});PK.hint('Nothing there.');}}}
   else if(st==='up'){c.y-=dt*175;if(c.y<=UP){c.y=UP;st='carry';}}
   else if(st==='carry'){const v=held?118:230;c.x=Math.max(HOME,c.x-dt*v);if(held){const n=Math.floor((c.x-HOME)/22);if(n!==lastN){lastN=n;PK.sound('pluck',60+[0,2,4,7,9][Math.max(0,n)%5]+12*(n/5|0),{vel:.24});}}if(c.x<=HOME){st='open';wait=.5;if(held)let_();}}
-  else if(st==='open'){wait-=dt;c.o=Math.min(1,c.o+dt*4);if(wait<=0&&(wait<-2||!toys.some(q=>q.x<WX))){left--;ui();if(left<=0)end();else{st='ready';if(!won||c.g>=0||isNew)nextHint();}}}
-  else if(st==='home'){c.x=Math.max(HOME,c.x-dt*200);if(c.x<=HOME)st='ready';}
+  else if(st==='open'){wait-=dt;c.o=Math.min(1,c.o+dt*4);if(wait<=0&&(wait<-2||!toys.some(q=>q.x<WX))){left--;ui();if(left<=0)end();else{st='ready';stir();if(!won||c.g>=0||isNew)nextHint();}}}
+  else if(st==='home'){c.x=Math.max(HOME,c.x-dt*200);if(c.x<=HOME){st='ready';PK.hint('<b>Hold</b> to slide the claw. <b>Let go</b> to drop it.');}}
   if(held){c.hold-=dt;held.x+=(c.x+Math.sin(c.sw)*26-held.x)*Math.min(1,dt*(c.g<.3?20:9));held.y+=(c.y+28-held.y)*Math.min(1,dt*22);held.px=held.x;held.py=held.y;held.a+=(c.sw*.6-held.a)*Math.min(1,dt*5)+(c.hold<.6?Math.sin(t*50)*.02:0);if(c.hold<=0){fx.push({x:held.x,y:held.y-30,l:1,s:'slipped',vy:-16});PK.sound('buzz',55,{vel:.14});c.miss=held;let_();}}
   if(!held&&st!=='shut'&&st!=='move')c.o=Math.min(1,c.o+dt*(st==='down'?6:2.5));
   const ac=(c.x-x0)/dt-c.v;c.v+=ac;c.sv+=-ac*.0045;c.sv+=(-c.sw*46-c.sv*2.6)*dt;c.sw=PK.clamp(c.sw+c.sv*dt,-.5,.5);
@@ -58,7 +61,7 @@ function step(dt){
   for(let i=toys.length;i--;){const q=toys[i];if(q!==held&&q.x<WX&&q.y>FL+16){toys.splice(i,1);won++;isNew=!S.got[q.k];S.got[q.k]++;keep();sing={k:q.k,t:1.2};voice(q.k,60,.5);for(const k of[0,5,10,15])if(isNew)PK.hit((k+q.k)%16,KIND[q.k][0],{vel:.35});for(let n=0;n<22;n++)fx.push({x:HOME,y:FL-6,vx:(R()-.5)*190,vy:-120-R()*200,l:1.2,c:['#ffe08a','#ff9fc0','#8fe0ff','#ffffff'][n%4]});fx.push({x:HOME+22,y:WY-22,l:1.5,s:isNew?'new!':'+1',vy:-24});c.g=-1;const kinds=S.got.filter(Boolean).length;PK.hint(isNew?(kinds===12?'<b>The whole family is home.</b>':'The <b>'+KIND[q.k][1]+'</b> joins your shelf. '+kinds+' of 12.'):'Another <b>'+KIND[q.k][1]+'</b>.');if(isNew&&kinds===12)for(let n=0;n<12;n++)voice(n,900+n*420,.3);ui();}}
 }
 function let_(){held.px=held.x-PK.clamp(c.v,-118,118)*.004;held.py=held.y;held=null;PK.sound('wood',60,{vel:.25});}
-function nextHint(){if(c.g>=0){PK.hint(c.g<.3?'':'Off centre. Aim for the <b>middle</b> of a toy.');}c.g=-1;}
+function nextHint(){if(c.g>=0){PK.hint(c.g<.3?'':c.wl?'The claw hit the <b>wall</b>. Go a little further.':'Off centre. Aim for the <b>middle</b> of a toy.');}c.g=-1;}
 function end(){st='over';overT=now();PK.listen(false);keep();const rec=won>b0;[0,4,7,12].forEach((d,i)=>PK.sound('soft',60+d,{at:now()+700+i*120,vel:.35,dur:.7}));PK.hint((won?'<b>'+won+(won===1?' friend':' friends')+'</b> come home with you.':'The claw goes home empty.')+(rec?' Your best yet.':'')+' Touch to play again.');ui();}
 const G=PK.game({title:'CLAW',palette:['d8436a','ffb0c0','7a1f44','ffe08a','ffffff'],ink:'ffffff',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,

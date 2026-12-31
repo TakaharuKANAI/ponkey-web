@@ -25,13 +25,13 @@ const $=PK.$,db=PK.store('ponkey_flip_v01'),S=db.get({best:0});if(!Number.isInte
 const W=390,H=560,PX=195,PY=222,PR=182,R=Math.random,now=()=>performance.now(),TAU=6.2832,MEL=[60,64,67,72,71,67,64,62,65,69,72,77,76,72,69,67,64,67,72,76,74,71,67,65,69,72,76,79,77,74,72,72];
 let st='ready',P=[],stack=[],sc=0,n=0,lives=3,combo=0,spawn=0,fx=[],t=0,overT=0,b0=0,siz=0,seen={},paused=0,ids=0,sink=0;
 const speed=()=>1+Math.min(1.15,n*.013),pitch=r=>r<30?79:r<37?76:r<44?72:67;
-function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;P=[];stack=[];sc=n=combo=0;lives=3;fx=[];seen={};paused=0;st='ready';spawn=.7;sink=0;pour(195,215,40);PK.hint('Wait for <b>golden</b>, then touch to flip.');ui();}
+function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;P=[];stack=[];sc=n=combo=0;lives=3;fx=[];seen={};paused=0;st='ready';spawn=.7;sink=0;pour(195,215,40);PK.hint('<b>Touch</b> to light the stove.');ui();}
 function keep(){if(sc>S.best){S.best=sc;db.set(S);}}
 function pour(x,y,r){if(x==null){for(let i=0;i<60;i++){r=26+R()*24;const a=R()*TAU,d=Math.sqrt(R())*(PR-r-14);x=PX+Math.cos(a)*d;y=PY+Math.sin(a)*d;if(P.every(p=>Math.hypot(p.x-x,p.y-y)>p.r+r+9))break;if(i===59)return false;}}
   P.push({x,y,r,c:0,side:0,g:0,f:0,b:Array.from({length:9},()=>[R()*TAU,Math.sqrt(R())*.75,R()]),w:Array.from({length:7},()=>.94+R()*.1),id:ids++,q:0,hop:0});PK.sound('hush',0,{vel:.16,dur:.25});return true;}
 function press(o){
-  if(st==='over'){if(now()-overT>1300)fresh();return;}if(st==='ready'){st='run';PK.listen(true);if(paused){paused=0;return;}if(!n)return;}
-  let p=null;if(o.x==null){if(o.id==='space')p=P.filter(p=>!p.f).sort((a,b)=>b.c-a.c)[0];else{const x=60+(o.k&3)*90,y=87+(o.k>>2)*90;p=P.slice().sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];}}else{let m=16;for(const q of P){const d=Math.hypot(q.x-o.x,q.y-o.y)-q.r;if(d<m){m=d;p=q;}}}
+  if(st==='over'){if(now()-overT>1300)fresh();return;}if(st==='ready'){st='run';PK.listen(true);if(paused){paused=0;PK.hint('');return;}if(!n){PK.hint('Wait for <b>golden</b>, then touch to flip.');return;}}
+  let p=null;if(o.x==null){if(o.id==='space')p=P.filter(p=>!p.f).sort((a,b)=>b.c-a.c)[0];else{const x=60+(o.k&3)*90,y=87+(o.k>>2)*90;p=P.slice().sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];if(p&&Math.hypot(p.x-x,p.y-y)>70)p=null;}}else{let m=16;for(const q of P){const d=Math.hypot(q.x-o.x,q.y-o.y)-q.r;if(d<m){m=d;p=q;}}}
   if(!p||p.f>0)return;
   if(p.c<.6){p.hop=1;PK.sound('hush',0,{vel:.12,dur:.05});if(!seen.raw){seen.raw=1;PK.hint('Still runny. Wait for the <b>golden rim</b>.');}return;}
   if(p.c<.86){spoil(p,'torn');return;}

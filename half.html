@@ -27,7 +27,7 @@ const pol=(n,f)=>Array.from({length:n},(_,i)=>{const a=i/n*TAU,r=f(a,i);return[M
 const SH=[()=>pol(60,()=>1),()=>[[-1,-.7],[1,-.7],[1,.7],[-1,.7]],()=>pol(3,()=>1).map(([x,y])=>[y,-x]),()=>Array.from({length:60},(_,i)=>{const a=i/60*TAU,s=Math.sin(a);return[s*s*s*16,-(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))];}),
   ()=>pol(10,(a,i)=>i%2?.52:1.1),()=>[...Array.from({length:40},(_,i)=>{const a=.7+i/39*(TAU-1.4);return[Math.cos(a),Math.sin(a)];}),...Array.from({length:30},(_,i)=>{const a=TAU-1.02-i/29*(TAU-2.04);return[.36+Math.cos(a)*.78,Math.sin(a)*.76];})],
   ()=>[[-.5,-1],[.15,-1],[.15,.25],[1,.35],[1,1],[-.5,1]],()=>pol(80,a=>1+.17*Math.cos(a*5)),()=>[...Array.from({length:30},(_,i)=>{const a=Math.PI+i/29*Math.PI;return[Math.cos(a),Math.sin(a)*.95];}),[.36,.1],[.46,1],[-.46,1],[-.36,.1]],
-  ()=>[...Array.from({length:44},(_,i)=>{const a=.3+i/43*(TAU-.6);return[-.25+Math.cos(a)*.95,Math.sin(a)*.6];}),[1.25,.55],[1.1,0],[1.25,-.55]],()=>Array.from({length:70},(_,i)=>{const a=i/70*TAU,y=-Math.cos(a);return[Math.sin(a)*(y<0?.5+.1*y:.5+.55*Math.sin(Math.min(1,y*1.5)*Math.PI*.6)),y*1.25];}),
+  ()=>[...Array.from({length:44},(_,i)=>{const a=.3+i/43*(TAU-.6);return[-.25+Math.cos(a)*.95,Math.sin(a)*.6];}),[1.25,-.55],[1.1,0],[1.25,.55]],()=>Array.from({length:70},(_,i)=>{const a=i/70*TAU,y=-Math.cos(a);return[Math.sin(a)*(y<0?.5+.1*y:.5+.55*Math.sin(Math.min(1,y*1.5)*Math.PI*.6)),y*1.25];}),
   ()=>{const p=R()*6,q=R()*6,s=R()*6;return pol(90,a=>1+.24*Math.cos(2*a+p)+.17*Math.cos(3*a+q)+.1*Math.cos(5*a+s));}];
 let st='ready',P=[],n=0,room=ROOM,tgt=.5,col=0,rot=0,rv=0,drag=null,cut=null,ct=0,fx=[],t=0,b0=0,overT=0,spr=[],perf=0,pop=0,sweep=null;
 const area=q=>{let a=0;for(let i=0;i<q.length;i++){const b=q[(i+1)%q.length];a+=q[i][0]*b[1]-b[0]*q[i][1];}return a/2;};
@@ -41,7 +41,7 @@ function keep(){if(n>S.best){S.best=n;db.set(S);}}
 const begin=()=>{if(st==='ready'){st='play';PK.listen(true);}};
 function press(o){if(st==='over'){if(now()-overT>1300)fresh();return;}if(st==='cut'){if(ct>1.1)next();return;}if(drag||sweep)return;begin();if(o.x==null){sweep={id:o.id,a:[0,Math.PI/2,Math.PI/4,-Math.PI/4][(o.k||0)&3],s:0};return;}drag={id:o.id,x:o.x,y:o.y,X:o.x,Y:o.y,tr:[]};}
 function move(o){if(drag&&drag.id===o.id&&o.x!=null){drag.X=o.x;drag.Y=o.y;}}
-const swp=()=>{const d=((sweep.s*105)%680),e=d<340?d-170:510-d;return{x:CX-Math.sin(sweep.a)*e,y:CY+Math.cos(sweep.a)*e,a:sweep.a};};
+const swp=()=>{const d=((sweep.s*80)%680),e=d<340?d-170:510-d;return{x:CX-Math.sin(sweep.a)*e,y:CY+Math.cos(sweep.a)*e,a:sweep.a};};
 function release(o){if(sweep&&sweep.id===o.id){const q=swp();sweep=null;if(!o.cancel)slice(q.x,q.y,q.a);return;}if(!drag||drag.id!==o.id)return;const d=drag;drag=null;if(o.cancel)return;if(o.x!=null){d.X=o.x;d.Y=o.y;}if(Math.hypot(d.X-d.x,d.Y-d.y)<50){PK.hint('A longer swipe, <b>all the way</b> across.');return;}slice(d.x,d.y,Math.atan2(d.Y-d.y,d.X-d.x));}
 function world(){const c=Math.cos(rot),s=Math.sin(rot);return P.map(([x,y])=>[CX+x*c-y*s,CY+x*s+y*c]);}
 function slice(x,y,a){
