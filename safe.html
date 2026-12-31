@@ -21,6 +21,8 @@
 <script>
 // SAFE — 金庫破り。ダイヤルを回すとカチカチ鳴り、当たりの目盛りだけ低い音がする。そこで回す向きを変えると、かんぬきが1本はずれる。
 //   進むほど音のちがいが小さくなり、4つめからは高い音のおとりがまじる。夜明けまでに何個あけられるか。
+//   本体: 右2列を押さえると右へ、左2列で左へ回る。外の列は速く、内の列はゆっくり (指でさぐる)。押さえている鍵が指を押し返し、当たりの目盛りを通ると、その指の下で長くブルッと震える → 反対側を押して向きを変える。
+//     進むほど震えは短くなり、おとりは短いチリッとした震え。はずれたかんぬきの数だけ、上の段から光る。
 const $=PK.$,db=PK.store('ponkey_safe_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,CX=195,CY=275,N=40,TK=Math.PI*2/N,FULL=80,COL=['#4f8a8b','#b5654a','#6a6fb0','#8a7a3f','#8a4f7d','#3f7a5a'];
 const ks=new Map();      // 鍵で回している向き (指は含めない)
@@ -28,29 +30,32 @@ let miss=0,hid=0,st='ready',lv=1,left=FULL,pins=[],got=0,a=0,ext=0,dir=0,lastN=0
 const mod=n=>((n%N)+N)%N,gap=()=>Math.max(3,13-lv*1.3),count=()=>lv<3?3:lv<7?4:5;
 function lock(){pins=[];while(pins.length<count()){const p=4+Math.floor(Math.random()*33),q=pins[pins.length-1];if(q==null||Math.min(mod(p-q),mod(q-p))>=6)pins.push(p);}got=0;door=0;mkDecoy();a=0;ext=0;dir=0;lastN=0;}
 function mkDecoy(){decoy=[];if(lv>=4)for(let i=0;i<Math.min(3,lv-3);i++){const p=Math.floor(Math.random()*N);if(p!==pins[got])decoy.push(p);}}
-function fresh(){if(lv-1>S.best){S.best=lv-1;db.set(S);}PK.listen(false);miss=hid=0;lv=1;left=FULL;fx=[];grab=null;lock();st='ready';PK.hint('Turn the dial and <b>listen</b>. At the low clunk, turn back the other way.');ui();}
-function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);}if(o.x==null)ks.set(o.id,o.side);if(o.x!=null&&!grab)grab={id:o.id,p:Math.atan2(o.y-CY,o.x-CX)};}
+function fresh(){if(lv-1>S.best){S.best=lv-1;db.set(S);}PK.listen(false);miss=hid=0;lv=1;left=FULL;fx=[];grab=null;lock();st='ready';PK.hint(PK.live()?'Hold a key to turn. When it <b>shudders</b>, press the other side.':'Turn the dial and <b>listen</b>. At the low clunk, turn back the other way.');ui();}
+function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);}if(o.x==null){ks.set(o.id,o.side);if(/^d/.test(o.id))dk.set(o.id,o.k);}if(o.x!=null&&!grab)grab={id:o.id,p:Math.atan2(o.y-CY,o.x-CX)};}
 function move(o){if(!grab||grab.id!==o.id)return;const p=Math.atan2(o.y-CY,o.x-CX);if(Math.hypot(o.x-CX,o.y-CY)<18){grab.p=p;return;}let d=p-grab.p;d=Math.atan2(Math.sin(d),Math.cos(d));grab.p=p;turn(PK.clamp(d,-.9,.9));}
-function release(o){ks.delete(o.id);if(grab&&grab.id===o.id)grab=null;}
+const dk=new Map(),slow=()=>dk.size&&[...dk.values()].every(k=>(k&3)===1||(k&3)===2);      // 本体で押している鍵
+function lift(k){return(st==='run'||st==='ready')&&[...dk.values()].includes(k)?2:0;}
+function release(o){dk.delete(o.id);ks.delete(o.id);if(grab&&grab.id===o.id)grab=null;}
 function turn(d){
   if(st!=='run'||!d)return;a+=d;const n=Math.round(a/TK);while(lastN!==n){lastN+=Math.sign(n-lastN);tick(mod(-lastN));}
   // 向きを変えた所 = ext。1.4目盛りもどったら「変えた」とみなす
   if(!dir){if(Math.abs(a-ext)>TK*1.4)dir=Math.sign(a-ext),ext=a;return;}
   if((a-ext)*dir>0)ext=a;else if(Math.abs(a-ext)>TK*1.4){const e=mod(-Math.round(ext/TK));dir=-dir;ext=a;const k=pins[got],off=Math.min(mod(e-k),mod(k-e));if(off<=1)unpin();else{left=Math.max(.01,left-1);PK.sound('buzz',50,{vel:.10});if(++miss===3)PK.hint('A wrong turn costs a <b>second</b>. Wait for the low one.');}}
 }
-function tick(n){const hot=n===pins[got],dc=decoy.includes(n),now=performance.now();if(!hot&&now-(tick.t||0)<16)return;tick.t=now;if(hot){PK.note(lv*3%16,'wood',84-gap(),{vel:.62,color:PK.rgb('#ffd98a')});PK.sound('kick',0,{vel:Math.max(.08,.42-lv*.045)});shake=1;}else PK.sound('wood',84+(dc?Math.max(3,gap()*.6):0),{vel:.30});}
-function unpin(){got++;flash=1;const r=60;PK.note(got*4%16,'mallet',r+[0,4,7,12,16][got-1],{vel:.6,color:PK.rgb('#ffd98a')});PK.sound('bass',36,{vel:.5});for(let i=0;i<8;i++)fx.push({x:CX,y:CY-150,vx:(Math.random()-.5)*160,vy:-Math.random()*90,l:1});if(got>=pins.length){st='open';openT=0;const now=performance.now();[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{at:now+250+i*90,vel:.3}));PK.sound('soft',48,{at:now+200,dur:1.2,vel:.5});PK.hint('<b>Open.</b> Safe '+(lv+1)+' is a little quieter.');}else{mkDecoy();if(lv===1)PK.hint('One bolt is back. <b>'+(pins.length-got)+'</b> to go.');}ui();}
+function tick(n){const hot=n===pins[got],dc=decoy.includes(n),now=performance.now();if(!hot&&now-(tick.t||0)<16)return;tick.t=now;if(hot){PK.shiver(Math.max(130,330-lv*22),50);PK.note(lv*3%16,'wood',84-gap(),{vel:.62,color:PK.rgb('#ffd98a'),strike:false,glow:PK.live()?0:1});PK.sound('kick',0,{vel:Math.max(.08,.42-lv*.045)});shake=1;}else{if(dc)PK.shiver(55,70);PK.sound('wood',84+(dc?Math.max(3,gap()*.6):0),{vel:.30});}}
+function unpin(){got++;flash=1;const r=60;PK.note((got-1)*4%16+(got>4?1:0),'mallet',r+[0,4,7,12,16][got-1],{vel:.6,color:PK.rgb('#ffd98a')});PK.sound('bass',36,{vel:.5});for(let i=0;i<8;i++)fx.push({x:CX,y:CY-150,vx:(Math.random()-.5)*160,vy:-Math.random()*90,l:1});if(got>=pins.length){st='open';openT=0;const now=performance.now();[0,4,7,12].forEach((d,i)=>PK.sound('glass',72+d,{at:now+250+i*90,vel:.3}));PK.sound('soft',48,{at:now+200,dur:1.2,vel:.5});PK.hint('<b>Open.</b> Safe '+(lv+1)+' is a little quieter.');}else{mkDecoy();if(lv===1)PK.hint('One bolt is back. <b>'+(pins.length-got)+'</b> to go.');}ui();}
 function step(dt){
   t+=dt;shake*=Math.exp(-dt*9);flash*=Math.exp(-dt*4);for(const f of fx){f.l-=dt*1.3;f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=260*dt;}fx=fx.filter(f=>f.l>0);
   if(st==='open'){openT+=dt;door=Math.min(1,openT*1.5);if(openT>2){lv++;left=Math.min(FULL,left+Math.max(5,26-lv*2));lock();st='run';PK.hint(lv===4?'Mind the <b>high</b> ticks. They are only noise.':'Safe <b>'+lv+'</b>. Listen for the low one.');if(hid){hid=0;st='ready';PK.listen(false);PK.hint('Paused. Touch the dial to go on.');}ui();}return;}
-  if(st!=='run')return;const kv=[...ks.values()],L=kv.includes(-1),R=kv.includes(1);if(!grab&&L!==R)turn((R?1:-1)*dt*1.5);
+  if(st!=='run')return;const kv=[...ks.values()],L=kv.includes(-1),R=kv.includes(1);if(!grab&&L!==R)turn((R?1:-1)*dt*(slow()?.55:1.5));
   left-=dt;const s=Math.ceil(left);if(s!==step.s){step.s=s;ui();if(s<=5&&s>0)PK.sound('glass',60,{vel:.14});}if(left<=0){left=0;st='over';overT=performance.now();grab=null;PK.listen(false);const n=lv-1,rec=n>S.best;if(rec){S.best=n;db.set(S);}[4,2,0].forEach((d,i)=>PK.sound('mallet',60+d,{at:overT+150+i*190,vel:.4}));PK.hint('Morning. '+(rec?'<b>'+n+' open, your best.</b>':n+' open.')+' The number was '+pins[got]+'. Touch to go again.');ui();}
 }
 const G=PK.game({title:'SAFE',palette:['2b3348','4a5674','161b2a','ffd98a','f3ead8'],ink:'f3ead8',hint:'',w:W,h:H,hintRoom:40,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" style="white-space:nowrap" id="re">Start over</button></div>`,
-  press,move,release,step,back,draw,stop(){PK.cut();fresh();},led:k=>k<got*4?PK.rgb('#ffd98a').map(v=>v*.15):[4,5,9]});
+  press,move,release,step,back,draw,stop(){PK.cut();ks.clear();dk.clear();fresh();},lift,pony:'Hold left or right to turn: outer fast, inner slow. When it <b>shudders</b>, reverse.',
+  led:k=>[...dk.values()].includes(k)?[70,70,90]:k<got*4?PK.rgb('#ffd98a').map(v=>v*.3):(k&3)===1||(k&3)===2?[4,5,9]:[9,11,20]});
 $('re').onclick=()=>{if(lv-1>S.best){S.best=lv-1;db.set(S);}PK.cut();fresh();};
-document.addEventListener('visibilitychange',()=>{if(document.hidden){grab=null;ks.clear();if(st==='open')hid=1;if(st==='run'){st='ready';PK.cut();PK.listen(false);PK.hint('Paused. Touch the dial to go on.');}}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){grab=null;ks.clear();dk.clear();if(st==='open')hid=1;if(st==='run'){st='ready';PK.cut();PK.listen(false);PK.hint('Paused. Touch the dial to go on.');}}});
 function ui(){$('sc').textContent=lv-1+(st==='open'?1:0);$('b').textContent='open, '+Math.ceil(left)+'s, best '+S.best;}
 function back(g,v){const u=1-left/FULL,s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,PK.mix('#232a40','#5a5478',u));s.addColorStop(1,PK.mix('#1a1f30','#8a5a5c',u*.8));g.fillStyle=s;g.fillRect(0,0,v.W,v.H);}
 function draw(g,v,time){

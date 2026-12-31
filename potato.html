@@ -21,29 +21,37 @@
 <script>
 // POTATO — 熱いおいも回し。2〜6人で輪になり、おいもに3回触って冷ましたら次の人へ渡す。音楽はだんだん速くなり、いつか止まる。
 //   止まった時に持っていた人に焦げが1つ。焦げ3つの人が出たら終わり、焦げの少ない人の勝ち。いつ止まるかは画面にも出さない。
+//   本体: 本体そのものが熱いおいも。持った人の色に光り、湯気の出る鍵が3つ浮く。その3つを押してふさぐと冷めて、次の人へ手わたす (浮いていない鍵は効かない)。穴の場所は毎回ちがう。
+//     熱くなるほど長く震える (音楽の速さと同じで、いつ止まるかはわからない)。止まると四隅が跳ね、下の段の赤い光が、その人の焦げの数。PC のキーと画面は、どこでも3回。
 const $=PK.$,db=PK.store('ponkey_potato_v01'),S=db.get({n:3});if(![2,3,4,5,6].includes(+S.n))S.n=3;S.n=+S.n;
 const W=390,H=560,CX=195,CY=258,COL=['#ff6f5a','#5ab0f0','#ffd04a','#7fd08a','#d090f0','#ff9fc8'],NAME=['Red','Blue','Yellow','Green','Purple','Pink'],NEED=3;
-let st='ready',who=0,burn=[],left=20,age=0,tap=NEED,t=0,wait=0,overT=0,sq=0,fx=[],lift=0,passes=0,spin=0,grace=0;
+let st='ready',who=0,burn=[],left=20,age=0,tap=NEED,t=0,wait=0,overT=0,sq=0,fx=[],lift=0,passes=0,spin=0,grace=0,hole=[],bz=0;
 const BASS=[0,0,7,0,-4,-4,3,0,5,5,0,5,7,7,2,7],MEL=[12,null,15,19,null,15,12,null,8,12,null,15,19,null,15,null,17,null,20,24,null,20,17,null,19,23,null,26,23,19,17,14];
 const heat=()=>PK.clamp(age/26,0,1);
-const clk=PK.clock(()=>215-heat()*105,(n,at)=>{if(st!=='run')return;const i=n%16,j=n%32,r=45;if(i%2===0)PK.sound('bass',r+BASS[i],{at,vel:.42});if(i%4===0)PK.sound('kick',0,{at,vel:.42});if(i%4===2)PK.sound('hat',0,{at,vel:.3});if(MEL[j]!=null)PK.note(n%2?null:(n*3)%16,'pluck',r+12+MEL[j],{at,vel:.34,color:PK.rgb(COL[who])});if(heat()>.55&&n%2)PK.sound('hat',0,{at,vel:.2});});
+const clk=PK.clock(()=>215-heat()*105,(n,at)=>{if(st!=='run')return;const i=n%16,j=n%32,r=45;if(i%2===0)PK.sound('bass',r+BASS[i],{at,vel:.42});if(i%4===0)PK.sound('kick',0,{at,vel:.42});if(i%4===2)PK.sound('hat',0,{at,vel:.3});if(MEL[j]!=null)PK.note(n%2||PK.live()?null:(n*3)%16,'pluck',r+12+MEL[j],{at,vel:.34,color:PK.rgb(COL[who])});if(heat()>.55&&n%2)PK.sound('hat',0,{at,vel:.2});});
 function fresh(){PK.listen(false);clk.stop();burn=Array(S.n).fill(0);who=Math.random()*S.n|0;st='ready';fx=[];age=0;tap=NEED;lift=0;PK.hint('Sit in a circle. <b>'+NAME[who]+'</b> starts. Touch the potato to begin.');ui();}
-function start(){st='run';grace=0;age=0;tap=NEED;left=11+Math.random()*24;passes=0;PK.listen(true);clk.start(60);PK.hint('Blow on it: <b>three touches</b>, then pass it on.');}
+// 本体: 湯気の穴
+function holes(){hole=[];if(!PK.live())return;const L=[];for(let k=0;k<16;k++)if(!holes.old||!holes.old.includes(k))L.push(k);while(hole.length<NEED)hole.push(L.splice(Math.random()*L.length|0,1)[0]);holes.old=hole.slice();}
+const up=k=>st==='run'&&lift<=0&&hole.includes(k)?1:0;
+function led(k){const c=PK.rgb(COL[who]);if(st==='run')return c.map(v=>v*(up(k)?.7:.04+heat()*.08));
+  if(st==='over'){const m=Math.min(...burn),w=burn.map((b,i)=>b===m?i:-1).filter(i=>i>=0);return PK.rgb(COL[w[(k&3)%w.length]]).map(v=>v*(.3+.25*Math.sin(t*5)));}
+  if(k>11)return k-12<burn[who]?[190,30,10]:[8,6,6];return c.map(v=>v*(st==='ready'?.16+.1*Math.sin(t*3):.1));}
+function start(){st='run';grace=0;age=0;tap=NEED;left=11+Math.random()*24;passes=0;PK.listen(true);clk.start(60);holes();PK.hint(PK.live()?'Press the <b>three raised keys</b>, then pass it on.':'Blow on it: <b>three touches</b>, then pass it on.');}
 function press(o){
   if(st==='over'){if(performance.now()-overT>1300)fresh();return;}if(st==='ready'){start();return;}
   if(st==='burnt'){if(wait>1.4){st='ready';age=0;tap=NEED;PK.hint('<b>'+NAME[who]+'</b> starts. Touch the potato.');}return;}
-  if(st!=='run'||lift>0)return;if(o.x!=null&&Math.hypot(o.x-CX,o.y-CY)>165)return;tap--;sq=1;PK.sound('hush',0,{vel:.5,dur:.16});PK.sound('mallet',69+(NEED-tap)*3,{vel:.42});for(let i=0;i<5;i++)fx.push({x:CX+(Math.random()-.5)*120,y:CY-50,vx:(Math.random()-.5)*40,vy:-50-Math.random()*50,l:1,c:'#fff'});
-  if(tap<=0){who=(who+1)%S.n;tap=NEED;lift=.42;if(left<.6&&!grace){grace=1;left=.6;}passes++;PK.sound('glass',76,{vel:.34});PK.sound('glass',83,{vel:.34,at:performance.now()+80});PK.hint('Pass it to <b>'+NAME[who]+'</b>.');ui();}
+  if(st!=='run'||lift>0)return;if(o.x!=null&&Math.hypot(o.x-CX,o.y-CY)>165)return;if(o.k!=null&&/^d/.test(o.id)){if(!hole.length)holes();const i=hole.indexOf(o.k);if(i<0){PK.sound('wood',52,{vel:.12});return;}hole.splice(i,1);}else hole.pop();tap--;sq=1;PK.sound('hush',0,{vel:.5,dur:.16});PK.sound('mallet',69+(NEED-tap)*3,{vel:.42});for(let i=0;i<5;i++)fx.push({x:CX+(Math.random()-.5)*120,y:CY-50,vx:(Math.random()-.5)*40,vy:-50-Math.random()*50,l:1,c:'#fff'});
+  if(tap<=0){who=(who+1)%S.n;tap=NEED;lift=.42;holes();if(left<.6&&!grace){grace=1;left=.6;}passes++;PK.sound('glass',76,{vel:.34});PK.sound('glass',83,{vel:.34,at:performance.now()+80});PK.hint('Pass it to <b>'+NAME[who]+'</b>.');ui();}
 }
 function bang(){st='burnt';wait=0;clk.stop();PK.cut();burn[who]++;PK.sound('kick',0,{vel:.9});PK.sound('snare',0,{vel:.6});PK.sound('buzz',41,{vel:.6});PK.sound('hush',0,{vel:1,dur:.9});for(let i=0;i<40;i++){const a=Math.random()*6.28,v=50+Math.random()*200;fx.push({x:CX,y:CY,vx:Math.cos(a)*v,vy:Math.sin(a)*v-40,l:1.4,c:['#ffb03a','#ff6a3a','#fff0b0','#8a7a90'][i%4]});}
   for(const k of[0,5,10,15])PK.hit(k,'#ff6a3a',{vel:.7});if(burn[who]>=3){st='over';overT=performance.now();PK.listen(false);const m=Math.min(...burn),w=burn.map((b,i)=>b===m?NAME[i]:0).filter(Boolean);PK.hint('Three burns for '+NAME[who]+'. <b>'+(w.length>1?w.slice(0,-1).join(', ')+' and '+w[w.length-1]+' win':w[0]+' wins')+'.</b>');[0,4,7,12].forEach((d,i)=>PK.sound('mallet',64+d,{at:overT+900+i*120,vel:.45}));}
   else PK.hint('<b>Ouch.</b> '+NAME[who]+' got burnt. Touch to go on.');ui();}
 function step(dt){
   t+=dt;sq*=Math.exp(-dt*8);lift=Math.max(0,lift-dt);for(const f of fx){f.l-=dt*1.3;f.x+=f.vx*dt;f.y+=f.vy*dt;}fx=fx.filter(f=>f.l>0);let d=who*6.2832/S.n-spin;d=Math.atan2(Math.sin(d),Math.cos(d));spin+=d*Math.min(1,dt*8);
-  if(st==='burnt'||st==='over'){wait+=dt;return;}if(st!=='run')return;age+=dt;if(lift<=0)left-=dt;if(Math.random()<dt*(3+heat()*16))fx.push({x:CX+(Math.random()-.5)*130,y:CY-60,vx:(Math.random()-.5)*16,vy:-40-heat()*50,l:.9,c:heat()>.6?'#ffb08a':'#ffffff'});if(left<=0)bang();}
+  if(st==='burnt'||st==='over'){wait+=dt;return;}if(st!=='run')return;age+=dt;if(lift<=0)left-=dt;if(Math.random()<dt*(3+heat()*16))fx.push({x:CX+(Math.random()-.5)*130,y:CY-60,vx:(Math.random()-.5)*16,vy:-40-heat()*50,l:.9,c:heat()>.6?'#ffb08a':'#ffffff'});if((bz-=dt)<=0){bz=.95-heat()*.5;PK.shiver(60+heat()*330,50+heat()*18);}if(left<=0)bang();}
 const G=PK.game({title:'POTATO',palette:['3b2a4a','7a4a5a','22182e','ffb03a','fff0dc'],ink:'fff0dc',hint:'',w:W,h:H,hintRoom:40,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" style="white-space:nowrap;font-size:30px" id="sc"></span></div><div class="seg" style="gap:0" id="m" role="group" aria-label="Players">${[2,3,4,5,6].map(n=>`<button style="min-width:27px" data-v="${n}"${n===6?' aria-label="6 players"':''}>${n}</button>`).join('')}</div></div>`,
-  press,step,back,draw,stop(){PK.cut();fresh();},led:k=>PK.rgb(COL[who]).map(v=>v*(.05+heat()*.12))});
+  press,step,back,draw,stop(){PK.cut();fresh();},led,lift:up,pony:'PONKEY <b>is</b> the potato. Press the three raised keys, then hand it on.'});
 PK.seg('m',S.n,v=>{S.n=+v;db.set(S);PK.cut();fresh();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){st='ready';age=0;tap=NEED;clk.stop();PK.cut();PK.listen(false);PK.hint('Paused. <b>'+NAME[who]+'</b> starts again.');}});
 function ui(){$('sc').textContent=NAME[who];$('sc').style.color=COL[who];}

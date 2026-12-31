@@ -22,6 +22,7 @@
 //   段 = 楽器 (上から ハット / スネア / キック / ベース)、列 = 細かさ (左ほどシンプル → 右ほど忙しい)。
 //   段ごとに1枚だけ回る。回っているレコードを押すと止まる。どれを選んでも合うように、同じ流儀の中で作ってある。
 //   長押し = 押しているあいだだけその段を差し替える (離すと元へ戻る) → ブレイクやフィルになる。
+//   本体: 小節の頭で、いま回っている4枚の鍵が浮く (1拍ぶん)。長押しの間は、その鍵が押し返しつづけ、小節の終わりの1拍で震える = 離しどき。打つのはキックの1・3拍とスネアの2・4拍だけ (ほかは光だけ。熱をためない)。
 // レコードのふちの16個の点が、その1小節の中身。x=強く -=弱く .=休み (ベースは数字 = 音の段)
 const STY={
   house:{n:'House',bpm:120,sw:0,k:[
@@ -47,6 +48,7 @@ if(!STY[S.s])S.s='house';if(!(Array.isArray(S.on)&&S.on.length===4&&S.on.every(v
 const bpm=()=>PK.clamp(+S.bpm[S.s]||STY[S.s].bpm,70,150),pat=(r,c)=>STY[S.s].k[r][c];
 const over=[null,null,null,null];               // 長押し中の差し替え {k,prev}
 let downT=Array(16).fill(0),started=false;
+const lift=k=>{const r=k>>2;if(!clk.on)return 0;if(over[r]&&over[r].k===k)return performance.now()-downT[k]>220?2:0;return act(r)===(k&3)&&step0%16<4?1:0;};
 const act=r=>over[r]?over[r].c:S.on[r];
 PK.mount({title:'POCKET',palette:['ffd7b0','ffb3a0','a8d8e8','f7e08a','241b16'],
   hint:'Rows are instruments, columns get busier. Tap one record per row. Hold for a fill.',
@@ -57,6 +59,7 @@ PK.mount({title:'POCKET',palette:['ffd7b0','ffb3a0','a8d8e8','f7e08a','241b16'],
     over[r]={k,c,prev:S.on[r]};},
   up(k){if(PK.isHeld(k))return;const r=k>>2,c=k&3,o=over[r];if(!o||o.k!==k)return;over[r]=null;
     if(performance.now()-downT[k]<300){S.on[r]=o.prev===c?-1:c;db.set(S);}},      // 短い = 選ぶ / 長い = 元へ戻る
+  lift,pony:'Rows are instruments. <b>Hold</b> keys for a fill, let go when they shiver.',
   stop(){halt();},led:k=>act(k>>2)===(k&3)?ROW[k>>2].c.map(v=>v*.13):null});
 const walk=[0,0,0,0];                        // 本体で動く鍵は、段の中を1打ごとに右へ回す (1つの鍵だけを連打し続けない)
 let step0=0,stepAt=0;
@@ -65,7 +68,8 @@ const clk=PK.clock(s16,(n,at0)=>{
   const s=n%16,at=at0+(s%2?STY[S.s].sw*s16()*.55:0);step0=n;stepAt=at0;
   for(let r=0;r<4;r++){const c=act(r);if(c<0)continue;const x=pat(r,c)[s];if(x==='.')continue;
     const k=r*4+c,R=ROW[r],weak=x==='-',tone=r===0&&s%8===6&&c>1?'open':R.t;
-    PK.note(k,tone,r===3?bassN(+x):0,{at,vel:r===3?.8:weak?.34:(s%4===0?.85:.72),color:R.c,glow:weak?.45:1,strike:!weak,move:r*4+(walk[r]++&3)});}
+    PK.note(k,tone,r===3?bassN(+x):0,{at,vel:r===3?.8:weak?.34:(s%4===0?.85:.72),color:R.c,glow:weak?.45:1,strike:!weak&&(!PK.live()||!PK.isHeld(k)&&(r===2&&s%8===0||r===1&&s%8===4)),move:PK.live()?k:r*4+(walk[r]++&3)});}
+  if(s===12&&over.some(o=>o))PK.shiver(Math.min(600,s16()*3.4),60);
 });
 function play(){started=true;PK.audio();clk.start();$('go').textContent='Stop';PK.listen(true);}
 function halt(){clk.stop();PK.listen(false);over.fill(null);$('go').textContent='Play';}

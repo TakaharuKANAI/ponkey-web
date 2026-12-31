@@ -20,7 +20,9 @@
 <script src="game.js"></script>
 <script>
 // PUTT — 引いて離すパターゴルフ、9ホール。壁やベルに当たるたびに旋律が1音すすむ。
-//   画面はどこで引いてもよい。鍵は16方向 (1=上、時計回り)、押している長さ = 強さ。
+//   画面はどこで引いてもよい。Space と矢印は押している長さ = 強さ (Space ← は上へ、→ は右へ)。
+//   本体 (と PC の16キー): 鍵 = コースを 4×4 に分けた地図。浮いた鍵が玉。それを押さえたまま、もう片方の手で行き先の鍵を押すと力がたまり (長いほど震える)、玉の鍵を離すと打つ。
+//   光: 白 = 玉、金 = 穴、緑 = 芝、橙 = 壁。ねらっている間は、とどく所まで白い光がのびる。穴の鍵まで光がとどいたら離せばよい。転がる間は浮きが玉について行き、当たった所の鍵が打たれる。
 const $=PK.$,db=PK.store('ponkey_putt_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=600,R=9,HR=14,VMAX=880,box=(a,b,c,d)=>[[a,b],[c,b],[c,d],[a,d]];
 // p 外周 / s,h 出発点と穴 / b 四角い壁 / c 丸いベル [x,y,r,ゆれ幅] / m 風車 [x,y,長さ,速さ] / par
@@ -38,17 +40,28 @@ const TUNE=[[60,64,67,72,71,67,64,62],[57,60,64,69,67,64,60,59],[65,69,72,77,76,
 const COL=['#ff7a59','#ffc24a','#5cc8c2','#7f9cf5','#e889b5'];
 let hi=0,ball,strokes=0,total=0,card=[],st='aim',aim=null,t=0,n=0,trail=[],fx=[],sink=0,overT=0,gen=0,hold=null,roll=0,seg=[],glow=[],hop=0,said='';
 const L=()=>HOLE[hi];
-function load(i){hi=i;const h=L();ball={x:h.s[0],y:h.s[1],vx:0,vy:0};strokes=0;n=0;trail=[];fx=[];st='aim';aim=null;hold=null;sink=0;seg=[];glow=(h.c||[]).map(()=>0);
+// 本体の地図: 盤の点 → 鍵、鍵 → 盤の点 (穴のある鍵は穴そのもの)
+const dev=o=>/^[dc]\d/.test(o.id),MC=(x,y)=>PK.clamp((x-45)/75|0,0,3)+4*PK.clamp((y-70)/120|0,0,3),CC=k=>[45+75*((k&3)+.5),70+120*((k>>2)+.5)];let land=[],bz=0;
+const far=p=>{const v=70+p*(VMAX-70);return v/.34-821.8*Math.log(1+.34*v/95);};
+function map(){const h=L();land=Array.from({length:16},(_,k)=>{for(const b of h.b||[]){const x=45+75*(k&3),y=70+120*(k>>2);if(Math.min(b[2],x+75)-Math.max(b[0],x)>8&&Math.min(b[3],y+120)-Math.max(b[1],y)>8&&(b[2]-b[0]>40?Math.min(b[2],x+75)-Math.max(b[0],x)>40:1))return 2;}
+  const[x,y]=CC(k);let c=0;h.p.forEach((a,i)=>{const b=h.p[(i+1)%h.p.length];if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])c^=1;});return c;});}
+const reach=k=>{if(!hold||!hold.key||hold.a==null)return 0;const d=far(holdP()),q=k===MC(...L().h)?L().h:CC(k),dx=q[0]-ball.x,dy=q[1]-ball.y,u=dx*Math.cos(hold.a)+dy*Math.sin(hold.a);return u>0&&u<=d&&Math.abs(dy*Math.cos(hold.a)-dx*Math.sin(hold.a))<34;};
+function lift(k){return(st==='aim'||st==='roll')&&k===(hold&&hold.key?hold.bk:MC(ball.x,ball.y))?(st==='aim'?2:1):0;}
+function led(k){if(st==='over')return null;const h=L(),bk=MC(ball.x,ball.y),hk=MC(...h.h);if(hold&&hold.key&&hold.a!=null){if(k===hk)return reach(k)?[255,220,120]:[70,50,10];if(reach(k))return[150,150,140];}
+  if(k===bk)return st==='in'?[255,220,120]:[110,110,100];if(k===hk)return[120,88,16].map(v=>v*(.7+.3*Math.sin(t*5)));for(let i=0;i<(h.c||[]).length;i++)if(MC(bell(h.c[i]),h.c[i][1])===k)return PK.rgb(COL[i%5]).map(v=>v*(.14+glow[i]*.5));for(const m of h.m||[])if(MC(m[0],m[1])===k)return[90,40,20].map(v=>v*(.5+.4*Math.sin(t*6)));return[[0,0,0],[4,22,8],[60,24,2]][land[k]];}
+function load(i){hi=i;const h=L();ball={x:h.s[0],y:h.s[1],vx:0,vy:0};strokes=0;n=0;trail=[];fx=[];st='aim';aim=null;hold=null;sink=0;seg=[];glow=(h.c||[]).map(()=>0);map();
   const ad=(a,b)=>seg.push([a[0],a[1],b[0],b[1],0]);h.p.forEach((p,j)=>ad(p,h.p[(j+1)%h.p.length]));for(const b of h.b||[]){const q=box(...b);q.forEach((p,j)=>ad(p,q[(j+1)%4]));}
-  PK.hint((i?'Hole '+(i+1)+'. ':'Pull back anywhere and let go. ')+'<b>'+h.n+'</b>, par '+h.par+'.');ui();}
+  PK.hint((i?'Hole '+(i+1)+'. ':PK.live()?'Hold the raised key, press where to aim, let go. ':'Pull back anywhere and let go. ')+'<b>'+h.n+'</b>, par '+h.par+'.');ui();}
 function fresh(){PK.listen(false);gen++;PK.cut();total=0;card=[];load(0);}
 const pull=()=>{const dx=aim.x0-aim.x,dy=aim.y0-aim.y,d=Math.hypot(dx,dy);return{a:Math.atan2(dy,dx),p:PK.clamp((d-10)/150,0,1)};};
-function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st!=='aim'||aim||hold)return;if(o.k!=null)hold={id:o.id,a:-Math.PI/2+o.k*Math.PI/8,t0:t};else aim={id:o.id,x0:o.x,y0:o.y,x:o.x,y:o.y};}
+function press(o){if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st!=='aim'||aim)return;
+  if(dev(o)){const bk=MC(ball.x,ball.y);if(!hold){if(o.k===bk)hold={id:o.id,key:1,bk,a:null,t0:t};else PK.sound('wood',60,{vel:.08});}else if(hold.key&&o.k!==hold.bk){const q=o.k===MC(...L().h)?L().h:CC(o.k);hold.a=Math.atan2(q[1]-ball.y,q[0]-ball.x);hold.t0=t;PK.sound('wood',76,{vel:.12});}return;}
+  if(hold)return;if(o.k!=null)hold={id:o.id,a:-Math.PI/2+o.k*Math.PI/8,t0:t};else aim={id:o.id,x0:o.x,y0:o.y,x:o.x,y:o.y};}
 function move(o){if(aim&&aim.id===o.id){aim.x=o.x;aim.y=o.y;}}
 const holdP=()=>{const u=((t-hold.t0)/1.5)%2;return PK.clamp(u<1?u:2-u,.06,1);};
-function release(o){if(o.cancel){if(hold&&hold.id===o.id)hold=null;if(aim&&aim.id===o.id)aim=null;return;}if(hold&&hold.id===o.id){const h=hold,p=holdP();hold=null;shoot(h.a,p);}else if(aim&&aim.id===o.id){const q=pull();aim=null;if(q.p>.02)shoot(q.a,q.p);}}
+function release(o){if(o.cancel){if(hold&&hold.id===o.id)hold=null;if(aim&&aim.id===o.id)aim=null;return;}if(hold&&hold.id===o.id){const h=hold,p=holdP();hold=null;if(h.a==null){const q=L().h;if(MC(...q)!==h.bk){PK.hint('Keep it down, and press <b>where to aim</b> with the other hand.');return;}h.a=Math.atan2(q[1]-ball.y,q[0]-ball.x);}shoot(h.a,p);}else if(aim&&aim.id===o.id){const q=pull();aim=null;if(q.p>.02)shoot(q.a,q.p);}}
 function shoot(a,p){if(st!=='aim')return;const v=70+p*(VMAX-70);ball.vx=Math.cos(a)*v;ball.vy=Math.sin(a)*v;st='roll';roll=0;strokes++;PK.sound('wood',72,{vel:.3+.4*p});PK.sound('kick',0,{vel:.2+.3*p});PK.listen(true);ui();}
-function ring(v,x,y,big){if(v<26)return;const c=TUNE[hi%5],m=c[n%8]+(big?12:0),vel=PK.clamp(v/620,.22,.9);PK.note((n*5+hi)%16,big?'glass':'mallet',m,{vel,color:PK.rgb(COL[n%5])});if(n%4===0)PK.sound('bass',c[0]-12,{vel:.35*vel+.1});if(v>380)PK.sound('hat',0,{vel:.18});fx.push({x,y,t,c:COL[n%5],r:big?46:30});if(fx.length>14)fx.shift();n++;}
+function ring(v,x,y,big){if(v<26)return;const c=TUNE[hi%5],m=c[n%8]+(big?12:0),vel=PK.clamp(v/620,.22,.9);PK.note(MC(x,y),big?'glass':'mallet',m,{vel,color:PK.rgb(COL[n%5])});if(n%4===0)PK.sound('bass',c[0]-12,{vel:.35*vel+.1});if(v>380)PK.sound('hat',0,{vel:.18});fx.push({x,y,t,c:COL[n%5],r:big?46:30});if(fx.length>14)fx.shift();n++;}
 function bounce(nx,ny,x,y,e,big,wv=0){const vn=ball.vx*nx+ball.vy*ny-wv;if(vn<0){ball.vx-=(1+e)*vn*nx;ball.vy-=(1+e)*vn*ny;ring(-vn,x,y,big);return true;}return false;}
 const near=(s,x,y)=>{const dx=s[2]-s[0],dy=s[3]-s[1],u=PK.clamp(((x-s[0])*dx+(y-s[1])*dy)/(dx*dx+dy*dy),0,1);return[s[0]+dx*u,s[1]+dy*u];};
 const mill=(m,tt=t)=>{const a=tt*m[3];return[0,Math.PI/2].map(o=>[m[0]-Math.cos(a+o)*m[2],m[1]-Math.sin(a+o)*m[2],m[0]+Math.cos(a+o)*m[2],m[1]+Math.sin(a+o)*m[2]]);};
@@ -62,16 +75,16 @@ function sim(dt){                                     // 1きざみ。戻り値 
   for(const m of h.m||[])for(const s of mill(m)){const q=near(s,b.x,b.y),dx=b.x-q[0],dy=b.y-q[1],d=Math.hypot(dx,dy);if(d<R+3&&d>0){const nx=dx/d,ny=dy/d,wv=(-(q[1]-m[1])*nx+(q[0]-m[0])*ny)*m[3];b.x=q[0]+nx*(R+3);b.y=q[1]+ny*(R+3);bounce(nx,ny,q[0],q[1],.8,false,wv);}}
   return false;}
 function step(dt){
-  t+=dt;glow=glow.map(g=>g*.985);
+  t+=dt;glow=glow.map(g=>g*.985);if(hold&&hold.key&&hold.a!=null&&(bz-=dt)<=0){bz=.3;PK.shiver(50+holdP()*220,50+holdP()*20);}
   if(st==='roll'||(st==='aim'&&(L().c||L().m)&&!sink)){const was=Math.hypot(ball.vx,ball.vy);if(sim(dt)){holed();return;}const v=Math.hypot(ball.vx,ball.vy);if(st==='roll'){roll+=dt;trail.push([ball.x,ball.y]);if(trail.length>150)trail.shift();if(v<5||roll>14){ball.vx=ball.vy=0;st='aim';ui();if(strokes>=8){PK.hint('Eight strokes. The ball hops in by itself.');holed(true);}}}else if(v>60){st='roll';roll=0;}}
   if(st==='in'){sink+=dt;if(sink>2.5){if(hi<8)load(hi+1);else finish();}}
 }
 function holed(f){st='in';sink=.001;ball.x=L().h[0];ball.y=L().h[1];ball.vx=ball.vy=0;aim=hold=null;if(!strokes)strokes=1;total+=strokes;card.push(strokes);const d=strokes-L().par,c=TUNE[hi%5],now=performance.now();said=f?'':strokes===1?'Hole in one':d<=-1?'One under':d===0?'Par':d===1?'One over':d+' over';
-  PK.sound('wood',58,{vel:.5});[0,1,2,3].forEach(i=>PK.note((i*5+hi)%16,'glass',c[i]+12,{at:now+140+i*110,vel:.5,color:[255,225,140]}));PK.sound('soft',c[0],{at:now+560,dur:1.1,vel:.45});for(let i=0;i<26;i++)fx.push({x:ball.x,y:ball.y,t,p:1,vx:(Math.random()-.5)*300,vy:-Math.random()*300,c:COL[i%5]});ui();}
+  PK.sound('wood',58,{vel:.5});[0,1,2,3].forEach(i=>PK.note(MC(...L().h),'glass',c[i]+12,{at:now+140+i*110,vel:.5,color:[255,225,140],strike:i%3===0}));PK.sound('soft',c[0],{at:now+560,dur:1.1,vel:.45});for(let i=0;i<26;i++)fx.push({x:ball.x,y:ball.y,t,p:1,vx:(Math.random()-.5)*300,vy:-Math.random()*300,c:COL[i%5]});ui();}
 function finish(){st='over';overT=performance.now();PK.listen(false);const par=HOLE.reduce((a,h)=>a+h.par,0),d=total-par,rec=!S.best||total<S.best;if(rec){S.best=total;db.set(S);}said='';PK.hint('Nine holes in <b>'+total+'</b>, '+(d===0?'level par':d<0?-d+' under par':d+' over par')+'.'+(rec?' Your best round.':'')+' Touch to play again.');ui();}
 const G=PK.game({title:'PUTT',palette:['3f7f5f','8fc79a','2c5f48','245040','fbf6e4'],ink:'fbf6e4',hint:'',w:W,h:H,hintRoom:26,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><button class="txt" id="re">Start over</button></div>`,
-  press,move,release,step,back,draw,stop(){fresh();},led:k=>k===0?[40,40,30]:[3,10,6]});
+  press,move,release,step,back,draw,stop(){fresh();},led,lift,pony:'The <b>raised key</b> is the ball. Hold it, press where to aim, let go to putt.'});
 $('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden){aim=hold=null;PK.cut();}});
 function ui(){$('sc').textContent=st==='over'?total:strokes;$('b').textContent=st==='over'?'strokes, best '+S.best:'hole '+(hi+1)+' of 9, total '+total;}
 function back(g,v,time){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#3a7a5c');s.addColorStop(1,'#28594a');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);
@@ -92,7 +105,7 @@ function draw(g,v,time){
     g.fillStyle='#1b433744';g.beginPath();g.arc(x+4,c[1]+9,r,0,7);g.fill();g.fillStyle=PK.mix(q,'#3a2a3a',.28);g.beginPath();g.arc(x,c[1]+4,r,0,7);g.fill();g.fillStyle=PK.mix(q,'#ffffff',.55*glow[i]);g.beginPath();g.arc(x,c[1],r,0,7);g.fill();g.strokeStyle='#ffffff77';g.lineWidth=2;g.beginPath();g.arc(x,c[1],r*.66,0,7);g.stroke();g.fillStyle='#ffffff55';g.beginPath();g.ellipse(x-r*.35,c[1]-r*.45,r*.24,r*.14,-.6,0,7);g.fill();});
   for(const m of h.m||[]){mill(m).forEach((s,i)=>{g.lineCap='round';g.strokeStyle='#1b433744';g.lineWidth=9;g.beginPath();g.moveTo(s[0]+3,s[1]+8);g.lineTo(s[2]+3,s[3]+8);g.stroke();g.strokeStyle=i?'#ff7a59':'#fff6e0';g.lineWidth=8;g.beginPath();g.moveTo(s[0],s[1]);g.lineTo(s[2],s[3]);g.stroke();});g.fillStyle='#ffc24a';g.beginPath();g.arc(m[0],m[1],9,0,7);g.fill();}
   // 狙い
-  if(st==='aim'&&(aim||hold)){const q=aim?pull():{a:hold.a,p:holdP()};if(q.p>.02){const len=30+q.p*130;g.fillStyle='#fffdf0';for(let i=0;i<9;i++){const d=16+len*i/8;g.globalAlpha=.95-i*.085;g.beginPath();g.arc(ball.x+Math.cos(q.a)*d,ball.y+Math.sin(q.a)*d,4.2-i*.28,0,7);g.fill();}g.globalAlpha=1;g.strokeStyle=PK.mix('#fffdf0','#ff5a3c',q.p);g.lineWidth=4;g.lineCap='round';g.beginPath();g.arc(ball.x,ball.y,R+8,q.a+Math.PI-q.p*2.6,q.a+Math.PI+q.p*2.6);g.stroke();}}
+  if(st==='aim'&&(aim||hold&&hold.a!=null)){const q=aim?pull():{a:hold.a,p:holdP()};if(q.p>.02){const len=30+q.p*130;g.fillStyle='#fffdf0';for(let i=0;i<9;i++){const d=16+len*i/8;g.globalAlpha=.95-i*.085;g.beginPath();g.arc(ball.x+Math.cos(q.a)*d,ball.y+Math.sin(q.a)*d,4.2-i*.28,0,7);g.fill();}g.globalAlpha=1;g.strokeStyle=PK.mix('#fffdf0','#ff5a3c',q.p);g.lineWidth=4;g.lineCap='round';g.beginPath();g.arc(ball.x,ball.y,R+8,q.a+Math.PI-q.p*2.6,q.a+Math.PI+q.p*2.6);g.stroke();}}
   else if(st==='aim'){g.strokeStyle='#fffdf0';g.globalAlpha=.35+.3*Math.sin(time*4);g.lineWidth=2;g.beginPath();g.arc(ball.x,ball.y,R+7+Math.sin(time*4)*2,0,7);g.stroke();g.globalAlpha=1;}
   // 球 (顔つき)
   if(st!=='over'){const e=st==='in'?Math.max(0,1-sink*3):1,r=R*(.4+.6*e);if(e>0){g.fillStyle='#1b433755';g.beginPath();g.arc(ball.x+2,ball.y+5,r,0,7);g.fill();g.fillStyle='#fffdf4';g.beginPath();g.arc(ball.x,ball.y,r,0,7);g.fill();const a=Math.atan2(hy-ball.y,hx-ball.x);g.fillStyle='#2a3a3a';for(const d of[-1,1]){g.beginPath();g.arc(ball.x+d*3*e+Math.cos(a)*1.4,ball.y-1+Math.sin(a)*1.4,1.35,0,7);g.fill();}}}

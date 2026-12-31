@@ -23,6 +23,8 @@
 //   打ってくる瞬間に、同じ高さを触って受ける。受けきると相手がよろけるので、触って1本。全部ぴったりなら2本ぶん。
 //   高さを間違える・受けそこなうとハートが減る。相手は8人 (RV)。だんだん速く、長くなり、「ふり」(木の音。受けてはいけない) や、マントで隠して音だけで予告する人が出る。
 //   画面は上・中・下の3段。鍵は 上の段=高、中の2段=中、下の段=低。矢印と Space は ←=低、Space=中、→=高。
+//   本体: 予告は、相手が鍵を打って見せる (高い手は上の段の鍵が跳ねる。「ふり」は跳ねず木の音だけ、マントの相手は音だけ)。打ちこんでくる手は、その段の鍵が浮いてせまってくる → 拍に合わせて押し下げると受け、鍵がガツンと打ち返す。
+//     受けそこなうと震えて落ちる。「ふり」の鍵も浮くが、押してはいけない。相手がよろけると、まんなかの4つが浮く → 押して1本。
 const $=PK.$,db=PK.store('ponkey_parry_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,R=Math.random,now=()=>performance.now(),PH=[57,64,71],HC=['#5ab0f0','#ffd45e','#ff7a6a'],YS=[428,318,208];
 // 名前, 色, 何本で勝ち, 拍の速さ, 手数, 半拍の割合, ふり, 隠す, 音の高さ
@@ -35,18 +37,22 @@ function meet(){hp=rv()[2];rec=0;st='meet';wait=1.7;PK.hint('<b>'+rv()[0]+'</b> 
 function round(){const v=rv(),n=v[4][0]+(R()*(v[4][1]-v[4][0]+1)|0);seq=[];let b=0,l=-1,s=0;for(let i=0;i<n;i++){let h=R()*3|0;if(h===l&&++s>1)h=(h+1+(R()*2|0))%3;if(h!==l)s=0;l=h;const f=i>0&&i<n-1&&R()<v[6];seq.push({b,h,f,d:0});b+=R()<v[5]&&!f?.5:1;}
   if(seq.every(q=>q.f))seq[0].f=false;seq.len=Math.ceil(b);hid=R()<v[7]?1:0;st='call';T=0;j=0;good=perf=1;}
 const key=(h,s)=>[[12,13,14,15],[4,9,6,11],[0,1,2,3]][h][s&3];
+// 本体: せまってくる手の鍵 (seq の順に段の中で場所が変わる)
+const RISE=.34;
+function lift(k){if(st==='open')return k===5||k===6||k===9||k===10?1:0;if(!seq.length||st!=='atk'&&st!=='fall')return 0;for(let i=0;i<seq.length;i++){const q=seq[i];if(key(q.h,i)!==k)continue;if(q.hu&&t-q.hu<.28)return 4;if(st==='atk'&&!q.d){const r=q.b*bt()-T;if(r<RISE&&r>-.21)return 3;}}return 0;}
+function led(k){const h=k<4?2:k<12?1:0;if(st==='open')return [255,220,140].map(v=>v*(lift(k)?.6:.12+Math.sin(t*14)*.06));return PK.rgb(HC[h]).map(v=>v*(lift(k)?.8:.04+glow[h]*.45));}
 function press(o){lt=now();
-  if(st==='over'){if(now()-overT>1400)fresh();return;}if(st==='hold'){PK.listen(true);PK.hint(rule());if(op){op=0;st='open';wait=1.5;}else if(seq.length){st='call';T=-.5;j=0;good=perf=seq.bad?0:1;for(const q of seq)q.d=0;}else if(hp<rv()[2]){st='gap';wait=.8;}else meet();return;}if(st==='ready'){PK.listen(true);meet();return;}
+  if(st==='over'){if(now()-overT>1400)fresh();return;}if(st==='hold'){PK.listen(true);PK.hint(rule());if(op){op=0;st='open';wait=1.5;}else if(seq.length){st='call';T=-.5;j=0;good=perf=seq.bad?0:1;for(const q of seq){q.d=0;q.hu=0;}}else if(hp<rv()[2]){st='gap';wait=.8;}else meet();return;}if(st==='ready'){PK.listen(true);meet();return;}
   const h=o.x!=null?(o.y<263?2:o.y<373?1:0):/^(space|left|right)$/.test(o.id)?(o.id==='left'?0:o.id==='space'?1:2):o.k<4?2:o.k<12?1:0;glow[h]=1;
   if(st==='open'){strike();return;}g1=h;a1=.35;if(st!=='atk'){PK.sound('wood',52+h*5,{vel:.09});return;}
   if(lock>0)return;
   let q=null,m=.21;const pick=ok=>{for(const s of seq){if(s.d||!ok(s))continue;const d=Math.abs(T-s.b*bt());if(d<m){m=d;q=s;}}};pick(s=>s.h===h&&!s.f);if(!q)pick(()=>1);      // 同じ高さの手を先に見る (半拍が続く時、少し遅れただけで次の手と比べられないように)
   if(!q){PK.sound('hush',0,{vel:.08,dur:.06});perf=0;lock=.14;return;}
   if(q.f){q.d=1;good=0;perf=0;pop('only a fake!',250,150);PK.sound('buzz',50,{vel:.08});return;}
-  if(q.h!==h){q.d=1;hurt(q.h);return;}
-  q.d=1;if(m>.1)perf=0;a1=1;shake=.4;PK.note(key(h,seq.indexOf(q)),'mallet',PH[h]+rv()[8],{vel:.32,color:PK.rgb(HC[h])});PK.sound('glass',PH[h]+rv()[8]+12,{vel:m<.1?.16:.07});PK.sound('box',58,{vel:.13});pop(m<.1?'perfect':'blocked',195,YS[h]-44);for(let i=0;i<8;i++)fx.push({x:195,y:YS[h],vx:(R()-.5)*230,vy:(R()-.6)*200,g:500,l:.6,c:i%2?'#e8b868':'#fff0c8'});}
+  if(q.h!==h){q.d=1;q.hu=t;hurt(q.h);return;}
+  q.d=1;if(m>.1)perf=0;a1=1;shake=.4;PK.note(o.k!=null&&/^[dc]\d/.test(o.id)?o.k:key(h,seq.indexOf(q)),'mallet',PH[h]+rv()[8],{vel:.32,color:PK.rgb(HC[h])});PK.sound('glass',PH[h]+rv()[8]+12,{vel:m<.1?.16:.07});PK.sound('box',58,{vel:.13});pop(m<.1?'perfect':'blocked',195,YS[h]-44);for(let i=0;i<8;i++)fx.push({x:195,y:YS[h],vx:(R()-.5)*230,vy:(R()-.6)*200,g:500,l:.6,c:i%2?'#e8b868':'#fff0c8'});}
 function pop(s,x,y){fx.push({x,y,vy:-26,l:.8,s});}
-function hurt(h){lives--;good=0;seq.bad=1;perf=0;hurtT=1;shake=1;PK.sound('box',42,{vel:.26});PK.sound('buzz',46,{vel:.1});pop('ouch',110,YS[h]-40);ui();if(lives<=0){st='fall';wait=1.1;}}
+function hurt(h){PK.shiver(280,52);lives--;good=0;seq.bad=1;perf=0;hurtT=1;shake=1;PK.sound('box',42,{vel:.26});PK.sound('buzz',46,{vel:.1});pop('ouch',110,YS[h]-40);ui();if(lives<=0){st='fall';wait=1.1;}}
 function strike(){const d=perf?2:1;hp-=d;rec=1;a1=1;g1=1;shake=.8;PK.note(key(1,hp+8),'mallet',76,{vel:.32,color:[255,230,160]});PK.sound('box',46,{vel:.26});PK.sound('glass',88,{vel:.13,at:now()+70});pop(perf?'two points!':'touch!',270,150);for(let i=0;i<12;i++)fx.push({x:278,y:290,vx:(R()-.3)*260,vy:-R()*240,g:500,l:.8,c:i%2?rv()[1]:'#fff0c8'});
   if(hp<=0){st='win';wait=2;won++;if(won>S.best){S.best=won;db.set(S);}if(lives<3)lives++;[0,4,7,12,16].forEach((q,i)=>PK.note([12,9,6,3,7][i],'mallet',60+q,{vel:.27,at:now()+300+i*100,color:PK.rgb(HC[i%3])}));PK.hint('<b>'+rv()[0]+'</b> bows to you.');}else{st='gap';wait=.8;PK.hint('');}ui();}
 function step(dt){
@@ -54,19 +60,19 @@ function step(dt){
   if(st==='ready'||st==='over'||st==='hold')return;if(now()-lt>45000){halt('Resting. Touch to go on.');return;}
   if(st==='meet'||st==='gap'||st==='win'||st==='fall'){wait-=dt;if(wait<=0){if(st==='fall')finish();else if(st==='win'){e++;if(e%8===0)lap++;meet();}else{if(st==='meet')PK.hint(first?'Listen first ...':rule());round();}}return;}
   T+=dt;lock-=dt;const B=bt(),ld=Math.min(.25,B*.6);      // ld = 打ちこみの場面へ少し早く移る (1手目も早めに受けられるように)
-  if(st==='call'){while(j<seq.length&&T>=seq[j].b*B){const q=seq[j];g2=q.h;a2=.45;glow[q.h]=hid?0:.7;if(q.f)PK.sound('wood',PH[q.h]+rv()[8],{vel:.24});else PK.sound('pluck',PH[q.h]+rv()[8],{vel:.3,dur:.3});j++;}
+  if(st==='call'){while(j<seq.length&&T>=seq[j].b*B){const q=seq[j];g2=q.h;a2=.45;glow[q.h]=hid?0:.7;if(!hid&&!q.f)PK.hit(key(q.h,j),HC[q.h],{vel:.5});if(q.f)PK.sound('wood',PH[q.h]+rv()[8],{vel:.24});else PK.sound('pluck',PH[q.h]+rv()[8],{vel:.3,dur:.3});j++;}
     if(T>=(seq.len+.0)*B&&!seq.go){seq.go=1;PK.sound('hat',0,{vel:.1});PK.sound('box',50,{vel:.12});if(first)PK.hint('... now <b>block</b> the same way!');}
     if(T>=(seq.len+1)*B-ld){st='atk';T-=(seq.len+1)*B;j=0;}}
   if(st==='atk'){while(j<seq.length&&T>=seq[j].b*B-Math.min(.24,B*.4)){g2=seq[j].h;seq[j].w=1;j++;}
-    for(const q of seq){if(!q.sw&&T>=q.b*B-.03){q.sw=1;a2=q.f?.5:1;PK.sound(q.f?'wood':'hush',q.f?PH[q.h]+rv()[8]:0,{vel:q.f?.16:.1,dur:.08});}if(!q.d&&T>q.b*B+.21){q.d=1;if(!q.f){hurt(q.h);if(st!=='atk')return;}}}
+    for(const q of seq){if(!q.sw&&T>=q.b*B-.03){q.sw=1;a2=q.f?.5:1;PK.sound(q.f?'wood':'hush',q.f?PH[q.h]+rv()[8]:0,{vel:q.f?.16:.1,dur:.08});}if(!q.d&&T>q.b*B+.21){q.d=1;if(!q.f){q.hu=t;hurt(q.h);if(st!=='atk')return;}}}
     if(T>seq[seq.length-1].b*B+.3){for(const q of seq)q.w=q.sw=0;first=0;if(good){st='open';wait=1.5;PK.hint(won===0?'An opening. <b>Touch!</b>':'');PK.sound('glass',83,{vel:.13});}else{st='gap';wait=.7;PK.hint('');}}}
   else if(st==='open'){wait-=dt;if(wait<=0){st='gap';wait=.4;PK.hint('');}}}
 function finish(quiet){st='over';overT=now();PK.listen(false);seq=[];if(!quiet)[7,4,2,0].forEach((d,i)=>PK.sound('soft',55+d,{vel:.2,at:now()+100+i*170,dur:.4}));PK.hint('<b>'+won+(won===1?' rival':' rivals')+'</b> beaten.'+(won>b0?' Your best yet.':'')+' Touch for a new match.');ui();}
 // 止められたら、同じ攻めを予告からやり直す
-function halt(s){PK.cut();PK.listen(false);if(st==='ready'||st==='over'||st==='hold')return;if(lives<=0){finish(1);return;}op=st==='open'?1:0;if(st==='win'){e++;if(e%8===0)lap++;hp=rv()[2];seq=[];}else if(st!=='call'&&st!=='atk')seq=[];for(const q of seq){q.sw=0;q.w=0;}seq.go=0;st='hold';PK.hint(s);ui();}
+function halt(s){PK.cut();PK.listen(false);if(st==='ready'||st==='over'||st==='hold')return;if(lives<=0){finish(1);return;}op=st==='open'?1:0;if(st==='win'){e++;if(e%8===0)lap++;hp=rv()[2];seq=[];}else if(st!=='call'&&st!=='atk')seq=[];for(const q of seq){q.sw=0;q.w=0;q.hu=0;}seq.go=0;st='hold';PK.hint(s);ui();}
 const G=PK.game({title:'PARRY',palette:['c8783a','fff0c8','4a2418','5ab0f0','fff6e4'],ink:'4a2418',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#ffe8c0');s.addColorStop(1,'#f0b878');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led:k=>{const h=k<4?2:k<12?1:0;return st==='open'?[255,220,140].map(v=>v*(.2+Math.sin(t*14)*.15)):PK.rgb(HC[h]).map(v=>v*(.04+glow[h]*.45));}});
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#ffe8c0');s.addColorStop(1,'#f0b878');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led,lift,pony:'Your rival plays the keys. Then keys <b>rise</b> at you: press each on the beat to block.'});
 $('re').onclick=()=>{lt=now();fresh();};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt('Paused. Touch to go on.');});
 function ui(){$('sc').textContent=won;$('b').textContent='rivals  best '+Math.max(S.best,won);}
 function sword(g,h,a,q){const an=[.62,0,-.62][0]*(1-h),x=q*(24+a*40);g.save();g.translate(x,6);g.rotate(q*an*(1-a*.35));g.scale(q,1);g.fillStyle='#8a5a34';g.fillRect(-4,-9,6,18);g.fillStyle='#e8b060';g.beginPath();g.roundRect(0,-6,82,12,6);g.fill();g.fillStyle='#f8d898';for(let i=0;i<4;i++){g.save();g.translate(16+i*17,0);g.rotate(.7);g.fillRect(-2,-6,4,12);g.restore();}g.restore();}

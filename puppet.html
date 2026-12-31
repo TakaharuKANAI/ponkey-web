@@ -23,21 +23,25 @@
 //   上の丸い窓に出る影と同じポーズにすると、同じ和音が鳴って拍手。はじめは1本だけ変わり、だんだん2本、3本、4本が変わる。
 //   8つ目からは影がすぐ消える。和音はくり返し鳴るので、耳で思い出せる。窓を触ると、もう一度見える。間に合わないと幕が下りる (3回で終わり)。
 //   画面は縦に4つに分かれていて、触った高さまでその手足が上がる。16鍵は 列 = 糸、段 = 高さ でそのまま同じ。どの組み合わせも濁らない音 (PT) にしてある。
+//   本体: 影のポーズへ動かす糸の鍵が浮く (列 = 糸、段 = 高さ。最大4つ)。押し下げると手足がそこへ動く。押さえている糸は張って、鍵が押し返す。時間が残り少ないと、まだの糸が震える。4つそろうと、そのポーズの鍵が打たれる。
+//     影が隠れるようになったら、浮くのも影の見えている間だけ。覚えて引くか、もう引いてある鍵を押してのぞく。両手で、または2人で左の手足と右の手足を分け合う。
 const $=PK.$,db=PK.store('ponkey_puppet_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,R=Math.random,now=()=>performance.now(),PT=[[55,57,60,62],[43,45,48,50],[64,67,69,72],[74,76,79,81]],COL=['#ffc84a','#5ad0b0','#6aa8ff','#ff8a6a'],ARM=[.2,1.05,1.95,2.85],LEG=[.1,.62,1.15,1.7],PO=[195,92];
 let st='ready',L=[0,0,0,0],an=[.2,.1,.1,.2],av=[0,0,0,0],T=[0,1,0,0],n=0,lives=3,left=9,lim=9,hold={},t=0,fx=[],see=1,wait=0,b0=0,overT=0,lt=now(),bow=0,bv=0,cu=0,cuOn=0,beat=0,q=-1,next=0,lit=[0,0,0,0],cur=0,cheer=0,ok=0,peek=0,tc=0;
 const TA=(i,l)=>(i===0||i===3?ARM:LEG)[l],same=()=>L.every((l,i)=>l===T[i]),dark=()=>n>=8;
-function fresh(){PK.cut();PK.listen(false);b0=S.best;n=0;lives=3;L=[0,0,0,0];T=[0,0,0,0];hold={};fx=[];cuOn=0;cheer=0;cur=0;target();st='ready';PK.hint('Copy the <b>shadow</b>. Touch high or low to pull each string.');ui();}
+function fresh(){PK.cut();PK.listen(false);b0=S.best;n=0;lives=3;L=[0,0,0,0];T=[0,0,0,0];hold={};fx=[];cuOn=0;cheer=0;cur=0;target();st='ready';PK.hint(PK.live()?'Copy the <b>shadow</b>. Press the keys that rise.':'Copy the <b>shadow</b>. Touch high or low to pull each string.');ui();}
 const tip=()=>n===8||n===9?'The shadow <b>hides</b> now. Touch the window to peek, or listen.':'';
 function target(){tc=0;PK.hint(tip());const m=n<3?1:n<8?2:n<16?3:4,ix=[0,1,2,3].sort(()=>R()-.5).slice(0,m);T=L.slice();for(const i of ix){let l;do l=R()*4|0;while(l===L[i]);T[i]=l;}lim=left=Math.max(1.2,9-n*.24)+(m-1)*.7;see=1;peek=dark()?1.7:9e9;next=.15;ok=0;}
 function chord(v=.2){[1,0,2,3].forEach((i,j)=>PK.sound('mallet',PT[i][T[i]],{vel:v,at:now()+30+j*130}));next=dark()?2.6:4.5;}
-function pull(i,l,quiet,rub){if(L[i]===l)return;L[i]=l;lit[i]=1;bv+=(i<2?-1:1)*1.2;if(!quiet)PK.note(i+4*(3-l),i===1?'bass':i===3?'glass':'pluck',PT[i][l]+(i===1?0:0),{strike:!rub,vel:i===3?.17:.27,color:PK.rgb(COL[i])});}
+function pull(i,l,quiet,rub){if(L[i]===l)return;L[i]=l;lit[i]=1;bv+=(i<2?-1:1)*1.2;if(!quiet)PK.note(i+4*(3-l),i===1?'bass':i===3?'glass':'pluck',PT[i][l]+(i===1?0:0),{strike:!rub&&!PK.live(),vel:i===3?.17:.27,color:PK.rgb(COL[i])});}
 const row=y=>PK.clamp(3-Math.floor((y-186)/76),0,3);
 // 縦の帯で糸を選び、触った高さまで引く。よその帯にある手足の先は、つかんで動かせばその手足が動く (動かさずに離せば、ふつうに帯として扱う)
 const END=()=>{const X=195+bow*5,Y=318;return an.map((a,i)=>{const q=i<2?-1:1,A=i===0||i===3;return[X+1.06*(A?q*21+Math.sin(a*.82)*q*40+Math.sin(a*1.12)*q*42:q*11+Math.sin(a*1.1)*q*43+Math.sin(a*.8)*q*44),Y+1.06*(A?-34+Math.cos(a*.82)*40+Math.cos(a*1.12)*42:34+Math.cos(a*1.1)*43+Math.cos(a*.8)*44)];});};
 function grip(o){let b=-1,m=27;END().forEach(([x,y],i)=>{const d=Math.hypot(x-o.x,y-o.y);if(d<m){m=d;b=i;}});const z=PK.clamp(o.x/W*4|0,0,3);hold[o.id]=b>=0&&b!==z?{i:b,y:o.y,l:L[b],z}:{i:z};return hold[o.id];}
 const lev=(h,y)=>h.y==null?row(y):PK.clamp(h.l+Math.round((h.y-y)/38),0,3);
 function peekNow(){if(dark()&&peek<=0){peek=.9;next=.05;left-=.5;}}
+let bz=0;
+function lift(k){if(st!=='run')return 0;const i=k&3,l=3-(k>>2);if(L[i]===l)return PK.isHeld(k)&&L[i]===T[i]?2:0;return T[i]===l&&peek>0?3:0;}
 function press(o){lt=now();tc=1;const inPO=o.x!=null&&Math.hypot(o.x-PO[0],o.y-PO[1])<84;if(o.x!=null&&!inPO&&st!=='over')grip(o);
   if(st==='over'){if(now()-overT>1500)fresh();return;}if(st==='hold'){st='run';PK.listen(true);PK.hint(tip());next=.1;return;}
   if(st==='ready'){st='run';PK.listen(true);PK.hint('');next=.1;if(o.x!=null&&o.y<186)return;}
@@ -56,18 +60,19 @@ function step(dt){
   beat+=dt*(104+Math.min(n,30)*1.6)/60;const b=Math.floor(beat);if(b!==q){q=b;if(b%2)PK.sound('hat',0,{vel:.05});else PK.sound('bass',b%4?43:48,{vel:.09});}
   if(st==='run'){
     if(ok){ok+=dt;if(!same()){ok=0;}else if(ok>.13){good();return;}}else left-=dt;
+    if(left<2.4&&!ok&&(bz-=dt)<=0){bz=.4;PK.shiver(150,66);}
     if(peek>0)peek-=dt;see+=((peek>0?1:0)-see)*Math.min(1,dt*7);next-=dt;if(next<=0)chord(.17);
     if(left<=0&&!ok&&!tc){left=lim;halt('Resting. Touch to go on.');return;}
     if(left<=0&&!ok){lives--;st='miss';wait=1.9;PK.cut();PK.sound('box',40,{vel:.28});PK.sound('soft',50,{vel:.18,at:now()+140,dur:.5});PK.sound('soft',45,{vel:.18,at:now()+360,dur:.6});see=1;PK.hint(lives>0?'Too slow. <b>'+lives+(lives===1?' curtain':' curtains')+'</b> left.':'');ui();}}
   else if(st==='good'){wait-=dt;if(wait<=0){st='run';target();}}
   else if(st==='miss'){wait-=dt;if(wait<=0){if(lives<=0){finish();}else{st='run';for(let i=0;i<4;i++)pull(i,T[i],1);target();}}}}
-function good(){n++;st='good';wait=.75;cheer=1;if(n>S.best){S.best=n;db.set(S);}const a=now();[1,0,2,3].forEach((i,j)=>{PK.note((j*5+n)%16,'mallet',PT[i][T[i]],{vel:.24,at:a+j*35,color:PK.rgb(COL[i])});});PK.sound('glass',PT[3][T[3]]+12,{vel:.12,at:a+170});for(let i=0;i<7;i++)PK.sound('hush',0,{vel:.05+R()*.05,dur:.04,at:a+180+i*55+R()*30});
+function good(){n++;st='good';wait=.75;cheer=1;if(n>S.best){S.best=n;db.set(S);}const a=now();[1,0,2,3].forEach((i,j)=>{PK.note(i+4*(3-T[i]),'mallet',PT[i][T[i]],{vel:.24,at:a+j*35,color:PK.rgb(COL[i])});});PK.sound('glass',PT[3][T[3]]+12,{vel:.12,at:a+170});for(let i=0;i<7;i++)PK.sound('hush',0,{vel:.05+R()*.05,dur:.04,at:a+180+i*55+R()*30});
   for(let i=0;i<14;i++)fx.push({x:40+R()*310,y:540,vx:(R()-.5)*70,vy:-300-R()*170,g:420,l:1.5,c:['#ff8fb0','#ffd45e','#fff','#ff6a6a'][i&3],fl:1});ui();}
 function finish(){st='over';overT=now();PK.listen(false);PK.hint('<b>'+n+(n===1?' pose':' poses')+'</b> tonight.'+(n>b0?' Your best show yet.':'')+' Touch for another show.');ui();}
 function halt(s){PK.cut();PK.listen(false);hold={};if(st==='miss'&&lives<=0){finish();return;}if(st==='good'||st==='miss'){if(st==='miss')for(let i=0;i<4;i++)pull(i,T[i],1);target();st='run';}if(st==='run'){st='hold';PK.hint(s);}}
 const G=PK.game({title:'PUPPET',palette:['8a2f4a','ffe0a8','2a1024','5ad0b0','fff4e0'],ink:'fff4e0',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#3a1430');s.addColorStop(1,'#1e0c1e');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},led:k=>{const i=k&3,l=3-(k>>2);return L[i]===l?PK.rgb(COL[i]).map(v=>v*(.26+lit[i]*.4)):st==='run'&&T[i]===l&&see>.5?[150,140,120].map(v=>v*(.25+.25*Math.sin(t*9))):null;}});
+  press,move,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#3a1430');s.addColorStop(1,'#1e0c1e');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){halt('Stopped. Touch to go on.');},lift,pony:'The <b>raised keys</b> are the strings to pull. Columns are limbs, rows are heights.',led:k=>{const i=k&3,l=3-(k>>2);return L[i]===l?PK.rgb(COL[i]).map(v=>v*(.26+lit[i]*.4)):st==='run'&&T[i]===l&&see>.5?[150,140,120].map(v=>v*(.25+.25*Math.sin(t*9))):null;}});
 $('re').onclick=()=>{lt=now();fresh();};document.addEventListener('visibilitychange',()=>{if(document.hidden)halt('Paused. Touch to go on.');});
 function ui(){$('sc').textContent=n;$('b').textContent='poses  best '+Math.max(S.best,n);}
 // 人形。A = 4つの角度。flat = 影

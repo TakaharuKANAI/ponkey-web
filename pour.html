@@ -21,6 +21,8 @@
 <script>
 // POUR — 押している間びんに水が入り、入るほど音が上がる。小鳥が歌った高さで離す。全部のびんがそろうと、自分の合わせた音程のままで1曲を演奏する (ずれていればずれたまま鳴る)。
 //   足りなければ注ぎ足せる。高くしすぎたびんは空に戻ってやり直し。失敗で終わることはない。By ear にすると目印の線が消える。
+//   本体: びんは左下の鍵から順に並ぶ。注ぐびんの鍵が浮いて待ち、押している間、水が入る (鍵が押し返し、びんがいっぱいに近いほど長く震える。当たりの高さは教えない = 耳で決める)。
+//     右上の浮いた鍵 = 小鳥 (押すと手本をもう一度)。合わせ終わったびんの鍵は、注ぎながらもう片方の手で鳴らして聞き比べられる。演奏の時は次に鳴るびんの鍵が浮き、終わったら浮いた鍵を順に押すと、同じ曲を自分で弾ける。弾き終わると小鳥が浮く → 押すと次の曲。
 //   曲は全部、作者不明の古い歌か著作権の切れたもの。N = [半音 (ドからの), 8分音符いくつぶん]
 const $=PK.$,db=PK.store('ponkey_pour_v01'),S=db.get({at:0,ear:0,best:{}});if(!Number.isInteger(S.at)||S.at<0)S.at=0;S.ear=S.ear?1:0;if(!S.best||typeof S.best!=='object'||Array.isArray(S.best))S.best={};
 const C=0,D=2,E=4,F=5,GG=7,AA=9;
@@ -35,15 +37,23 @@ const SONG=[['Hot Cross Buns',[[E,2],[D,2],[C,4],[E,2],[D,2],[C,4],[C,1],[C,1],[
  ['When the Saints Go Marching In',[[C,2],[E,2],[F,2],[GG,8],[C,2],[E,2],[F,2],[GG,8],[C,2],[E,2],[F,2],[GG,4],[E,4],[C,4],[E,4],[D,8]]],
  ['Twinkle, Twinkle, Little Star',[[C,2],[C,2],[GG,2],[GG,2],[AA,2],[AA,2],[GG,4],[F,2],[F,2],[E,2],[E,2],[D,2],[D,2],[C,4]]]];
 const W=390,H=560,TOP=196,BOT=498,COL=['#ff8fa3','#ffc05a','#8fd86a','#5ad0c8','#7aa8f8','#c890f0'],now=()=>performance.now(),R=Math.random,LOW=55,RANGE=17;
-let heard=0,endT=0,n=S.at,name,N,B=[],cur=0,st='pour',hold=null,gl=0,t=0,fx=[],key=0,bird={s:0,x:195},seq=null,wob=0,stream=0,wt=0,tip=0,lt=now();
+let pl=0,plT=0,plN=0,bz=0,heard=0,endT=0,n=S.at,name,N,B=[],cur=0,st='pour',hold=null,gl=0,t=0,fx=[],key=0,bird={s:0,x:195},seq=null,wob=0,stream=0,wt=0,tip=0,lt=now();
 const song=()=>SONG[n%SONG.length],pit=b=>LOW+b.w*RANGE,ERR=b=>(pit(b)-b.p)*100,rate=()=>.245*(1+Math.min(.5,Math.floor(n/SONG.length)*.18)),line=b=>(b.p-LOW)/RANGE;
-function load(k){PK.cut();PK.listen(false);n=k;S.at=k;db.set(S);[name,N]=song();key=[60,62,58,60,61,59,60,57,59,60][n%10];const u=[...new Set(N.map(x=>x[0]))].sort((a,b)=>a-b),m=u.length,w=Math.min(62,346/m);B=u.map((d,i)=>({d,p:key+d,w:0,ok:0,x:195+(i-(m-1)/2)*w,r:Math.min(25,w*.42),g:0,tip:0,sl:0}));cur=0;st='pour';hold=null;seq=null;fx=[];tip=0;bird.x=B[0].x;PK.hint(n===0?'<b>Touch</b> to hear the bird.':'<b>'+name+'.</b>');sing(420);ui();}
+function load(k){PK.cut();PK.listen(false);n=k;S.at=k;db.set(S);[name,N]=song();key=[60,62,58,60,61,59,60,57,59,60][n%10];const u=[...new Set(N.map(x=>x[0]))].sort((a,b)=>a-b),m=u.length,w=Math.min(62,346/m);B=u.map((d,i)=>({d,p:key+d,w:0,ok:0,x:195+(i-(m-1)/2)*w,r:Math.min(25,w*.42),g:0,tip:0,sl:0}));cur=0;st='pour';pl=plN=0;hold=null;seq=null;fx=[];tip=0;bird.x=B[0].x;PK.hint(n===0?'<b>Touch</b> to hear the bird.':'<b>'+name+'.</b>');sing(420);ui();}
 function sing(at=0){const b=B[cur];if(!b||st!=='pour')return;bird.s=1;bird.at=now()+at;PK.sound('glass',b.p+12,{at:now()+at,vel:.24});PK.sound('soft',b.p,{at:now()+at,vel:.3,dur:.6});}
 function tone(b,v,at=0,d=.5){PK.note(PK.keyOf?PK.keyOf(B.indexOf(b)):B.indexOf(b),'soft',pit(b),{vel:v,at:now()+at,dur:d,color:PK.rgb(COL[B.indexOf(b)%6])});PK.sound('glass',pit(b),{vel:v*.55,at:now()+at});b.g=1;}
+// 本体
+const keyB=i=>PK.keyOf(i),want=()=>B.findIndex(b=>b.d===N[pl][0]);
+function lift(k){if(st==='pour'){if(!heard)return k===3?1:0;if(k===keyB(cur))return tip<.75?tip>0?0:2:2;return k===3&&!hold&&tip<=0&&now()>(bird.at||0)+900?1:0;}
+  if(st==='song'){const e=N[seq?seq.i:0];return e&&k===keyB(B.findIndex(b=>b.d===e[0]))?1:0;}
+  if(plN)return k===3?1:0;return now()>plT&&k===keyB(want())?1:0;}
+function pony(o){const d=PK.degOf(o.k);if(st==='done'){if(d>=12||!B[d])return false;const w=want();tone(B[d],.4);if(!plN&&d===w){plT=now()+170;if(++pl>=N.length){pl=0;plN=1;PK.sound('glass',key+24,{vel:.2,at:now()+300});PK.sound('glass',key+28,{vel:.18,at:now()+400});PK.hint('<b>You played it.</b> The bird has the next song.');}else if(pl===1)PK.hint('Follow the <b>raised keys</b> to play it.');}return true;}
+  if(o.k===3){sing();return true;}if(d===cur)return false;if(B[d]&&B[d].ok)tone(B[d],.3);else PK.sound('wood',58,{vel:.08});return true;}
 function press(o){
   lt=now();PK.listen(true);
   if(st==='song')return;
-  if(!heard&&st==='pour'){heard=1;sing(60);PK.hint('Now <b>hold</b> to pour. Let go when it sounds like the bird.');return;}      // 最初の1回は手本を聞かせる (ページは触るまで音が出ない)
+  if(!heard&&st==='pour'){heard=1;sing(60);PK.hint(PK.live()?'<b>Hold</b> the raised key to pour. Let go when it sounds like the bird.':'Now <b>hold</b> to pour. Let go when it sounds like the bird.');return;}      // 最初の1回は手本を聞かせる (ページは触るまで音が出ない)
+  if(o.k!=null&&/^d/.test(o.id)&&pony(o))return;
   if(st==='done'){if(o.x==null){const d=o.id==='space'?99:o.k!=null?PK.degOf(o.k):99;if(o.id==='left'||o.id==='right')return;if(d<B.length)tone(B[d],.4);else if(d>=12&&now()-endT>1200)load(n+1);return;}
     let b=null;for(const q of B)if(Math.abs(q.x-o.x)<q.r+6&&o.y>TOP-50&&o.y<BOT+20)b=q;if(b)tone(b,.4);return;}
   if(hold||tip>0)return;if(o.x!=null&&o.y<TOP-46&&Math.abs(o.x-bird.x)<70){sing();return;}
@@ -57,13 +67,14 @@ function judge(b){
 function step(dt){
   t+=dt;for(const f of fx){f.l-=dt;f.y+=(f.vy||0)*dt;if(!f.s){f.x+=f.vx*dt;f.vy+=260*dt;}}fx=fx.filter(f=>f.l>0);for(const b of B){b.g*=Math.exp(-dt*5);b.sl*=Math.exp(-dt*2.5);}if(bird.s>0&&now()>(bird.at||0))bird.s-=dt*1.6;const tx=st==='pour'?B[cur].x:195;bird.x+=(tx-bird.x)*Math.min(1,dt*7);stream+=((hold&&st==='pour'?1:0)-stream)*Math.min(1,dt*18);
   if(tip>0){tip-=dt;const b=B[cur];if(b.tip){b.tip+=dt;if(b.tip>.35)b.w=Math.max(0,b.w-dt*1.6);}if(tip<=0){b.w=0;b.tip=0;sing(100);}}
-  if(st==='pour'&&hold){const b=B[cur];hold.t+=dt;b.w=Math.min(1,b.w+rate()*dt*Math.min(1,.35+hold.t*2.6));b.sl=1;gl-=dt;if(gl<=0){gl=.085;PK.sound('soft',pit(b),{vel:.3,dur:.16});}if(b.w>=1){hold=null;judge(b);}}
+  if(st==='pour'&&hold){const b=B[cur];hold.t+=dt;if((bz-=dt)<=0){bz=.26;PK.shiver(30+b.w*210,50+b.w*18);}b.w=Math.min(1,b.w+rate()*dt*Math.min(1,.35+hold.t*2.6));b.sl=1;gl-=dt;if(gl<=0){gl=.085;PK.sound('soft',pit(b),{vel:.3,dur:.16});}if(b.w>=1){hold=null;judge(b);}}
   if(st==='song'){wt-=dt;if(wt<=0){if(!seq)seq={i:0};const e=N[seq.i];if(!e){st='done';endT=now();const av=B.reduce((s,b)=>s+b.e,0)/B.length,k=n%SONG.length+(S.ear?'e':''),old=S.best[k],rec=!(old<=av);if(rec)S.best[k]=Math.round(av*10)/10;S.at=n+1;db.set(S);PK.listen(false);PK.hint((av<12?'<b>A perfect ear.</b>':av<26?'<b>Lovely.</b>':'<b>Charmingly wobbly.</b>')+' Play the bottles yourself, or go to the next song.');ui();}
     else{const b=B.find(b=>b.d===e[0]),u=n%SONG.length===6?.17:n%SONG.length===8?.15:.2;tone(b,.42,0,e[1]*u*.95);b.sl=.7;if(seq.i%2===0)PK.sound('bass',key-12,{vel:.16});wt+=e[1]*u;seq.i++;}}}
 }
 const G=PK.game({title:'POUR',palette:['3aa6b8','c8f0f0','1d5a70','ffd45e','ffffff'],ink:'ffffff',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">1</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><div style="display:flex;gap:14px"><button class="txt" id="ear" aria-pressed="false">By ear</button><button class="txt" id="nx">Skip</button></div></div>`,
-  press,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#2f8fa6');s.addColorStop(1,'#1b5068');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();PK.listen(false);hold=null;if(st==='song'){st='done';for(const b of B)b.e=b.e||0;S.at=n+1;db.set(S);PK.hint('Stopped. Touch <b>Next</b> to go on.');ui();}},led:k=>{const d=PK.degOf(k),b=B[d];if(!b)return st==='done'&&d>=12?[10,10,12]:null;return PK.rgb(COL[d%6]).map(v=>v*(b.ok?.14:d===cur?.06+b.w*.4:.02));}});
+  lift,pony:'<b>Hold the raised key</b> to pour. Let go at the bird\'s note. Top right: hear it again.',
+  press,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#2f8fa6');s.addColorStop(1,'#1b5068');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();PK.listen(false);hold=null;if(st==='song'){st='done';for(const b of B)b.e=b.e||0;S.at=n+1;db.set(S);PK.hint('Stopped. Touch <b>Next</b> to go on.');ui();}},led:k=>{const d=PK.degOf(k),b=B[d];if(k===3&&(st==='pour'||plN))return[70,54,10].map(v=>v*(1+Math.max(0,Math.min(1,bird.s))*1.5));if(st==='done'&&!plN&&k===keyB(want()))return PK.rgb(COL[d%6]).map(v=>v*.6);if(!b)return st==='done'&&d>=12?[10,10,12]:null;return PK.rgb(COL[d%6]).map(v=>v*(b.ok?.14:d===cur?.06+b.w*.4:.02));}});
 $('ear').onclick=()=>{S.ear=1-S.ear;db.set(S);ui();PK.hint(S.ear?'The line is gone. <b>Listen.</b>':'The line is back.');};$('nx').onclick=()=>load(n+1);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();PK.listen(false);hold=null;}else if(st==='pour')PK.hint('Touch the bird to hear it <b>again</b>.');});
 function ui(){$('sc').textContent=n+1;$('b').textContent=st==='done'?'off by '+(B.reduce((s,b)=>s+b.e,0)/B.length).toFixed(0)+' cents':cur+'/'+B.length+' in tune';$('ear').setAttribute('aria-pressed',S.ear?'true':'false');$('ear').style.opacity=S.ear?1:.6;$('nx').textContent=st==='done'?'Next':'Skip';}

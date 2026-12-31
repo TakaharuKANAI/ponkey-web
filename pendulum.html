@@ -21,31 +21,41 @@
 // PENDULUM — 長さの違う16本の振り子を、いっせいに放す。T 秒のあいだに 20, 21, … 35 回ゆれるので、
 //   そろう → ばらける → 半分の時に2組、3分の1で3組 … と模様が変わり、T 秒でまた全部そろう (pendulum wave の実験)。
 //   右のはしで音が鳴る。触ると止まり、もう一度触ると、そこにいるはずの所から戻る。
+//   本体: 鍵を押さえる = おもりを右のはしでつかむ (鍵が押し返す)、離す = そこから振れ始める。止まっている時に離すと、16本がいっせいに動き出す。何本かをつかんで一緒に離すと、その組はそろって振れる。軽くたたくと、止める / 戻す。
+//     低い8本は、鐘に着く少し前に鍵が浮き、着いた瞬間に打たれて落ちる = 揺れが手に来る (高い8本は光だけ。打ちすぎると熱くなるため)。
 const $=PK.$,db=PK.store('ponkey_pendulum_v01'),S=db.get({t:'mallet'});if(!['mallet','glass','pluck'].includes(S.t))S.t='mallet';
 const T=40000,STEP=50,N0=20,N=PK.scale(50,[0,2,4,7,9]);
+const off=new Float64Array(16),gr=new Uint8Array(16),dnT=new Float64Array(16),per=d=>T/(N0+d);let relAt=-1e9,own=false;      // off = 振れ始めた時刻 (段ごと)、gr = つかんでいる鍵
 let on=false,gen=0,t0=0,said='';const live=new Uint8Array(16).fill(1),show=new Float32Array(16).fill(1),rest0=new Float32Array(16).fill(.5);
 const col=d=>{const u=d/15;return[255,Math.round(150+80*u),Math.round(90+110*u)];};
 const clk=PK.clock(()=>STEP,(n,at)=>{
   t0=at-n*STEP;                                                  // 遅れて数え直した時も、絵を音に合わせる
   const a=n*STEP,hs=[];
-  for(let d=0;d<16;d++){if(!live[PK.keyOf(d)])continue;const P=T/(N0+d),i=Math.ceil((a-1e-6)/P);if(i*P<a+STEP-1e-6)hs.push([d,i*P-a]);}
+  for(let d=0;d<16;d++){if(!live[PK.keyOf(d)]||gr[PK.keyOf(d)])continue;const P=per(d),f=off[d],i=Math.max(f?1:0,Math.ceil((a-f-1e-6)/P));if(i*P+f<a+STEP-1e-6)hs.push([d,i*P+f-a]);}
   const v=.62/Math.sqrt(Math.max(1,hs.length*.6));
-  hs.forEach(([d,o],j)=>{const k=PK.keyOf(d);PK.note(k,S.t,N(d),{at:at+o+(hs.length>6?j*14:0),vel:v,color:col(d),strike:j<4});});   // いっせいの時は、本体は4鍵まで
-  if(a%T===0&&a&&live.some(v=>v)){[0,4,7].forEach((s,j)=>PK.sound('glass',74+s,{at:at+j*80,vel:.22}));}
+  hs.forEach(([d,o],j)=>{const k=PK.keyOf(d);PK.note(k,S.t,N(d),{at:at+o+(hs.length>6?j*14:0),vel:v,color:col(d),strike:j<4&&(d<8||!PK.live())});});   // いっせいの時は、本体は4鍵まで
+  if(a%T===0&&a&&!own&&live.some(v=>v)){[0,4,7].forEach((s,j)=>PK.sound('glass',74+s,{at:at+j*80,vel:.22}));}
 });
 const MARK=[[0,1600,'All sixteen, together.'],[3500,1500,'Now they slip apart, the short ones first.'],[T/4,700,'A quarter of the way. <b>Four</b> groups.'],[T/3,700,'<b>Three</b> groups.'],[T/2,1000,'Halfway. <b>Two</b> groups, taking turns.'],[T*2/3,700,'<b>Three</b> groups again.'],[T*3/4,700,'<b>Four</b> groups again.'],[T-2600,2000,'Here they come…']];
-function start(){PK.audio();PK.awake(true);gen++;on=true;t0=performance.now()+400;said='';clk.start(400);ui();}
-function halt(){PK.awake(false);gen++;on=false;clk.stop();PK.cut();PK.hint('Let them go and listen to them drift apart.');ui();}
+function start(){PK.audio();PK.awake(true);gen++;off.fill(0);own=false;on=true;t0=performance.now()+400;said='';clk.start(400);ui();}
+function halt(){PK.awake(false);gen++;gr.fill(0);on=false;clk.stop();PK.cut();PK.hint('Let them go and listen to them drift apart.');ui();}
 function touch(k){live[k]^=1;const d=PK.degOf(k);if(live[k]){if(!on)PK.note(k,S.t,N(d),{vel:.5,color:col(d)});else PK.sound('wood',70,{vel:.12});}else PK.sound('wood',58,{vel:.16});if(on)PK.awake(live.some(v=>v));ui();}
+// 本体: つかむ・離す
+function grab(k){gr[k]=1;dnT[k]=performance.now();PK.sound('wood',56,{vel:.1});}
+function letGo(k){if(!gr[k])return;gr[k]=0;const now=performance.now(),d=PK.degOf(k);if(!on){if(!gr.some(v=>v)){live[k]=1;start();}return;}
+  if(now-dnT[k]<230){touch(k);return;}live[k]=1;if(now-relAt>140)relAt=now;off[d]=Math.max(1,relAt-t0);own=true;PK.awake(true);PK.sound(S.t,N(d),{vel:.2});ui();}
+const rem=d=>{const f=off[d],P=per(d),x=performance.now()-t0-f;return x<0?-x:P-x%P;};      // 次に鐘へ着くまで (ms)
+function lift(k){if(gr[k])return 2;if(!on||!live[k])return 0;const d=PK.degOf(k);if(d>7)return 0;const r=rem(d);return r<360?3+(8-d)/10:0;}
 PK.mount({title:'PENDULUM',palette:['e09a78','cf7f62','edb793','b9654e','4a1f1c'],ink:'3a1714',hint:'Let them go and listen to them drift apart.',
   foot:`<style>#left{font:700 40px/1 Arial,sans-serif;letter-spacing:-2px;font-variant-numeric:tabular-nums}</style>
   <div class="row"><div><div id="left"></div><div id="lb" style="font-size:11px;margin-top:4px"></div></div><button class="pill" id="go" style="background:#3a1714;color:#ffe9d6"></button></div>
   <div class="row" style="margin-top:6px"><div class="seg" id="t" role="group" aria-label="Sound"><button data-v="mallet">Wood</button><button data-v="glass">Glass</button><button data-v="pluck">String</button></div><button class="txt" id="all">Free all</button></div>`,
-  down:touch,stop(){halt();},led:k=>live[k]?[20,9,5]:[0,0,0]});
+  pony:'<b>Hold</b> keys to catch the weights, let go to swing. Raised keys are about to ring.',lift,
+  down(k,s){if(s&&s[0]==='d')grab(k);else touch(k);},up(k,s){if(s&&s[0]==='d')letGo(k);},stop(){halt();},led:k=>gr[k]?[120,70,30]:live[k]?[20,9,5]:[0,0,0]});
 PK.seg('t',S.t,v=>{S.t=v;db.set(S);});
 $('go').onclick=()=>on?halt():start();$('all').onclick=()=>{live.fill(1);ui();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&on)halt();});
-function ui(){$('go').textContent=on?'Stop':'Let go';const n=live.reduce((a,b)=>a+b,0);$('all').hidden=n===16;$('lb').textContent=n<2?'seconds in one round':n===16?'seconds until they all meet':'seconds until those '+n+' meet';if(!on)$('left').textContent=T/1000;}
+function ui(){$('go').textContent=on?'Stop':'Let go';const n=live.reduce((a,b)=>a+b,0);$('all').hidden=n===16;$('lb').textContent=on&&own?'seconds, now swinging your way':n<2?'seconds in one round':n===16?'seconds until they all meet':'seconds until those '+n+' meet';if(!on)$('left').textContent=T/1000;}
 PK.fall=.28;
 PK.art(`
 // X = (角度, ひもの長さ, 動いている 1/0, 高さ 0-1)
@@ -66,8 +76,8 @@ vec3 paint(vec2 uv,vec2 p){
  }
  return col;
 }`,dt=>{const now=performance.now(),t=on?Math.max(0,now-t0):0;
-  for(let k=0;k<16;k++){const d=PK.degOf(k);show[k]=PK.ease(show[k],live[k],dt,.12,.18);const a=on?.50*Math.cos(6.28318*(N0+d)*t/T):.50;if(on)PK.x[k*4]=rest0[k]=a*show[k];else PK.x[k*4]=rest0[k]=PK.ease(rest0[k],live[k]?a:0,dt,.10);PK.x[k*4+1]=.70-.27*d/15;PK.x[k*4+2]=show[k];PK.x[k*4+3]=d/15;}
-  if(on){const u=t%T,l=Math.ceil((T-u)/1000)+'';if($('left').textContent!==l)$('left').textContent=l;for(const [a,w,s] of MARK)if(u>=a&&u<a+w&&said!==s&&live.reduce((p,q)=>p+q,0)>(a?9:15)){said=s;PK.hint(s);}}});
+  for(let k=0;k<16;k++){const d=PK.degOf(k);show[k]=PK.ease(show[k],live[k],dt,.12,.18);const a=on&&!gr[k]?.50*Math.cos(6.28318*(N0+d)*Math.max(0,t-off[d])/T):.50;if(on)PK.x[k*4]=rest0[k]=a*show[k];else PK.x[k*4]=rest0[k]=PK.ease(rest0[k],live[k]?a:0,dt,.10);PK.x[k*4+1]=.70-.27*d/15;PK.x[k*4+2]=show[k];PK.x[k*4+3]=d/15;}
+  if(on){const u=t%T,l=Math.ceil((T-u)/1000)+'';if($('left').textContent!==l)$('left').textContent=l;for(const [a,w,s] of MARK)if(!own&&u>=a&&u<a+w&&said!==s&&live.reduce((p,q)=>p+q,0)>(a?9:15)){said=s;PK.hint(s);}}});
 ui();
 </script>
 </body>

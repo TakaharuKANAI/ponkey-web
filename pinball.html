@@ -19,7 +19,9 @@
 <script src="play.js"></script>
 <script src="game.js"></script>
 <script>
-// PINBALL — 球が当たったものが鳴る。左半分/右半分 (鍵も左2列/右2列) でフリッパー。
+// PINBALL — 球が当たったものが鳴る。左半分/右半分 (PC のキーも左2列/右2列) でフリッパー。
+//   本体: 16鍵 = 台の地図 (上の段 = 奥)。浮いた鍵が玉について動き、当たったバンパー・的・三角はその場所の鍵が打たれる。玉が落ちてくると、いちばん下の段の左か右が浮く → 押すとフリッパーがはね返す。
+//   上の3段は、玉のいる浮いた鍵を押すと台を下から小突ける (2.5秒に1回)。それ以外の所はどこでも、その半分のフリッパー。
 //   いまの和音に合う音しか鳴らないので、でたらめに跳ねても曲になる。的4つを全部倒すと和音がすすみ、倍率が上がる。
 const $=PK.$,db=PK.store('ponkey_pinball_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const CH=[[60,64,67,71,74],[57,60,64,67,72],[53,57,60,64,69],[55,59,62,65,69]],COL=['#ff7a59','#ffc94a','#46c9a8','#5aa0ff','#e87bd0'];
@@ -32,30 +34,39 @@ const sling=[{p:[[66,372],[66,430],[104,456]],n:[[66,372],[104,456]],h:0},{p:[[2
 const bump=[{x:120,y:170,r:27,h:0,i:0},{x:240,y:170,r:27,h:0,i:2},{x:180,y:250,r:27,h:0,i:4},{x:180,y:92,r:17,h:0,i:3}];
 const targ=[0,1,2,3].map(i=>({x:i<2?22:338,y:252+(i%2)*46,d:0,i}));
 const FL=[{x:106,y:529,s:1,a:.44,w:0},{x:254,y:529,s:-1,a:.44,w:0}],FLEN=60,REST=.44,UPA=-.52;
+let tk=0,near=0,nud=0,bz=0;const NG=new Set(),FH=new Map();
 let ball=null,balls=3,score=0,mult=1,chord=0,st='ready',overT=0,spin=0,trail=[],pop=[],shake=0,save=0,parts=[],lastS=0,stuck=0,gen=0,down={'-1':false,1:false},bigT=0;
-function fresh(){PK.listen(false);gen++;balls=3;score=0;mult=1;chord=0;targ.forEach(t=>t.d=0);ball=null;st='ready';PK.hint('Left and right halves are the <b>flippers</b>. Touch to launch.');ui();}
+function fresh(){PK.listen(false);gen++;balls=3;score=0;mult=1;chord=0;targ.forEach(t=>t.d=0);ball=null;st='ready';PK.hint(PK.live()?'Press any key to launch. When the <b>bottom row rises</b>, press it.':'Left and right halves are the <b>flippers</b>. Touch to launch.');ui();}
 function launch(again){ball={x:334,y:330,vx:-(30+Math.random()*250),vy:-(760+Math.random()*230)};st='run';if(!again)save=performance.now()+9000;trail=[];stuck=0;PK.listen(true);PK.sound('wood',60,{vel:.4});PK.sound('kick',0,{vel:.4});}
-function press(o){if(st==='over'){if(performance.now()-overT>900)fresh();return;}if(st==='ready'){launch();return;}down[o.side]=true;PK.sound('wood',o.side<0?66:69,{vel:.3});PK.hit(o.side<0?12:15,'#fff3d0',{vel:.55});}
-function release(o){down[o.side]=G.held(o.side);}
-function ring(i,tone,vel,oct=0){const c=CH[chord];PK.note([5,6,9,10,1,2,4,7,8,11][(i*3+(score/10|0))%10],tone,c[i%5]+oct,{vel,color:PK.rgb(COL[i%5])});}
+// 本体の地図: 段は 上の輪 / 2つのバンパー / 下のバンパーと的 / 三角とフリッパー
+const cell=(x,y)=>PK.clamp(x/90|0,0,3)+(y<130?0:y<215?4:y<360?8:12);
+// 玉がフリッパーの高さへ来るまでの秒と、来る側 (-1 左 / 1 右 / 2 まんなか / 0 まだ)
+function coming(){const o=ball;if(!o||st!=='run'||o.y<250&&o.vy<=0)return 0;const b={x:o.x,y:o.y,vx:o.vx,vy:o.vy},d=1/200;for(let T=0;T<LEAD;T+=d){b.vy+=620*d;b.x+=b.vx*d;b.y+=b.vy*d;if(b.y>400||b.x<30||b.x>330){for(const w of walls)seg(b,...w,.42);for(const w of lanes)seg(b,...w,.35);}if(b.y<360)for(const s of bump)if(Math.hypot(b.x-s.x,b.y-s.y)<s.r+BR)return 0;for(const s of sling){const v=seg(b,...s.n[0],...s.n[1],.6);if(v>60)return 0;}
+  if(b.y>=512+Math.min(22,Math.abs(b.x<180?b.x-106:254-b.x)*.4))return b.x<166?-1:b.x>194?1:2;}return 0;}
+const LEAD=.34;
+function lift(k){if(st!=='run'||!ball)return 0;if(k>11){const s=(k&3)<2?-1:1;return near&&(near===s||near===2&&(k===13||k===14))?4:0;}return !near&&cell(ball.x,ball.y)===k?1:0;}
+function press(o){
+  const dv=/^d\d/.test(o.id);if(dv&&st==='run'&&ball&&o.k<12&&nud<=0&&cell(ball.x,ball.y)===o.k){nud=2.5;NG.add(o.id);ball.vy-=230;ball.vx+=(180-ball.x)*.5;shake=4;PK.sound('kick',0,{vel:.3});PK.hit(o.k,'#ffffff',{strike:false});return;}FH.set(o.id,o.side);if(st==='over'){if(performance.now()-overT>900)fresh();return;}if(st==='ready'){launch();return;}down[o.side]=true;PK.sound('wood',o.side<0?66:69,{vel:.3});PK.hit(o.side<0?12:15,'#fff3d0',{vel:.55,strike:!dv});}
+function release(o){FH.delete(o.id);if(NG.delete(o.id))return;down[o.side]=NG.size?[...FH.values()].includes(o.side):G.held(o.side);}
+function ring(i,tone,vel,oct=0,x=ball.x,y=ball.y){const c=CH[chord];PK.note(cell(x,y),tone,c[i%5]+oct,{vel,color:PK.rgb(COL[i%5])});}
 function pts(n,x,y){score+=n*mult;pop.push({x,y,t:performance.now(),s:'+'+n*mult});if(pop.length>8)pop.shift();const n2=performance.now();if(n2-lastS>60){lastS=n2;ui();}}
 function seg(b,x1,y1,x2,y2,e){               // 線分との衝突。当たった強さを返す
   const dx=x2-x1,dy=y2-y1,u=PK.clamp(((b.x-x1)*dx+(b.y-y1)*dy)/(dx*dx+dy*dy),0,1),qx=x1+dx*u,qy=y1+dy*u,nx=b.x-qx,ny=b.y-qy,d=Math.hypot(nx,ny);if(d>=BR||d===0)return 0;
   const ax=nx/d,ay=ny/d;b.x=qx+ax*BR;b.y=qy+ay*BR;const v=b.vx*ax+b.vy*ay;if(v<0){b.vx-=(1+e)*v*ax;b.vy-=(1+e)*v*ay;return-v;}return .01;
 }
-function step(dt){for(let i=0;i<4;i++)sub(dt/4);}
+function step(dt){if(!(tk=(tk+1)%3))near=PK.live()?coming():0;if(nud>0)nud-=dt;if((bz-=dt)<=0&&near){bz=.3;PK.shiver(160,65);}for(let i=0;i<4;i++)sub(dt/4);}
 function sub(dt){
   for(const f of FL){const up=down[-f.s]&&st==='run',to=up?UPA:REST,v=up?-24:14,o=f.a;f.a=up?Math.max(to,f.a+v*dt):Math.min(to,f.a+v*dt);f.w=(f.a-o)/dt*f.s;}
   const b=ball;if(!b)return;
   b.vy+=620*dt;const sp=Math.hypot(b.vx,b.vy);if(sp>1250){b.vx*=1250/sp;b.vy*=1250/sp;}b.x+=b.vx*dt;b.y+=b.vy*dt;
   for(const w of walls){const v=seg(b,...w,.42);if(v>260)PK.sound('wood',76,{vel:Math.min(.4,v/2200)});}
   for(const w of lanes)seg(b,...w,.35);
-  for(const s of bump){const dx=b.x-s.x,dy=b.y-s.y,d=Math.hypot(dx,dy);if(d<s.r+BR){const nx=dx/d,ny=dy/d;b.x=s.x+nx*(s.r+BR);b.y=s.y+ny*(s.r+BR);const v=b.vx*nx+b.vy*ny;b.vx-=v*nx;b.vy-=v*ny;const k=Math.max(390,-v*1.02)+Math.random()*50;b.vx+=nx*k;b.vy+=ny*k;s.h=1;shake=3;ring(s.i,s.r<20?'glass':'mallet',.85,s.r<20?12:0);pts(10,s.x,s.y-s.r);spark(b.x,b.y,COL[s.i],7);}}
-  for(const s of sling){for(let j=0;j<3;j++){const p=s.p[j],q=s.p[(j+1)%3],kick=(p===s.p[0]&&q===s.p[2])||(p===s.p[2]&&q===s.p[0]),v=seg(b,p[0],p[1],q[0],q[1],kick?.6:.4);if(kick&&v>60){const L=s===sling[0]?1:-1;b.vx+=L*300;b.vy-=210;s.h=1;ring(L>0?1:3,'pluck',.75);pts(5,b.x,b.y-10);}}}
-  for(const t of targ){if(t.d)continue;const v=seg(b,t.x+(t.i<2?4:-4),t.y-17,t.x+(t.i<2?4:-4),t.y+17,.55);if(v>40){t.d=1;ring(t.i,'glass',.8,12);pts(25,t.i<2?52:308,t.y);spark(b.x,b.y,'#fff3c4',9);
+  for(const s of bump){const dx=b.x-s.x,dy=b.y-s.y,d=Math.hypot(dx,dy);if(d<s.r+BR){const nx=dx/d,ny=dy/d;b.x=s.x+nx*(s.r+BR);b.y=s.y+ny*(s.r+BR);const v=b.vx*nx+b.vy*ny;b.vx-=v*nx;b.vy-=v*ny;const k=Math.max(390,-v*1.02)+Math.random()*50;b.vx+=nx*k;b.vy+=ny*k;s.h=1;shake=3;ring(s.i,s.r<20?'glass':'mallet',.85,s.r<20?12:0,s.x,s.y);pts(10,s.x,s.y-s.r);spark(b.x,b.y,COL[s.i],7);}}
+  for(const s of sling){for(let j=0;j<3;j++){const p=s.p[j],q=s.p[(j+1)%3],kick=(p===s.p[0]&&q===s.p[2])||(p===s.p[2]&&q===s.p[0]),v=seg(b,p[0],p[1],q[0],q[1],kick?.6:.4);if(kick&&v>60){const L=s===sling[0]?1:-1;b.vx+=L*300;b.vy-=210;s.h=1;ring(L>0?1:3,'pluck',.75,0,L>0?40:320,420);pts(5,b.x,b.y-10);}}}
+  for(const t of targ){if(t.d)continue;const v=seg(b,t.x+(t.i<2?4:-4),t.y-17,t.x+(t.i<2?4:-4),t.y+17,.55);if(v>40){t.d=1;ring(t.i,'glass',.8,12,t.x,t.y);pts(25,t.i<2?52:308,t.y);spark(b.x,b.y,'#fff3c4',9);
     if(targ.every(q=>q.d)){chord=(chord+1)%4;mult=Math.min(8,mult+1);bigT=performance.now();PK.sound('bass',CH[chord][0]-24,{vel:.7});CH[chord].forEach((p,i)=>PK.sound('glass',p+12,{at:performance.now()+i*70,vel:.32}));PK.hint('All four down. Everything scores <b>×'+mult+'</b>.');const g=gen;setTimeout(()=>{if(g===gen)targ.forEach(q=>q.d=0);},900);ui();}}}
   for(const f of FL){const a=f.s>0?f.a:PI-f.a,ex=f.x+Math.cos(a)*FLEN,ey=f.y+Math.sin(a)*FLEN,dx=ex-f.x,dy=ey-f.y,u=PK.clamp(((b.x-f.x)*dx+(b.y-f.y)*dy)/(FLEN*FLEN),0,1),qx=f.x+dx*u,qy=f.y+dy*u,nx=b.x-qx,ny=b.y-qy,d=Math.hypot(nx,ny),r=BR+8-3.5*u;
-    if(d<r&&d>0){const ax=nx/d,ay=ny/d;b.x=qx+ax*r;b.y=qy+ay*r;const wx=-(qy-f.y)*f.w,wy=(qx-f.x)*f.w,rv=(b.vx-wx)*ax+(b.vy-wy)*ay;if(rv<0){const e=Math.abs(f.w)>1?.62:.25;b.vx-=(1+e)*rv*ax;b.vy-=(1+e)*rv*ay;if(-rv>420&&Math.abs(f.w)>1){ring(f.s>0?0:2,'pluck',.6);}}}}
+    if(d<r&&d>0){const ax=nx/d,ay=ny/d;b.x=qx+ax*r;b.y=qy+ay*r;const wx=-(qy-f.y)*f.w,wy=(qx-f.x)*f.w,rv=(b.vx-wx)*ax+(b.vy-wy)*ay;if(rv<0){const e=Math.abs(f.w)>1?.62:.25;b.vx-=(1+e)*rv*ax;b.vy-=(1+e)*rv*ay;if(-rv>420&&Math.abs(f.w)>1){ring(f.s>0?0:2,'pluck',.6,0,f.s>0?130:230,520);}}}}
   // 止まってしまった時は小突く
   stuck=Math.hypot(b.vx,b.vy)<14?stuck+dt:0;if(stuck>1.6){stuck=0;b.vx+=(Math.random()-.5)*260;b.vy-=260;}
   if(b.y>H+24){ball=null;const now=performance.now();if(now<save){PK.hint('Too quick. Have that one back.');const g=gen;setTimeout(()=>{if(g===gen&&st==='run')launch(true);},600);save=0;return;}
@@ -67,7 +78,8 @@ function spark(x,y,c,n){for(let i=0;i<n;i++){const a=Math.random()*6.3,v=50+Math
 const G=PK.game({title:'PINBALL',palette:['123a3a','0c2828','1f5a50','0a1f22','fff3d6'],ink:'fff3d6',hint:'',w:W,h:H,hintRoom:34,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc" style="font-size:40px">0</span><span style="font-size:12px" id="b"></span></div><span id="bl" style="font-size:13px;font-weight:700"></span></div>`,
   press,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#0f3033');s.addColorStop(1,'#081a20');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();fresh();},
-  led(k){const d=(k&3)<2?-1:1;return k>11?(down[d]?[90,70,30]:[24,16,6]):[6,16,14];}});
+  lift,pony:'The <b>raised key</b> follows the ball. When the bottom row rises, press it to flip.',
+  led(k){const d=(k&3)<2?-1:1;if(st==='ready')return k===11?[90,80,50]:[5,12,10];if(ball&&near&&lift(k))return[255,150,60];if(ball&&cell(ball.x,ball.y)===k)return[130,130,120];if(k>11)return down[d]?[90,70,30]:[24,16,6];const b=[2,5,6,10].indexOf(k);if(b>=0)return PK.rgb(COL[[3,0,2,4][b]]).map(v=>v*.14);if(k===8||k===11){const n=targ.filter(q=>!q.d&&(q.i<2)===(k===8)).length;return[n*22,n*18,n*8];}return[3,9,8];}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&score>S.best){S.best=score;db.set(S);}if(document.hidden&&st==='run'){ball=null;st='ready';down={'-1':false,1:false};PK.listen(false);PK.hint('Paused. Touch to launch this ball again.');}});
 function ui(){$('sc').textContent=score.toLocaleString('en');$('b').textContent='best '+S.best.toLocaleString('en');$('bl').textContent=(mult>1?'×'+mult+'   ':'')+'●'.repeat(Math.max(0,balls));}
 const poly=(g,p)=>{g.beginPath();p.forEach((q,i)=>i?g.lineTo(q[0],q[1]):g.moveTo(q[0],q[1]));g.closePath();};

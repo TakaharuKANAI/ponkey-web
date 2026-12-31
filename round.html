@@ -24,6 +24,8 @@
 <script>
 // ROUND — 弾いたものが、1小節おくれて2人目・3人目・4人目に歌われる (1人でできる輪唱)。
 // 拍は「最初に触った瞬間」から始まる。弾くのをやめると、追いかける声が順に歌い終えて静かになる。
+// 本体: 追いかける声の鍵は、歌う少し前から浮いて待ち、歌うと沈む。長く押した音は、追いかける声の鍵も同じ長さだけ浮いたままになる (音ものびる)。
+//   浮いた鍵を、歌うのに合わせて押すと声が重なって鈴が鳴り、その音がもう一周、3人に歌われる → 浮いた鍵を追うだけで輪唱が続く。何人かで囲めば、自分の色の光る鍵を受け持てる。
 // 追いかける声の変え方: Same = 同じ節 (高さのオクターブだけ違う) / Climb = 1人ごとに1段ずつ上がる / Mirror = 上下さかさま
 const COL=[[255,250,235],[255,120,90],[90,140,255],[255,200,50]],TONE=['mallet','pluck','glass','soft'];
 const note=PK.scale(48,[0,2,4,7,9]);
@@ -32,6 +34,7 @@ if(!['same','climb','mirror'].includes(S.how))S.how='same';if(![1,2].includes(+S
 const fold=d=>{while(d>15)d-=5;while(d<0)d+=5;return d;};
 const follow=(d,v)=>S.how==='climb'?fold(d+v*(d+v>15?-1:1)):S.how==='mirror'?(v%2?15-d:fold(d+(d<8?5:-5))):fold(d+[0,5,-5,0][v]);
 const beat=()=>60000/S.bpm,bar=()=>beat()*4*S.bars;
+const len=new Float64Array(16),sus=new Float64Array(16),mine=new Map();      // len = 歌ったあと鍵を浮かせておく時刻まで, mine = 本体で押している音
 let q=[],lastPlay=0;                          // q = これから歌う音 {at,v,d,vel}
 const age=new Float32Array(16).fill(99);
 PK.mount({title:'ROUND',palette:['cfe8dd','fff0b8','a7cdf5','f1c7e6','123038'],
@@ -39,21 +42,24 @@ PK.mount({title:'ROUND',palette:['cfe8dd','fff0b8','a7cdf5','f1c7e6','123038'],
   foot:`<div class="row"><div class="voices" id="vo">${['You','2nd','3rd','4th'].map((n,i)=>`<span style="--v:rgb(${COL[i]})">${n}</span>`).join('')}</div></div>
   <div class="row"><div class="seg" id="how" role="group" aria-label="How they follow"><button data-v="same">Same</button><button data-v="climb">Climb</button><button data-v="mirror">Mirror</button></div><div class="seg" id="bars" role="group" aria-label="Distance"><button data-v="1">1 bar</button><button data-v="2">2 bars</button></div></div>
   <div class="tempo"><span class="big" id="bv">${S.bpm}</span><div><label for="bpm">Tempo</label><input type="range" id="bpm" min="60" max="150" value="${S.bpm}"></div></div>`,
-  down(k){const now=performance.now(),d=PK.degOf(k);if(!clk.on){clk.start(0);t0=now;}lastPlay=now;
+  pony:'Play a tune. The <b>raised keys</b> follow you: press along to keep it going.',
+  lift(k){const now=performance.now();if(PK.isHeld(k)&&sus[k]&&now-sus[k]>160)return 2;if(now<len[k])return 1;let v=0;const d=PK.degOf(k);for(const e of q){const r=e.at-now;if(e.d===d&&r>30&&r<480)v=Math.max(v,3+(480-r)/500);}return v;},
+  up(k,s){if(!s||s[0]!=='d')return;const m=mine.get(s);mine.delete(s);sus[k]=0;if(!m)return;const L=Math.min(performance.now()-m.t,beat()*3);if(L>300)for(const e of m.e)e.len=L;},
+  down(k,src){const now=performance.now(),d=PK.degOf(k),dv=src&&src[0]==='d';if(dv&&(now<len[k]||q.some(e=>e.d===d&&Math.abs(e.at-now)<260)))PK.sound('glass',note(d)+12,{vel:.3});if(!clk.on){clk.start(0);t0=now;}lastPlay=now;
     sing(k,0,d,now,.8);
     // 追いかける声は、弾いた時刻をいちばん近い16分に寄せてから足す (ずれが重なって濁らないように)
     const s=beat()/4,g=Math.round((now-t0)/s)*s+t0;
-    for(let v=1;v<4;v++)q.push({at:g+v*bar(),v,d:follow(d,v),vel:.66-.08*v});},
-  stop(){q=[];clk.stop();},led:()=>null});
+    const es=[];for(let v=1;v<4;v++)es.push({at:g+v*bar(),v,d:follow(d,v),vel:.66-.08*v});q.push(...es);if(dv){mine.set(src,{t:now,e:es});sus[k]=now;}},
+  stop(){q=[];len.fill(0);sus.fill(0);mine.clear();clk.stop();},led:k=>{const now=performance.now(),d=PK.degOf(k);let c=null,m=480;for(const e of q){const r=e.at-now;if(e.d===d&&r>0&&r<m){m=r;c=COL[e.v].map(v=>v*(.12+.3*(1-r/480)));}}return c;}});
 let t0=0;
 const lit=[0,0,0,0];
-function sing(k,v,d,at,vel){PK.note(k,TONE[v],note(d),{at,vel,color:COL[v],dur:.28});
+function sing(k,v,d,at,vel,L=0){PK.note(k,TONE[v],note(d),{at,vel,color:COL[v],dur:.28,strike:!PK.live()||v>0&&!PK.lifted(k)&&!PK.isHeld(k)});if(L){len[k]=at+L;PK.sound('soft',note(d),{at,vel:vel*.6,dur:L/1000});}
   setTimeout(()=>{age[k]=0;lit[v]=performance.now()+260;},Math.max(0,at-performance.now()));}
 const clk=PK.clock(()=>beat(),(n,at)=>{
   if(!q.length&&at-lastPlay>beat()*8){clk.stop();return;}
   PK.sound('wood',n%4?76:84,{at,vel:n%4?.1:.2});   // 小さな拍
 });
-setInterval(()=>{if(!q.length)return;const now=performance.now(),to=now+(document.hidden?1500:50);q=q.filter(e=>{if(e.at>to)return true;if(e.at<now-500)return false;sing(PK.keyOf(e.d),e.v,e.d,e.at,e.vel);return false;});},16);
+setInterval(()=>{if(!q.length)return;const now=performance.now(),to=now+(document.hidden?1500:50);q=q.filter(e=>{if(e.at>to)return true;if(e.at<now-500)return false;sing(PK.keyOf(e.d),e.v,e.d,e.at,e.vel,e.len);return false;});},16);
 PK.seg('how',S.how,v=>{S.how=v;db.set(S);});
 PK.seg('bars',S.bars,v=>{S.bars=+v;q=[];db.set(S);});
 PK.$('bpm').oninput=e=>{q=[];clk.stop();S.bpm=+e.target.value;PK.$('bv').textContent=S.bpm;db.set(S);};

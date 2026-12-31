@@ -22,27 +22,34 @@
 // ROPE — 大縄跳び。縄が足もとを通る瞬間に跳んでいればよい。縄の間隔 (PAT) がリズムになり、だんだん速くなる。
 //   1人: 仲間もいっしょに跳ぶ。ひっかかると仲間が1人抜け、自分だけでひっかかると終わり。12回続けると仲間が増える。
 //   2人: 左右で同じ縄を跳び、先に3回ひっかかった方の負け。連打では跳べない (着地のあと少し休む REST)。
+//   本体: 縄が上の段から下の段へ光って下りてくる。足もと (いちばん下の段) の鍵が浮いたら、押してひざを曲げる (鍵が押し返す)。震えたら離す = 跳ぶ。ひっかかると震えてストンと落ちる。
+//     1人の時はどの鍵でも同じ。2人の時は左2列と右2列で、本体をはさんで跳ぶ。縄が地面をたたくたび、下の段の鍵が打たれる。画面の指と PC のキーは、触った瞬間に跳ぶ。
 const $=PK.$,db=PK.store('ponkey_rope_v01'),S=db.get({best:0,m:'1'});if(!Number.isInteger(S.best)||S.best<0)S.best=0;if(S.m!=='2')S.m='1';
 const W=390,H=560,GY=440,HY=306,COL=['#ff7f5c','#5a8be0','#ffc94a','#6fc47a','#c08ae0','#ff9fc0'],R=Math.random,now=()=>performance.now(),two=()=>S.m==='2';
 const PAT=[[1,1,1,1],[1,1,.5,.5,1],[1,.5,.5,1,1],[.5,.5,1,.5,.5,1],[1.5,.5,1,1],[.5,.5,.5,.5,1,1],[1.5,.5,1.5,.5]];
 const CH=[[60,64,67,72,76],[57,60,64,69,72],[65,69,72,77,81],[67,71,74,79,83]],MEL=[2,3,4,3,1,2,3,2];
-let st='ready',ps=[],pals=[],t=0,u=0,P=1.1,n=0,clean=0,seq=[],pat=0,whoosh=0,overT=0,wait=0,fx=[],b0=0,wins=[0,0],near=0,flash=0;
+let st='ready',ps=[],pals=[],t=0,u=0,P=1.1,n=0,sv=0,clean=0,seq=[],pat=0,whoosh=0,overT=0,wait=0,fx=[],b0=0,wins=[0,0],near=0,flash=0;
 const base=()=>n<80?1.12-n*.0055:Math.max(.5,.68-(n-80)*.0012),AIR=()=>base()*.40,REST=()=>base()*.06;
 const mk=(i,x,c)=>({i,x,c,a:-1,r:0,y:0,life:3,fall:0,sq:0});
-function fresh(){PK.cut();PK.listen(false);if(!two()&&n>S.best){S.best=n;db.set(S);}b0=S.best;n=0;clean=0;pat=0;seq=[];u=.45;P=1.3;whoosh=0;st='ready';fx=[];ps=two()?[mk(0,150,0),mk(1,240,1)]:[mk(0,195,0)];pals=[];if(!two())for(let i=0;i<2;i++)pals.push(pal());place();PK.hint(two()?'Same rope, two jumpers. Touch <b>your side</b> as it comes round.':'Touch to <b>jump</b> as the rope comes round.');ui();}
+function fresh(){PK.cut();PK.listen(false);if(!two()&&n>S.best){S.best=n;db.set(S);}b0=S.best;n=0;clean=0;pat=0;seq=[];u=.45;P=1.3;whoosh=0;st='ready';fx=[];ps=two()?[mk(0,150,0),mk(1,240,1)]:[mk(0,195,0)];pals=[];if(!two())for(let i=0;i<2;i++)pals.push(pal());place();PK.hint(PK.live()?'Press a <b>raised</b> key to crouch. Let go to jump.':two()?'Same rope, two jumpers. Touch <b>your side</b> as it comes round.':'Touch to <b>jump</b> as the rope comes round.');ui();}
 const pal=()=>{const used=pals.map(p=>p.c);let c=1;while(used.includes(c))c++;return{...mk(9,R()<.5?-40:430,c),d:0};};
 function place(){pals.forEach((p,i)=>{p.tx=195+(i%2?1:-1)*(Math.floor(i/2)+1)*48;if(st==='ready')p.x=p.tx;});}
 function press(o){
   if(st==='over'){if(now()-overT>1100)fresh();return;}if(st==='ready'){st='run';PK.listen(true);}if(st!=='run')return;
-  const p=two()?ps[o.side<0?0:1]:ps[0];if(p.a>=0||p.r>0||p.fall>0)return;p.a=0;p.air=AIR();p.sq=0;PK.sound('pluck',CH[(n>>3)%4][2]+(p.i?12:0),{vel:.2});pals.forEach((q,i)=>{if(q.fall<=0&&Math.abs(q.x-q.tx)<8){q.d=.018*(i+1);}});}
+  const p=two()?ps[o.side<0?0:1]:ps[0];if(o.k!=null&&/^d/.test(o.id)&&!o.go){p.cr=o.id;return;}if(p.a>=0||p.r>0||p.fall>0)return;p.a=0;p.air=AIR();p.sq=0;PK.sound('pluck',CH[(n>>3)%4][2]+(p.i?12:0),{vel:.2});pals.forEach((q,i)=>{if(q.fall<=0&&Math.abs(q.x-q.tx)<8){q.d=.018*(i+1);}});}
+// 本体: 離した時に跳ぶ
+function release(o){for(const p of ps)if(p.cr===o.id){p.cr=null;if(!o.cancel&&st==='run')press({...o,side:p.i?1:-1,go:1});}}
+const feet=(k,p)=>two()?(k&3)>>1===p.i:k===13||k===14;
+function lift(k){if(k<12||st!=='run'&&st!=='trip')return 0;const p=ps.find(p=>feet(k,p));if(!p)return 0;if(st==='trip')return p.fall>0&&wait>.8?2:0;return p.a<0&&!p.fall&&(p.cr!=null||u>.3)?2:0;}
+function led(k){const r=k>>2,on=st==='run'||st==='ready',q=on&&u>=.5?Math.min(3,(u-.5)*8|0):-1;if(q===r)return[210,60,36];const p=two()?ps[(k&3)>>1]:ps[0];return PK.rgb(COL[p.c]).map(v=>v*(r===3&&feet(k,p)?p.cr!=null?.5:.16:.03+flash*.12));}
 function nextP(){if(!seq.length){const top=n<8?1:n<24?3:n<48?5:PAT.length;pat=n<8?0:(R()*top)|0;seq=[...PAT[pat]];}return seq.shift()*base();}
 function pass(){
   const hit=ps.filter(p=>!p.fall&&p.y<7);
-  if(!hit.length){n++;clean++;const c=CH[(n>>3)%4],m=c[MEL[n%8]];PK.note((n*5)%16,'mallet',m,{vel:.5,color:PK.rgb(COL[n%6])});PK.sound(n%2?'wood':'kick',n%2?72:0,{vel:.3});if(n%4===0)PK.sound('bass',c[0]-24,{vel:.4});flash=1;
+  if(!hit.length){n++;clean++;const c=CH[(n>>3)%4],m=c[MEL[n%8]];PK.note(12+n%4,'mallet',m,{vel:.5,color:PK.rgb(COL[n%6])});PK.sound(n%2?'wood':'kick',n%2?72:0,{vel:.3});if(n%4===0)PK.sound('bass',c[0]-24,{vel:.4});flash=1;
     for(const p of ps)if(Math.abs(p.a/p.air-.5)<.13)fx.push({x:p.x,y:GY-p.y-88,l:1,c:COL[p.c],s:'✦'});
     if(!two()){if(clean===12&&pals.length<4){clean=0;const q=pal();pals.push(q);place();PK.hint('<b>A friend joins in.</b>');}else if(n===8)PK.hint('Watch the rope: sometimes it goes <b>twice as fast</b>.');else if(n===20)PK.hint('');}
-    u=0;P=nextP();whoosh=0;ui();return;}
-  clean=0;st='trip';wait=1.15;PK.sound('buzz',46,{vel:.2});PK.sound('kick',0,{vel:.5});for(const p of hit){p.fall=1;if(two())p.life--;}
+    u=0;P=nextP();whoosh=0;sv=0;ui();return;}
+  clean=0;st='trip';wait=1.15;PK.shiver(320,50);PK.sound('buzz',46,{vel:.2});PK.sound('kick',0,{vel:.5});for(const p of hit){p.fall=1;if(two())p.life--;}
   if(two()){const out=ps.filter(p=>p.life<=0);if(out.length){st='over';overT=now();PK.listen(false);if(out.length===2)PK.hint('Both down at once. <b>A draw.</b> Touch to jump again.');else{const w=out[0].i?0:1;wins[w]++;PK.hint('<b>'+(w?'Right':'Left')+' wins.</b> Touch to jump again.');fan(w);}}else PK.hint(hit.length===2?'Both caught.':'<b>'+(hit[0].i?'Right':'Left')+'</b> was caught.');}
   else if(pals.length){const q=pals.pop();q.gone=1;q.v=q.x<195?-1:1;fx.push({pal:q,l:1.6});PK.hint('Caught. One friend goes to rest.'+(pals.length?'':' <b>Now you are alone.</b>'));}
   else{st='over';overT=now();PK.listen(false);const rec=n>b0;if(n>S.best){S.best=n;db.set(S);}PK.hint('<b>'+n+' jumps.</b>'+(rec?' Your best yet.':'')+' Touch to start again.');if(rec)fan(0);}
@@ -52,12 +59,13 @@ function hop(p,dt){if(p.fall>0){p.fall=Math.max(0,p.fall-dt*.95);p.a=-1;p.y=0;re
 function step(dt){
   t+=dt;flash*=Math.exp(-dt*6);for(const f of fx){f.l-=dt*1.3;if(f.pal){f.pal.x+=f.pal.v*dt*130;f.pal.y=Math.abs(Math.sin(t*11))*9;}else if(f.s)f.y-=dt*40;}fx=fx.filter(f=>f.l>0);
   for(const p of ps)hop(p,dt);for(const p of pals){if(p.d>0){p.d-=dt;if(p.d<=0&&p.a<0){p.a=0;p.air=AIR();}}hop(p,dt);const d=p.tx-p.x;if(Math.abs(d)>1){p.x+=PK.clamp(d,-110*dt,110*dt);if(p.a<0&&Math.abs(d)>8)p.y=Math.abs(Math.sin(t*11))*7;}}
-  if(st==='trip'){wait-=dt;if(wait<=0){st='run';u=.12;P=1.35*Math.max(.8,base());seq=[];whoosh=0;}return;}
+  if(st==='trip'){wait-=dt;if(wait<=0){st='run';sv=0;u=.12;P=1.35*Math.max(.8,base());seq=[];whoosh=0;}return;}
   if(st!=='run'&&st!=='ready')return;u+=dt/P;if(st==='ready'){if(u>=1)u-=1;return;}
+  if(!sv&&(1-u)*P<AIR()*.55+.2&&(PK.lifted(13)||PK.lifted(14))){sv=1;PK.shiver(160,68);}
   if(u>.72&&!whoosh){whoosh=1;PK.sound('hush',0,{vel:.22,dur:.1});}if(u>=1)pass();}
 const G=PK.game({title:'ROPE',palette:['8fd0c8','bfe6dc','5fb0a4','ff7f5c','27404a'],ink:'27404a',hint:'',w:W,h:H,hintRoom:42,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><div class="seg" id="m" role="group" aria-label="Players"><button data-v="1">1 player</button><button data-v="2">2 players</button></div></div>`,
-  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#8ecfd4');s.addColorStop(.6,'#d9efdc');s.addColorStop(1,'#d9c08c');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},led:k=>PK.rgb(COL[two()&&(k&3)>1?1:0]).map(v=>v*(.05+flash*.12))});
+  press,release,lift,led,pony:'<b>Raised keys</b> are your feet. Press to crouch, let go when they shiver to jump.',step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#8ecfd4');s.addColorStop(.6,'#d9efdc');s.addColorStop(1,'#d9c08c');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();}});
 PK.seg('m',S.m,v=>{if(!two()&&n>S.best)S.best=n;n=0;S.m=v;db.set(S);wins=[0,0];fresh();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(st==='run'||st==='trip')){PK.cut();PK.listen(false);if(!two()&&n>S.best){S.best=n;db.set(S);}st='ready';u=.3;P=1.2;for(const p of[...ps,...pals]){p.a=-1;p.y=0;p.fall=0;}PK.hint('Paused. Touch to jump back in.');}});
 function ui(){$('sc').textContent=two()?ps.map(p=>'●'.repeat(Math.max(0,p.life))||'–').join(' '):n;$('sc').style.fontSize=two()?'20px':'';$('b').textContent=two()?wins.join(' : '):'best '+S.best;}
