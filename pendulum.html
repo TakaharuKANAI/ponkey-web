@@ -31,9 +31,9 @@ const col=d=>{const u=d/15;return[255,Math.round(150+80*u),Math.round(90+110*u)]
 const clk=PK.clock(()=>STEP,(n,at)=>{
   t0=at-n*STEP;                                                  // 遅れて数え直した時も、絵を音に合わせる
   const a=n*STEP,hs=[];
-  for(let d=0;d<16;d++){if(!live[PK.keyOf(d)]||gr[PK.keyOf(d)])continue;const P=per(d),f=off[d],i=Math.max(f?1:0,Math.ceil((a-f-1e-6)/P));if(i*P+f<a+STEP-1e-6)hs.push([d,i*P+f-a]);}
+  for(let d=0;d<16;d++){if(!live[PK.keyOf(d)]||gr[PK.keyOf(d)])continue;const P=per(d),f=off[d],i=Math.max(f?1:0,Math.ceil((a-f-1e-6)/P));if(i*P+f<a+STEP-1e-6)hs.push([d,i*P+f-a,i]);}
   const v=.62/Math.sqrt(Math.max(1,hs.length*.6));
-  hs.forEach(([d,o],j)=>{const k=PK.keyOf(d);PK.note(k,S.t,N(d),{at:at+o+(hs.length>6?j*14:0),vel:v,color:col(d),strike:j<4&&(d<8||!PK.live())});});   // いっせいの時は、本体は4鍵まで
+  hs.forEach(([d,o,i],j)=>{const k=PK.keyOf(d);PK.note(k,S.t,N(d),{at:at+o+(hs.length>6?j*14:0),vel:v,color:col(d),strike:j<4&&(d<8&&!((i+d)&1)||!PK.live())});});   // いっせいの時は、本体は4鍵まで
   if(a%T===0&&a&&!own&&live.some(v=>v)){[0,4,7].forEach((s,j)=>PK.sound('glass',74+s,{at:at+j*80,vel:.22}));}
 });
 const MARK=[[0,1600,'All sixteen, together.'],[3500,1500,'Now they slip apart, the short ones first.'],[T/4,700,'A quarter of the way. <b>Four</b> groups.'],[T/3,700,'<b>Three</b> groups.'],[T/2,1000,'Halfway. <b>Two</b> groups, taking turns.'],[T*2/3,700,'<b>Three</b> groups again.'],[T*3/4,700,'<b>Four</b> groups again.'],[T-2600,2000,'Here they come…']];
@@ -45,7 +45,7 @@ function grab(k){gr[k]=1;dnT[k]=performance.now();PK.sound('wood',56,{vel:.1});}
 function letGo(k){if(!gr[k])return;gr[k]=0;const now=performance.now(),d=PK.degOf(k);if(!on){if(!gr.some(v=>v)){live[k]=1;start();}return;}
   if(now-dnT[k]<230){touch(k);return;}live[k]=1;if(now-relAt>140)relAt=now;off[d]=Math.max(1,relAt-t0);own=true;PK.awake(true);PK.sound(S.t,N(d),{vel:.2});ui();}
 const rem=d=>{const f=off[d],P=per(d),x=performance.now()-t0-f;return x<0?-x:P-x%P;};      // 次に鐘へ着くまで (ms)
-function lift(k){if(gr[k])return 2;if(!on||!live[k])return 0;const d=PK.degOf(k);if(d>7)return 0;const r=rem(d);return r<360?3+(8-d)/10:0;}
+function lift(k){if(gr[k])return 2;if(!on||!live[k])return 0;const d=PK.degOf(k);if(d>7)return 0;const r=rem(d);return r<360?1+(8-d)/10:0;}
 PK.mount({title:'PENDULUM',palette:['e09a78','cf7f62','edb793','b9654e','4a1f1c'],ink:'3a1714',hint:'Let them go and listen to them drift apart.',
   foot:`<style>#left{font:700 40px/1 Arial,sans-serif;letter-spacing:-2px;font-variant-numeric:tabular-nums}</style>
   <div class="row"><div><div id="left"></div><div id="lb" style="font-size:11px;margin-top:4px"></div></div><button class="pill" id="go" style="background:#3a1714;color:#ffe9d6"></button></div>
