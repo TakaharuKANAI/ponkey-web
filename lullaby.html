@@ -23,15 +23,18 @@
 //   鍵は打たない (カチカチ鳴るため)。光はごく弱い暖色だけ。画面にも青い光を使わない。
 //   本体: どれかの鍵を1秒押し続けると始まる。いま欠けていく月の鍵と、その左右反対の鍵が、12拍に1回だけゆっくり息をする (4拍浮いて、8拍休む)。
 //     手をのせて、浮く間に息を吸い、下がったら吐く。大人と子どもで片方ずつ。押さえると手のひらを押し返し、旋律にやわらかい音がそう。
+//     5分触らないと鍵は休む (安全の決まり)。3分半から1本ずつ・間をあけて静かに終わり、あとは光だけが息を続ける。終わった時に押さえていた手は、いったん全部離すまで次を始めない。
 //     月が欠けるにつれて息のある鍵が右下から左上へ移り、のこり時間が分かる。のこり4割で1本だけ、のこり1割からは動かない。Still を選ぶと光だけになる。
 const $=PK.$,db=PK.store('ponkey_lullaby_v01'),S=db.get({min:10,snd:'box',br:1});S.br=S.br===0?0:1;if(![5,10,20].includes(+S.min))S.min=10;if(!['box','hush','both'].includes(S.snd))S.snd='box';
 const note=PK.scale(53,[0,2,4,7,9]);           // F のペンタトニック
 let on=false,t0=0,stars=[],wl=null,phrase=[],bar=0;
 const prog=()=>on?PK.clamp((performance.now()-t0)/60000/S.min,0,1):0;
 let bt=-1,hd={},warm=0,lastB=-1,warmK=0;                        // bt = いまの拍、hd = 押している手、warm = 息に合わせて押さえた回数
-const nowK=()=>PK.clamp(15-Math.floor(prog()*16),0,15),pairK=()=>nowK()^3,breathe=()=>on&&S.br&&prog()<.9&&bt>=0&&bt%12<4;
-function lift(k){if(!breathe())return 0;return k===nowK()||(prog()<.6&&k===pairK())?2:0;}
-setInterval(()=>{if(!on){const t=performance.now();for(const s in hd)if(t-hd[s].t>1000){hd={};begin();break;}}},100);
+const nowK=()=>PK.clamp(15-Math.floor(prog()*16),0,15),pairK=()=>nowK()^3,any=()=>{for(let k=0;k<16;k++)if(PK.isHeld(k))return true;return false;};
+// 息の回数: 終わりが近い時と、触らずに3分半すぎた時は、1本だけ・1回おきにして、静かに止まる (5分触らないと鍵を休ませるのは土台の決まり。その前に自分で終える)
+let lastT=0,wait=false;const idle=()=>(performance.now()-lastT)/1000,late=()=>prog()>.75||idle()>210,air=()=>on&&prog()<.9&&bt>=0&&bt%12<4,breathe=()=>air()&&S.br&&idle()<(bt%12?298:285)&&!(late()&&(bt/12|0)%2);
+function lift(k){if(!breathe())return 0;return k===nowK()||(prog()<.6&&!late()&&k===pairK())?2:0;}
+setInterval(()=>{if(wait&&!any())wait=false;if(!on&&!wait){const t=performance.now();for(const s in hd)if(t-hd[s].t>1000){hd={};begin();break;}}},100);
 const vol=()=>.85*Math.pow(1-prog(),.8)+.02;
 PK.mount({title:'LULLABY',palette:['1b1622','3b2430','2a1c2c','41291f','0d0a10'],ink:'f0d9b8',
   hint:'It slows, softens and darkens, then ends by itself. Keep the volume low.',
@@ -39,10 +42,10 @@ PK.mount({title:'LULLABY',palette:['1b1622','3b2430','2a1c2c','41291f','0d0a10']
   <div class="row"><div class="seg" id="br" style="display:none" role="group" aria-label="PONKEY keys"><button data-v="1">Keys breathe</button><button data-v="0">Still</button></div><span id="left"></span><button class="pill" id="go" style="color:#1b1622">Begin</button></div>`,
   pony:'<b>Hold any key</b> to begin. Rest your hands: breathe in as the keys rise.',lift,
   up(k,src){delete hd[src];},
-  down(k,src){if(src[0]==='d'){hd[src]={t:performance.now()};if(breathe()&&(k===nowK()||k===pairK())){const c=Math.floor(bt/12);if(c===lastB&&warmK&(1<<k))return;if(c!==lastB){lastB=c;warmK=0;}warmK|=1<<k;warm++;PK.sound('soft',note([0,2,4][warm%3]),{vel:.22*vol(),dur:2.2});stars.push(1);PK.g[1]=Math.min(1,PK.g[1]+.08);PK.hit(k,[255,170,90],{strike:false,glow:.5});return;}}
+  down(k,src){lastT=performance.now();if(src[0]==='d'){if(!on&&wait)return;hd[src]={t:performance.now()};if(breathe()&&(k===nowK()||k===pairK())){const c=Math.floor(bt/12);if(c===lastB&&warmK&(1<<k))return;if(c!==lastB){lastB=c;warmK=0;}warmK|=1<<k;warm++;PK.sound('soft',note([0,2,4][warm%3]),{vel:.22*vol(),dur:2.2});stars.push(1);PK.g[1]=Math.min(1,PK.g[1]+.08);PK.hit(k,[255,170,90],{strike:false,glow:.5});return;}}
     PK.note(k,'box',note(PK.degOf(k)),{vel:.45*(on?vol():.8),color:[255,190,110],strike:false,glow:.8});stars.push(Math.random());PK.g[1]=Math.min(1,PK.g[1]+.08);},
   stop(){hd={};end();},
-  led:k=>{if(done)return null;const l=moon(k);if(breathe()&&lift(k))return[90,46,12].map(v=>v*(1-prog()*.6));return on||l?[26*l,12*l,3*l].map(v=>v*(on?1-prog()*.6:.5)):null;}});
+  led:k=>{if(done)return null;const l=moon(k);if(air()&&(k===nowK()||(prog()<.6&&k===pairK())))return[90,46,12].map(v=>v*(1-prog()*.6));return on||l?[26*l,12*l,3*l].map(v=>v*(on?1-prog()*.6:.5)):null;}});
 const moon=k=>on?PK.clamp(16-prog()*16-k,0,1):1;                 // 月 k の満ち欠け (左上から消える順は逆 = 右下から)
 // 節: 4小節の問いと答え。3拍子。問いは上がって止まり、答えは主音へ帰る。3回に1回だけ新しくする → 覚えて安心する
 function compose(){const s=[4,5,7,2][Math.random()*4|0],a=[s,s+(Math.random()<.5?1:2),s+1],b=[s+2,null,s+(Math.random()<.5?3:1)];return[a,b,[s+1,null,s],[s-1,null,null],a,b,[s+1,s,s-1],[5,null,null]];}
@@ -59,9 +62,9 @@ const clk=PK.clock(next,(n,at)=>{
   if(S.snd!=='box'&&n%6===0)PK.sound('hush',0,{at,vel:.9*v,dur:next()*5.6/1000});
 });
 const HINT='It slows, softens and darkens, then ends by itself. Keep the volume low.';
-async function begin(){PK.audio();on=true;done=false;PK.hint(HINT);t0=performance.now();bt=lastB=-1;warm=warmK=0;phrase=[];clk.start(200);ui();lock();}
+async function begin(){PK.audio();on=true;done=false;PK.hint(PK.live()?(S.br?'Breathe with the rising keys. After five quiet minutes <b>the keys rest</b>, and the light breathes on.':'Breathe with the light. The keys stay still.'):HINT);lastT=performance.now();t0=performance.now();bt=lastB=-1;warm=warmK=0;phrase=[];clk.start(200);ui();lock();}
 async function lock(){try{const w=await navigator.wakeLock.request('screen');if(on)wl=w;else w.release();}catch(_){}}
-function end(natural){on=false;clk.stop();ui();if(wl){wl.release().catch(()=>{});wl=null;}if(natural){done=true;PK.hint('Good night.');}else{done=false;PK.hint('It slows, softens and darkens, then ends by itself. Keep the volume low.');}}
+function end(natural){on=false;hd={};wait=any();clk.stop();ui();if(wl){wl.release().catch(()=>{});wl=null;}if(natural){done=true;PK.hint('Good night.');}else{done=false;PK.hint('It slows, softens and darkens, then ends by itself. Keep the volume low.');}}
 let done=false;
 document.addEventListener('visibilitychange',()=>{if(on&&!document.hidden&&(!wl||wl.released))lock();});
 function ui(){$('go').textContent=on?'Stop':'Begin';}

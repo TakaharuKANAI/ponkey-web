@@ -50,7 +50,7 @@ PK.mount({title:'LOOM',palette:['efe4d2','e6d3b8','dfe2d6','f0dcc8','2b2230'],hi
   pony:'Threads <b>rise</b> before the shuttle comes. Tap to change the weave, hold to pull one.',lift,
   up(k,src){const h=hd[src];if(!h)return;delete hd[src];if(performance.now()-h.t>HOLD){S.d[k]=h.b;db.set(S);name();}},
   down(k,src){if(src[0]==='d')hd[src]={t:performance.now(),b:S.d[k]};S.d[k]^=1;db.set(S);name();const c=k&3;if(S.d[k])PK.note(k,'pluck',CH[0][c]+((k>>2)===2?12:0),{vel:.6,color:YARN[S.c][0]});else PK.sound('wood',70,{vel:.3});if(!clk.on)go();},
-  stop(){for(const s in hd)delete hd[s];halt();},led:k=>pulled(k)?[240,230,200]:S.d[k]?YARN[S.c][0].map(v=>v*.13):YARN[S.c][1].map(v=>v*.06)});
+  stop(){for(const s in hd){const h=hd[s];if(performance.now()-h.t>HOLD)S.d[+s.slice(1)]=h.b;delete hd[s];}db.set(S);name();halt();},led:k=>pulled(k)?[240,230,200]:S.d[k]?YARN[S.c][0].map(v=>v*.13):YARN[S.c][1].map(v=>v*.06)});
 function go(){PK.audio();clk.start(80);$('go').textContent='Rest';PK.listen(true);}
 function halt(){clk.stop();PK.cut();PK.listen(false);$('go').textContent='Weave';}
 $('go').onclick=()=>clk.on?halt():go();

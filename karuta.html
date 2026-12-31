@@ -22,7 +22,7 @@
 // KARUTA — 曲のかるた。だれでも知っている曲の出だしが流れるので、その札を取る。早いほど高得点、お手つきは減点。
 //   1人は10枚を取り切る。2人は同じ6枚が左右にあり、自分の側の札を先に取った方の勝ち。曲はどれも作者の権利が切れたもの。
 //   本体: 札が1枚ずつ、画面と同じ向きの鍵に入る (札の色に光る)。始まる前は、鍵を押すとその札の曲の頭が鳴るので、場所を耳と手で覚える。浮いて待つ一番下の鍵で始める。
-//   曲が進んでも誰も取らないと、候補の札が4枚・2枚・1枚と浮いて残る。取ると、その鍵が打たれる。お手つきは、その鍵が浮いて震える (その間は取れない)。
+//   曲が1秒鳴ると候補の札が4枚浮き、2秒で2枚、3秒で1枚に減る。聞き分けて早く取るほど点が高く、場所を忘れても浮きに応えれば取れる。取ると、その鍵が打たれる。お手つきは、その鍵が浮いて震える (その間は取れない)。
 const $=PK.$,db=PK.store('ponkey_karuta_v01'),S=db.get({m:'1',best:0});if(!['1','2'].includes(S.m))S.m='1';if(!Number.isFinite(S.best)||S.best<0)S.best=0;
 const W=390,H=560,CW=76,CHH=102,PC=['#e2493b','#2f6fb0'];
 // [札の名, 地色, 根音, 拍の長さms, [半音, 拍]...]
@@ -44,7 +44,7 @@ let qkT=0;const quake=(ms,hz)=>{const n=performance.now();if(n-qkT<180)return;qk
 let pk1=null,noK=[-1,-1];      // pk1 = 始まる前に聞いている札
 function peek(k){const c=cs.find(c=>c.k===k);if(!c)return;PK.cut();const s=SONG[c.s],q=s[4],now=performance.now();let u=30;pk1={k,t:now+2200};for(let i=0;i<q.length&&u<2100;i+=2){PK.note(i?null:k,'mallet',s[2]+q[i],{at:now+u,vel:.45,color:PK.rgb(s[1])});u+=q[i+1]*s[3];}}
 // 取られないまま曲が進むと、候補が浮いて残る: 4枚 → 2枚 → 1枚 (2人の時は両側に同じだけ)
-function cand(k){const c=cs.find(c=>c.k===k);if(!c||cur<0||heard<2.6)return 0;if(c.s===cur)return 1;const n=(heard<4.8?4:heard<7?2:1)/(two()?2:1);if(n<=1)return 0;const o=cs.filter(q=>q.p===c.p&&q.s!==cur).sort((a,b)=>(a.s*7+cur*5)%12-(b.s*7+cur*5)%12);return o.indexOf(c)<n-1?1:0;}
+function cand(k){const c=cs.find(c=>c.k===k);if(!c||cur<0||heard<1)return 0;if(c.s===cur)return 1;const n=(heard<2?4:heard<3?2:1)/(two()?2:1);if(n<=1)return 0;const o=cs.filter(q=>q.p===c.p&&q.s!==cur).sort((a,b)=>(a.s*7+cur*5)%12-(b.s*7+cur*5)%12);return o.indexOf(c)<n-1?1:0;}
 function lift(k){if(st==='ready'&&cs.length)return k===(two()?14:13)&&!pk1?1:0;if(st!=='play')return 0;for(const p of[0,1])if(lock[p]>0&&noK[p]===k)return 4;return lock[0]>0||lock[1]>0?0:cand(k);}
 const two=()=>S.m==='2',shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
 function deal(){
