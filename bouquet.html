@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>BOUQUET</title>
+<meta name="theme-color" content="#cfe2ea">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BOUQUET">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// BOUQUET — 弾いた曲が花束になる。1音で1輪、同じ鍵をくり返すほど大きく咲く。ひとことを添えて、リンクで贈れる。
+//   曲もことばも、リンクの # の後ろに入っているだけで、どこにも送られない。形式: #1.<音: 2文字ずつ>.<ことば>
+//   1音 = 12ビット (鍵4 + 前の音からの間8, 20ms きざみ) を base64url の2文字に。**この形式を変えると、贈ったリンクが開けなくなる。**
+const $=PK.$,db=PK.store('ponkey_bouquet_v01'),MAX=64,B='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const N=PK.scale(53,[0,2,4,7,9]),COL=[[255,120,130],[255,176,92],[250,222,110],[240,150,200],[176,140,240]];
+const enc=(n,s)=>'1.'+n.map(([k,d])=>{const v=k<<8|d;return B[v>>6]+B[v&63];}).join('')+'.'+encodeURIComponent(s.replace(/[\ud800-\udfff]/gu,''));      // 途中で切れた絵文字は落とす
+function dec(h){const m=/^1\.([\w-]*)\.(.*)$/.exec(h);if(!m||m[1].length%2||m[1].length>MAX*2)return null;const n=[];for(let i=0;i<m[1].length;i+=2){const v=B.indexOf(m[1][i])<<6|B.indexOf(m[1][i+1]);n.push([v>>8,v&255]);}let s='';try{s=decodeURIComponent(m[2]).slice(0,60);}catch(_){}return n.length?{n,s}:null;}
+const AULD=[[3,0],[5,1],[5,1.5],[5,.5],[7,1],[6,1],[5,1.5],[6,.5],[7,1],[5,1],[5,1.5],[7,.5],[8,1],[9,1]].map(([d,b])=>[PK.keyOf(d),Math.round(b*21)]);        // Auld Lang Syne (スコットランド民謡) の出だし
+let notes=[],text='',gift=null,last=0,gen=0,playing=false;const cnt=new Int32Array(16),size=new Float32Array(16),pop=new Float32Array(16);
+{const d=dec(location.hash.slice(1));if(d)gift=d;else{const s=dec(String(db.get({h:''}).h));if(s){notes=s.n;text=s.s;notes.forEach(([k])=>cnt[k]++);}}}
+const save=()=>db.set({h:enc(notes,text)});
+function bloom(k,at){PK.note(k,'box',N(PK.degOf(k))+12,{at,vel:.8,color:COL[PK.degOf(k)%5]});PK.sound('soft',N(PK.degOf(k)),{at,vel:.22,dur:.5});const g=gen,f=()=>{if(g!==gen)return;cnt[k]++;pop[k]=1;};const w=(at||0)-performance.now();w>4?setTimeout(f,w):f();}
+function press(k){
+  if(gift){if(!playing)PK.note(k,'box',N(PK.degOf(k))+12,{vel:.5,color:COL[PK.degOf(k)%5]});return;}
+  if(playing)halt();
+  if(notes.length>=MAX){PK.hint('The bouquet is full. Send it to someone.');return;}
+  const t=performance.now(),d=notes.length?Math.max(0,Math.min(125,Math.round((t-last)/20))):0;last=t;notes.push([k,d]);bloom(k);save();
+  if(notes.length===1)PK.hint('Keep playing. Every note is a flower.');ui();
+}
+function play(list,after){
+  PK.audio();PK.awake(true);gen++;const g=gen;playing=true;cnt.fill(0);const t0=performance.now()+500;let t=0;
+  list.forEach(([k,d],i)=>{if(i)t+=d*20;const at=t0+t;setTimeout(()=>{if(g===gen)bloom(k,at);},Math.max(0,at-performance.now()-60));});
+  setTimeout(()=>{if(g!==gen)return;[0,2,4,7,9].forEach((s,i)=>PK.sound('glass',N(5+i)+12,{at:performance.now()+i*80,vel:.2}));PK.awake(false);playing=false;after&&after();ui();},500+t+900);ui();
+}
+function halt(){gen++;playing=false;PK.awake(false);PK.cut();const l=gift?gift.n:notes;cnt.fill(0);l.forEach(([k])=>cnt[k]++);ui();}
+const own=()=>{halt();gift=null;history.replaceState(null,'',location.pathname+location.search);cnt.fill(0);notes=[];text='';const s=dec(String(db.get({h:''}).h));if(s){notes=s.n;text=s.s;notes.forEach(([k])=>cnt[k]++);}$('say').value=text;PK.hint('Play something. Every note becomes a flower.');ui();};
+PK.mount({title:'BOUQUET',palette:['cfe2ea','bcd4e2','e6eef0','f2dcd8','2a3550'],ink:'24304a',hint:'Play something. Every note becomes a flower.',
+  foot:`<style>@media (max-height:660px) and (orientation:portrait){.foot{margin:auto -26px -30px;padding:22px 26px 30px;background:linear-gradient(#d8e2e800,#d8e2e8f2 20px)}}#say{width:100%;height:40px;border:0;border-bottom:2px solid #24304a;background:none;font-size:16px;font-family:var(--mono);border-radius:0;outline-offset:4px}#say::placeholder{color:#24304a;opacity:.62}</style>
+  <div id="mine"><input id="say" maxlength="60" placeholder="Write a line to go with it" aria-label="Message" autocomplete="off"><div class="row" style="margin-top:10px"><div style="display:flex;gap:18px"><button class="txt" id="again">Play</button><button class="txt" id="clr">Start over</button><button class="txt" id="ex">Example</button></div><button class="pill" id="send" style="background:#24304a;color:#fff">Send</button></div></div>
+  <div class="row" id="theirs"><button class="txt" id="own">Make your own</button><button class="pill" id="open" style="background:#24304a;color:#fff"></button></div>`,
+  down:press,stop(){halt();},led:k=>cnt[k]?COL[PK.degOf(k)%5].map(v=>v/7|0):[2,7,3]});
+$('say').value=text;$('say').oninput=()=>{text=$('say').value;save();};
+$('again').onclick=()=>playing?halt():play(notes);
+$('clr').onclick=()=>{halt();notes=[];cnt.fill(0);save();PK.hint('Play something. Every note becomes a flower.');ui();};
+$('ex').onclick=()=>{halt();notes=AULD.map(n=>n.slice());save();PK.hint('Auld Lang Syne, for the new year. Add a line and send it.');play(notes);};
+$('send').onclick=async()=>{const url=location.origin+location.pathname+'#'+enc(notes,text);
+  if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:'A bouquet for you',url});}catch(_){}return;}
+  try{await navigator.clipboard.writeText(url);PK.msg('Link copied. Paste it to someone.');}catch(_){PK.msg('Could not copy the link.');}};
+$('open').onclick=()=>{if(playing){halt();return;}opened=true;card();play(gift.n,card);};$('own').onclick=()=>own();
+let opened=false;
+function card(){const e=document.createElement('b');e.textContent=gift.s||'For you.';PK.hint(e.outerHTML);}                     // 贈られたことばは必ず textContent を通す
+addEventListener('hashchange',()=>{const d=dec(location.hash.slice(1));if(!d)return;halt();gift=d;opened=false;wrap();});
+function wrap(){cnt.fill(0);PK.hint('Someone sent you flowers.');ui();}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)halt();});
+function ui(){$('mine').hidden=!!gift;$('theirs').hidden=!gift;$('open').textContent=playing?'Stop':opened?'Play again':'Open';$('again').textContent=playing?'Stop':'Play';const n=notes.length;$('again').hidden=$('clr').hidden=!n;$('ex').hidden=!!n;$('send').disabled=!n;$('send').style.opacity=n?1:.35;}
+PK.fall=.35;
+PK.art(`
+// X = (咲きぐあい 0-1.4, はずみ, 色の番号 0-4, 高さの番号 0-15)
+vec3 pal(float i){return i<.5?vec3(.93,.36,.42):i<1.5?vec3(.98,.60,.30):i<2.5?vec3(.98,.83,.38):i<3.5?vec3(.90,.50,.72):vec3(.60,.46,.86);}
+vec3 paint(vec2 uv,vec2 p){
+ vec3 col=mix(C[0],C[1],.5+.5*vn(p*.5));col=mix(col,C[2],.7*exp(-dot(p-vec2(1.,.6),p-vec2(1.,.6))*.10));col=mix(col,C[3],.55*smoothstep(3.6,7.5,p.y));col*=.97+.05*vn(p*34.);
+ // 茎: 1点で束ねる
+ vec2 tie=vec2(2.,5.02);
+ for(int i=0;i<16;i++){vec2 c=cell(i);float t=clamp((p.y-c.y)/(tie.y-c.y),0.,1.);float s=t*t*(3.-2.*t);float off=(c.x-2.)*.10;float x=mix(c.x,tie.x+off,s);if(p.y>tie.y)x=tie.x+off-(p.y-tie.y)*(c.x-2.)*.34;
+  float d=abs(p.x-x)/(1.+abs(c.x-2.)*.55*(1.-abs(2.*t-1.)));float g=step(c.y,p.y)*smoothstep(6.05+.1*hash(c),5.98+.1*hash(c),p.y);vec3 sc=mix(vec3(.30,.50,.30),vec3(.46,.66,.38),hash(c+2.));sc*=.8+.4*smoothstep(.02,-.02,p.x-x);col=mix(col,sc,g*smoothstep(.028,.014,d));
+  // 葉
+  float ly=c.y+.42+.12*hash(c+5.);vec2 l=p-vec2(mix(c.x,tie.x+off,.0+smoothstep(0.,1.,clamp((ly-c.y)/(tie.y-c.y),0.,1.))),ly);float sd=hash(c+7.)<.5?-1.:1.;l=rot(sd*.65)*(l-vec2(sd*.13,-.05));float ld=length(l*vec2(1.,2.6))-.16;col=mix(col,sc*(1.05+.35*smoothstep(-.03,.03,l.y)),smoothstep(.012,-.012,ld));}
+ // リボン
+ vec2 r=p-tie;float rb=rbox(r*vec2(.62,1.7),.13,.05);
+ for(int j=0;j<2;j++){float s=j==0?-1.:1.;vec2 b=rot(s*.42)*(r-vec2(s*.30,-.03));float lp=length(b*vec2(1.,1.75))-.24;float inn=length(b*vec2(1.,1.9)-vec2(s*.03,0.))-.12;col=mix(col,vec3(.90,.33,.38)*(.86+.25*smoothstep(.1,-.12,b.y)),smoothstep(.010,-.010,lp));col=mix(col,vec3(.66,.18,.25),smoothstep(.010,-.010,inn));
+  vec2 k=rot(-s*.38)*(r-vec2(s*.16,.38));float tl=max(abs(k.x)-.075,abs(k.y)-.32+.09*step(0.,k.y)*(1.-abs(k.x)/.075));col=mix(col,vec3(.84,.27,.33)*(.95+.2*k.y),smoothstep(.010,-.010,tl));}
+ col=mix(col,vec3(.96,.42,.45),smoothstep(.010,-.010,rb));
+ // 花
+ for(int i=0;i<16;i++){vec4 x=X[i];vec2 q=p-cell(i);if(dot(q,q)>.62)continue;float fi=float(i),d=length(q),e=E[i].w;
+  float bu=length(q*vec2(1.25,1.))-.105*(1.-.5*min(x.x,1.));col=mix(col,mix(vec3(.62,.78,.46),vec3(.34,.54,.30),smoothstep(-.1,.1,q.y+q.x*.4)),smoothstep(.010,-.010,bu));
+  col=mix(col,pal(x.z)*1.02,smoothstep(.012,-.012,length((q+vec2(0.,.055))*vec2(1.3,1.))-.052)*(1.-min(x.x*3.,1.)));   // つぼみの先の色
+  if(x.x<.02)continue;float S=(.35+.10*max(x.x-1.,0.)*2.)*min(x.x,1.)*(1.+.16*x.y);
+  col*=1.-.20*smoothstep(S*1.25,S*.5,length(q-vec2(.03,.07)))*min(x.x,1.);
+  float ty=mod(x.w,4.),n=ty<.5?8.:ty<1.5?5.:ty<2.5?12.:6.;vec3 pc=pal(x.z);
+  for(int j=0;j<3;j++){float fj=float(j),a=atan(q.y,q.x)+fi*.9+fj*3.1416/n+.05*sin(T*.7+fi)+(1.-min(x.x,1.))*1.5,sc=S*(1.-.25*fj);
+   float w=abs(cos(a*n*.5));float rr=ty<.5?sc*(.60+.40*pow(w,.55)):ty<1.5?sc*(.74+.26*sqrt(w)):ty<2.5?sc*(.52+.48*pow(w,.8)):sc*(.68+.32*w*w);
+   float f=d-rr;vec3 cc=pc*(.80+.16*fj)+.16*smoothstep(0.,1.,d/sc)*vec3(1.,.9,.86);cc*=1.-.16*pow(1.-w,3.);cc=mix(cc,vec3(1.,.98,.92),ty>1.5&&ty<2.5?.45:0.);cc*=1.-.18*smoothstep(-.05,0.,f);
+   col=mix(col,cc,smoothstep(.010,-.010,f));}
+  float ce=d-S*.24;vec3 cy=mix(vec3(.99,.84,.36),vec3(.80,.50,.16),smoothstep(-.02,.05,q.y+q.x*.5));cy*=.86+.28*vn(q*60.);col=mix(col,cy,smoothstep(.010,-.010,ce));
+  col+=vec3(1.,.95,.85)*e*.30*exp(-d*4.5);}
+ return col;
+}`,dt=>{for(let k=0;k<16;k++){const c=cnt[k],w=c?1+Math.min(c-1,5)*.08:0;size[k]=PK.ease(size[k],w,dt,.16,.20);pop[k]*=Math.exp(-dt*5);PK.x[k*4]=size[k];PK.x[k*4+1]=pop[k];PK.x[k*4+2]=PK.degOf(k)%5;PK.x[k*4+3]=(PK.degOf(k)*3+(PK.degOf(k)>>2))%16;}});
+if(gift)wrap();else ui();
+</script>
+</body>
+</html>
