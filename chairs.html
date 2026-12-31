@@ -21,28 +21,30 @@
 <script>
 // CHAIRS — いす取りゲーム。画面 (本体なら 16鍵) の4つの角が1人ずつの場所。音楽が止まったら自分の角を押す。いちばん遅い人が抜ける。
 //   1〜4人。はじめに自分の角を触って参加し、まん中を触ると始まる。いない角はコンピューターが座る。先に3つ星を取った人の勝ち。
-//   だまし: 曲は時々、旋律だけ消えて太鼓が残る (まだ止まっていない)。鳴っている間に押すと転んで、止まってから0.7秒は座れない。
+//   だまし: 曲は時々、旋律だけ消えて太鼓が残る (まだ止まっていない)。鳴っている間に押すと転んで、止まってから0.7秒は座れない (連打するほど長くなる)。
 const $=PK.$,W=390,H=560,CX=195,CY=280,now=()=>performance.now(),R=Math.random,TAU=6.2832,GOAL=3;
 const COL=['#ff7a5a','#ffcf4a','#5ad0b0','#7a9cff'],NM=['Red','Yellow','Green','Blue'],POS=[[88,92],[302,92],[88,468],[302,468]];
 let st='lobby',P=[],chairs=[],t=0,fx=[],stopAt=0,dur=0,beat=0,q=0,bpm=130,mel=[],drop=0,wait=0,round=0,ang=0,out=null,idle=0,wins=0,lv=0,key=60,lt=now(),champ=null,first=1;
-function lobby(keepH){PK.cut();PK.listen(false);const h=keepH?P.map(p=>p.hu):[0,0,0,0];P=COL.map((c,i)=>({i,c,hu:h[i],star:0,in:1,seat:-1,pen:0,g:0,x:CX+Math.cos(i*TAU/4+.785)*98,y:CY+Math.sin(i*TAU/4+.785)*98,fall:0,rt:0}));st='lobby';chairs=[];fx=[];champ=null;idle=0;PK.hint('Everyone touches <b>their own corner</b>. Then touch the middle.');ui();}
+function lobby(keepH){PK.cut();PK.listen(false);const h=keepH?P.map(p=>p.hu):[0,0,0,0];P=COL.map((c,i)=>({i,c,hu:h[i],star:0,in:1,seat:-1,pen:0,g:0,x:CX+Math.cos(i*TAU/4+.785)*98,y:CY+Math.sin(i*TAU/4+.785)*98,fall:0,rt:0,jt:now()}));st='lobby';chairs=[];fx=[];champ=null;idle=0;PK.hint('Everyone touches <b>their own corner</b>. Then touch the middle.');ui();}
 const alive=()=>P.filter(p=>p.in);
 function start(){for(const p of P){p.in=1;p.star=0;}wins=0;set();}
+// 途中で止められたら、星はそのままで、その回だけやり直す
+function hold(){PK.cut();PK.listen(false);if(st==='dance'||st==='grab'){st='hold';PK.hint('Paused. Touch to go on.');}}
 function set(){for(const p of P)p.in=1;round=0;next();}
 function next(){
   const A=alive();round++;for(const p of A){p.seat=-1;p.pen=0;p.fall=0;p.rt=0;}out=null;const m=A.length-1;chairs=Array.from({length:m},(_,i)=>({x:CX+(m>1?Math.cos(i*TAU/m-1.571)*38:0),y:CY+(m>1?Math.sin(i*TAU/m-1.571)*32:0),by:-1}));
   bpm=122+round*10+R()*26;key=[57,60,62,59][R()*4|0];const S=[0,2,4,7,9,12,14,16];let k=3;mel=Array.from({length:16},(_,i)=>{k=PK.clamp(k+(R()*5|0)-2,0,7);return i%2&&R()<.38?null:S[k];});for(let i=8;i<13;i++)mel[i]=mel[i-8];
   dur=3.2+R()*R()*9+R()*2;drop=dur>5.5&&R()<.65?2.2+R()*(dur-4.5):0;beat=0;q=-1;st='dance';t=0;PK.listen(true);lt=now();PK.hint(first?'When the music <b>stops</b>, touch your corner. Not before.':'');ui();}
-function press(o){lt=now();
-  let i;if(o.x==null){if(o.k==null)i=o.id==='space'?-1:-2;else i=((o.k&3)>1?1:0)+((o.k>>2)>1?2:0);}else i=Math.hypot(o.x-CX,o.y-CY)<(st==='lobby'||st==='final'?70:0)?-1:(o.x>CX?1:0)+(o.y>CY?2:0);
-  if(i===-2)return;if(st==='final'){if(t>1.6)lobby(1);return;}
+function press(o){lt=now();if(st==='hold'){round--;next();return;}
+  let i;if(o.x==null){if(o.id==='space')i=st==='lobby'&&!P.some(p=>p.hu)?0:-1;else i=((o.k&3)>1?1:0)+((o.k>>2)>1?2:0);}else i=Math.hypot(o.x-CX,o.y-CY)<(st==='lobby'||st==='final'?70:st==='dance'&&t<1?45:0)?-1:(o.x>CX?1:0)+(o.y>CY?2:0);
+  if(i===-1&&o.x!=null&&st==='dance')return;if(st==='final'){if(t>1.6)lobby(1);return;}
   if(st==='lobby'){if(i===-1){if(!P.some(p=>p.hu)){PK.hint('Touch <b>your corner</b> first.');PK.sound('buzz',50,{vel:.08});return;}start();return;}const p=P[i];
     if(p.hu&&o.x==null&&o.k!=null&&now()-p.jt>600){start();return;}      // 本体だけの時: もう一度押すと始まる
-    p.hu=p.hu&&o.x!=null?0:1;p.jt=now();p.g=1;PK.note(o.k!=null?o.k:[0,3,12,15][i],'mallet',[72,76,67,79][i],{vel:.3,color:PK.rgb(p.c)});const c=P.filter(p=>p.hu).length;PK.hint(c?'<b>'+c+(c===1?' player':' players')+'.</b> Touch the <b>middle</b> to start.':'Everyone touches <b>their own corner</b>. Then touch the middle.');ui();return;}
+    p.hu=p.hu&&o.x!=null?0:1;p.jt=now();p.g=1;PK.note(o.k!=null?o.k:[0,3,12,15][i],'mallet',[72,76,67,79][i],{vel:.3,color:PK.rgb(p.c)});const c=P.filter(p=>p.hu).length;PK.hint(c?'<b>'+c+(c===1?' player':' players')+'.</b> '+(o.x==null?'Press <b>again</b> to start.':'Touch the <b>middle</b> to start.'):'Everyone touches <b>their own corner</b>. Then touch the middle.');ui();return;}
   const p=P[i<0?P.findIndex(p=>p.hu):i];if(!p||!p.hu||!p.in)return;act(p);}
 function act(p){
-  if(p.seat>=0)return;if(st==='dance'){p.pen=1;p.fall=1;p.g=1;PK.sound('buzz',46,{vel:.14});PK.sound('box',40,{vel:.2});fx.push({x:p.x,y:p.y-34,l:1,s:'too early'});return;}
-  if(st!=='grab')return;const e=(now()-stopAt)/1000;if(p.pen&&e<.7){PK.sound('buzz',50,{vel:.06});return;}sit(p,e);}
+  if(p.seat>=0)return;if(st==='dance'){p.pen=Math.min(8,p.pen+1);p.fall=1;p.g=1;PK.sound('buzz',46,{vel:.14});PK.sound('box',40,{vel:.2});fx.push({x:p.x,y:p.y-34,l:1,s:'too early'});return;}
+  if(st!=='grab')return;const e=(now()-stopAt)/1000;if(p.pen&&e<.55+p.pen*.15){PK.sound('buzz',50,{vel:.06});return;}sit(p,e);}
 function sit(p,e){const c=chairs.map((c,i)=>[c,i]).filter(([c])=>c.by<0).sort((a,b)=>Math.hypot(a[0].x-p.x,a[0].y-p.y)-Math.hypot(b[0].x-p.x,b[0].y-p.y))[0];if(!c)return;c[0].by=p.i;p.seat=c[1];p.time=e;p.g=1;PK.note([0,3,12,15][p.i],'mallet',[72,76,67,79][p.i],{vel:.32,color:PK.rgb(p.c)});if(p.hu)idle=0;
   if(chairs.every(c=>c.by>=0))judge();}
 function judge(){st='judge';wait=1.7;const L=alive().filter(p=>p.seat<0);if(chairs.every(c=>c.by<0)){PK.hint('Nobody sat down. <b>Again.</b>');return;}
@@ -59,7 +61,7 @@ function step(dt){
     if(t>=dur){PK.cut();st='grab';stopAt=now();wait=4;for(const p of P)p.fk=0;const f=PK.clamp(wins*.04+lv*.04,-.3,.14);      // 勝つほど相手が速く、負けるほど遅い
       for(const p of alive())if(!p.hu)p.rt=(p.pen?.7:0)+.36-f+R()*(.34-f)+(R()<.12?.25:0);}
   }else if(st==='grab'){const e=(now()-stopAt)/1000;for(const p of alive().sort((a,b)=>a.rt-b.rt))if(st==='grab'&&!p.hu&&p.seat<0&&e>=p.rt)sit(p,e);wait-=dt;if(st==='grab'&&wait<=0){if(alive().some(p=>p.hu))idle++;judge();}}
-  else if(st==='judge'){wait-=dt;if(wait<=0){const A=alive();if(idle>=2){lobby(1);PK.hint('Resting. Touch the <b>middle</b> to play.');return;}if(A.length===1&&chairs.length===1&&A[0].seat>=0){if(A[0].hu)wins++;if(A[0].star>=GOAL)final(A[0]);else set();}
+  else if(st==='judge'){wait-=dt;if(wait<=0){const A=alive();if(idle>=2){lobby(1);PK.hint('Resting. Touch the <b>middle</b> to play.');return;}if(A.length===1&&A[0].seat>=0){if(A[0].hu)wins++;if(A[0].star>=GOAL)final(A[0]);else set();}
       else if(!A.some(p=>p.hu)&&P.some(p=>p.hu)){      // 人がみんな抜けたら、残りはコンピューターどうしで早送り
         const p=A[R()*A.length|0];p.star++;PK.hint('<b>'+NM[p.i]+'</b> takes the round.');ui();if(p.star>=GOAL)final(p);else set();}
       else next();}}
@@ -68,8 +70,8 @@ function step(dt){
   for(const p of P)if(!p.in||st==='final'&&p!==champ){const[x,y]=POS[p.i];p.x+=(x-p.x)*Math.min(1,dt*3);p.y+=(y+(p.i<2?14:-14)-p.y)*Math.min(1,dt*3);}}
 const G=PK.game({title:'CHAIRS',palette:['c8455a','ffe2c0','5a1a34','ffcf4a','fff2e0'],ink:'fff2e0',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc" style="font-size:22px"></span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Players</button></div>`,
-  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#a8324c');s.addColorStop(1,'#7a2342');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){lobby(1);},led:k=>{const p=P[((k&3)>1?1:0)+((k>>2)>1?2:0)];if(!p)return null;const c=PK.rgb(p.c);return st==='lobby'?c.map(v=>v*(p.hu?.4:.05)):st==='grab'?p.in&&p.seat<0?c.map(v=>v*.7):null:st==='final'?p===champ?c.map(v=>v*.6):null:p.in?c.map(v=>v*(.08+p.g*.5)):null;}});
-$('re').onclick=()=>lobby(1);document.addEventListener('visibilitychange',()=>{if(document.hidden&&st!=='lobby'){lobby(1);PK.hint('Stopped. Touch the <b>middle</b> to play.');}});
+  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#a8324c');s.addColorStop(1,'#7a2342');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){hold();},led:k=>{const p=P[((k&3)>1?1:0)+((k>>2)>1?2:0)];if(!p)return null;const c=PK.rgb(p.c);return st==='lobby'?c.map(v=>v*(p.hu?.4:.05)):st==='grab'?p.in&&p.seat<0?c.map(v=>v*(p.hu?.7:.06)):null:st==='final'?p===champ?c.map(v=>v*.6):null:p.in?c.map(v=>v*(.08+p.g*.5)):null;}});
+$('re').onclick=()=>lobby(1);document.addEventListener('visibilitychange',()=>{if(document.hidden)hold();});
 function ui(){$('sc').textContent=st==='lobby'?P.filter(p=>p.hu).length:'Round '+round;$('b').textContent=st==='lobby'?P.filter(p=>p.hu).length===1?'player':'players':'first to '+GOAL+' stars';}
 function star(g,x,y,r){g.beginPath();for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,q=i%2?r*.48:r;g.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q);}g.closePath();}
 function dude(g,p,x,y,s,time){

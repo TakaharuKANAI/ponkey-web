@@ -40,7 +40,7 @@ function hopTo(d){const q=B.filter(b=>!(b.cv>=0)),l=q.length?q:B,i=l.indexOf(nb)
 function press(o){lt=now();
   if(st==='won'){if(now()-wonT>1500){n++;S.at=n;db.set(S);make();}return;}
   if(st==='ready'){st='run';PK.listen(true);T=0;last=-1;takes++;ui();}
-  if(o.x==null&&o.k==null){hopTo(o.id==='left'?-1:1);return;}nb=null;
+  if(o.id==='left'||o.id==='right'){hopTo(o.id==='left'?-1:1);return;}nb=null;
   if(o.x!=null)tgt={x:o.x,y:o.y,id:o.id};else tgt=spot(o.k,o.id);held=o.x!=null?{...tgt}:{k:o.k,id:o.id};
 }
 function move(o){if(held&&held.id===o.id&&o.x!=null){held.x=o.x;held.y=o.y;}if(tgt&&tgt.id===o.id&&o.x!=null){tgt.x=o.x;tgt.y=o.y;}}

@@ -37,7 +37,7 @@ function voice(s,v=.24,quick){const K=KID[s.kid],b=pit(s);s.g=1;s.w=Math.max(s.w
 const keyOf=s=>PK.clamp(Math.round((s.x-50)/97),0,3)+4*PK.clamp(Math.round((s.y-110)/120),0,3);
 function press(o){lt=now();PK.listen(true);
   if(st==='all'){if(wt>1.5)next();return;}
-  let s=null,m=o.x!=null?62:1e9,x=o.x,y=o.y;if(o.x==null){if(o.k==null){const c=Z.filter(s=>!s.o);if(o.id==='space'){s=c[ci%Math.max(1,c.length)];}else{ci=(ci+(o.id==='left'?c.length-1:1))%Math.max(1,c.length);PK.sound('wood',60,{vel:.12});return;}}else{x=50+(o.k&3)*97;y=110+(o.k>>2)*120;}}
+  let s=null,m=o.x!=null?62:1e9,x=o.x,y=o.y;if(o.x==null){if(/^(space|left|right)$/.test(o.id)){const c=Z.filter(s=>!s.o);if(o.id==='space'){s=c[ci%Math.max(1,c.length)];}else{ci=(ci+(o.id==='left'?c.length-1:1))%Math.max(1,c.length);c[ci].w=Math.max(c[ci].w,.5);PK.sound('wood',60,{vel:.12});return;}}else{x=50+(o.k&3)*97;y=110+(o.k>>2)*120;}}
   if(!s)for(const q of Z){if(q.o&&o.x==null)continue;const d=Math.hypot(q.x-x,(q.y-y)*.9);if(d<m){m=d;s=q;}}
   if(!s){PK.sound('wood',66,{vel:.1});fx.push({x,y,l:.5,r:1});return;}
   if(s.o){if(s.kid!=null){s.pop=1;voice(s,.24,1);}else{s.pop=1;PK.sound('wood',72,{vel:.14});}return;}
