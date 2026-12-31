@@ -20,6 +20,8 @@
 <script>
 // LOOM — 鳴る織機。16鍵 = 織り図 (4本のたて糸 × 4段)。明るい鍵 = その段でたて糸が上に出る。
 //   杼 (ひ) が左右に行ったり来たりしながら、上がっているたて糸だけをはじいて鳴らす。
+//   本体: 次に杼が通る段の、上げた糸の鍵が先に浮き、はじかれた順に落ちる (＝見なくても次の音の場所が手で分かる)。
+//     軽く押す = 織り図を変える。押し続ける = 指で糸を引く: 引いている間は押し返し、その所だけ高い音 (上がっていない所なら新しい音) が鳴って震え、離すと元の織り図に戻る。
 //   だから奇数段は低→高、偶数段は高→低。鳴ったとおりの布が、うしろに1段ずつ織られていく。
 const $=PK.$,db=PK.store('ponkey_loom_v01');
 const PRE_={plain:[1,0,1,0, 0,1,0,1, 1,0,1,0, 0,1,0,1],twill:[1,1,0,0, 0,1,1,0, 0,0,1,1, 1,0,0,1],basket:[1,1,0,0, 1,1,0,0, 0,0,1,1, 0,0,1,1],satin:[1,0,0,0, 0,0,1,0, 0,1,0,0, 0,0,0,1],zigzag:[1,1,0,0, 0,1,1,0, 0,0,1,1, 0,1,1,0]};
@@ -29,19 +31,26 @@ S.c=String(PK.clamp(+S.c|0,0,3));
 // たて糸4本の音。4段で布の1くり返し、4くり返しで和音がひとまわり
 const CH=[[50,57,62,66],[47,54,59,62],[43,50,55,59],[45,52,57,64]];
 let row=0,rowAt=0,rowDir=1,pick=0,frac=0;
+// 本体の手: hd = 引いている糸 (鍵 → 押し始め・押す前の値)。HOLD 秒より長ければ「引いた」ことにして、離した時に織り図を元へ戻す
+const hd={},HOLD=250,pulled=k=>!!hd['d'+k];
+function lift(k){if(!clk.on)return 0;if(pulled(k))return 2;if(!S.d[k])return 0;const r=k>>2,f=performance.now()-rowAt,st=s16(),c=k&3,i=rowDir>0?c:3-c,j=rowDir>0?3-c:c;
+  if(r===row)return f<i*st?4:0;return r===(row+1)%4&&f>j*st*.25?3:0;}      // 今の段 = まだはじかれていない糸 / 次の段 = 今の段が始まるとすぐ (同時に4本までなので、今の段が先)
 const s16=()=>60000/S.bpm/4;
 const clk=PK.clock(s16,(n,at)=>{
   const p=Math.floor(n/4),r=p%4,i=n%4,dir=p%2?-1:1,c=dir>0?i:3-i,ch=CH[(p>>2)%4];
   if(i===0){setTimeout(()=>{if(!clk.on)return;pick=p;row=r;rowAt=performance.now();rowDir=dir;},Math.max(0,at-performance.now()));
     PK.sound('wood',r===0?74:81,{at,vel:.3});if(r===0)PK.sound('bass',ch[0]-12,{at,vel:.55});if(p%16===0)PK.sound('soft',ch[1],{at,vel:.25,dur:1.6});}
-  const k=r*4+c;if(S.d[k])PK.note(k,'pluck',ch[c]+(r===2?12:0),{at,vel:i===0?.75:.6,color:YARN[S.c][0]});
+  const k=r*4+c,pl=pulled(k);if(pl){PK.note(k,'glass',ch[c]+(hd['d'+k].b?19:12),{at,vel:.5,color:[255,250,235],strike:false});setTimeout(()=>{if(pulled(k))PK.shiver(140,66);},Math.max(0,at-performance.now()));}
+  else if(S.d[k])PK.note(k,'pluck',ch[c]+(r===2?12:0),{at,vel:i===0?.75:.6,color:YARN[S.c][0]});
   else if(r%2&&i===2)PK.sound('hat',0,{at,vel:.25});
 });
 PK.mount({title:'LOOM',palette:['efe4d2','e6d3b8','dfe2d6','f0dcc8','2b2230'],hint:'Each key lifts a thread. The shuttle runs there and back, plucking what is lifted.',
   foot:`<div class="row"><select id="pre" aria-label="Weave"><option value="">Your weave</option><option value="plain">Plain</option><option value="twill">Twill</option><option value="zigzag">Zigzag</option><option value="basket">Basket</option><option value="satin">Satin</option></select><div class="seg" id="yarn" role="group" aria-label="Yarn"><button data-v="0">Navy</button><button data-v="1">Teal</button><button data-v="2">Plum</button><button data-v="3">Moss</button></div></div>
   <div class="tempo"><span class="big" id="bv"></span><div class="row"><input type="range" id="bpm" min="60" max="140" aria-label="Tempo"><button class="pill" id="go">Weave</button></div></div>`,
-  down(k){S.d[k]^=1;db.set(S);name();const c=k&3;if(S.d[k])PK.note(k,'pluck',CH[0][c]+((k>>2)===2?12:0),{vel:.6,color:YARN[S.c][0]});else PK.sound('wood',70,{vel:.3});if(!clk.on)go();},
-  stop(){halt();},led:k=>S.d[k]?YARN[S.c][0].map(v=>v*.13):YARN[S.c][1].map(v=>v*.06)});
+  pony:'Threads <b>rise</b> before the shuttle comes. Tap to change the weave, hold to pull one.',lift,
+  up(k,src){const h=hd[src];if(!h)return;delete hd[src];if(performance.now()-h.t>HOLD){S.d[k]=h.b;db.set(S);name();}},
+  down(k,src){if(src[0]==='d')hd[src]={t:performance.now(),b:S.d[k]};S.d[k]^=1;db.set(S);name();const c=k&3;if(S.d[k])PK.note(k,'pluck',CH[0][c]+((k>>2)===2?12:0),{vel:.6,color:YARN[S.c][0]});else PK.sound('wood',70,{vel:.3});if(!clk.on)go();},
+  stop(){for(const s in hd)delete hd[s];halt();},led:k=>pulled(k)?[240,230,200]:S.d[k]?YARN[S.c][0].map(v=>v*.13):YARN[S.c][1].map(v=>v*.06)});
 function go(){PK.audio();clk.start(80);$('go').textContent='Rest';PK.listen(true);}
 function halt(){clk.stop();PK.cut();PK.listen(false);$('go').textContent='Weave';}
 $('go').onclick=()=>clk.on?halt():go();

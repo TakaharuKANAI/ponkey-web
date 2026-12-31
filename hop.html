@@ -21,7 +21,10 @@
 <script>
 // HOP — 曲の楽譜がそのまま地形になった1ボタンのゲーム。足場の高さ = 音の高さ、足場の長さ = 音の長さ。
 //   足場の終わりで跳ぶと、次の音が鳴る瞬間に着地する (着地の時刻はいつも楽譜どおり = うまく跳べたぶんだけ曲になる)。
-//   1周ごとに速くなる。3回落ちたら終わり。曲: 山の魔王の宮殿にて (Grieg, 1875) / Ode to Joy (Beethoven, 1824) / Jingle Bells (Pierpont, 1857)
+//   1周ごとに速くなる。3回落ちたら終わり。
+//   本体: 16鍵 = 曲の音 (左下が低く、右上が高い)。次に着く足場の音の鍵が、跳ぶ間合いになると浮く。押し下げるのが踏み切り。
+//   ちがう鍵でも跳べるが、浮いた鍵ならぴかっと光って数がふえる (✦)。押したまま着くと足場が指を押し返し、端が近づくと震える。
+//   曲: 山の魔王の宮殿にて (Grieg, 1875) / Ode to Joy (Beethoven, 1824) / Jingle Bells (Pierpont, 1857)
 const $=PK.$,db=PK.store('ponkey_hop_v01'),S=db.get({s:'king',best:{}});if(!S.best||typeof S.best!=='object')S.best={};
 const P=(s,o=0)=>s.trim().split(/\s+/).map(x=>{const[a,b]=x.split(':');return[+a+o,+(b||1)];});
 const KA='59 61 62 64 66 62 66:2 65 61 65:2 64 60 64:2 59 61 62 64 66 62 66 71 69 66 62 66 69:4';
@@ -43,13 +46,18 @@ const gapOf=a=>Math.min(.44*a.len,.5*(Q.u>90?.72:1)),endT=a=>a.t+a.d*(1-gapOf(a)
 let st='ready',base=0,cur=0,jump=null,buf=0,lives=3,score=0,start=0,nb=0,fallT=0,skip=-1e9,gen=0,lit=new Map(),parts=[],camY=0,perfect=0;
 const now=()=>performance.now(),tau=()=>now()-base;
 const yOf=p=>-((p==null?pl[1].p:p)-(lo+hi)/2)*stepY;let stepY=10;
-const keyOf=p=>Math.max(0,deg.indexOf(p))%16,HUE=['#ff8a5c','#ffd05e','#7fe0c0','#8fb4ff','#ff9ec4'],colOf=p=>PK.rgb(HUE[Math.max(0,deg.indexOf(p))%5]);
+const keyOf=p=>{const i=Math.max(0,deg.indexOf(p)),n=deg.length;return PK.keyOf(n>16?Math.round(i*15/(n-1)):i);},HUE=['#ff8a5c','#ffd05e','#7fe0c0','#8fb4ff','#ff9ec4'],colOf=p=>PK.rgb(HUE[Math.max(0,deg.indexOf(p))%5]);
 function begin(from){                          // from = どの足場から始めるか (拍の頭で数えてから)
   gen++;st='run';cur=from;jump=null;buf=0;const lead=from?700:0;base=now()+lead+60-(from?pl[from].t:0);nb=Math.ceil(pl[from].b*2);
   if(!from)for(let i=0;i<4;i++)PK.sound('wood',i?79:86,{at:now()+60+i*Q.ms*Q.bar/4,vel:.4});else PK.note(keyOf(pl[from].p),Q.tone,pl[from].p,{at:now()+lead+60,vel:.7,color:colOf(pl[from].p)});
 }
-function fresh(){lives=3;score=0;lit.clear();build();start=0;PK.hint('Tap at the edge of each step. You land on the next note.');ui();}
-function press(){
+function fresh(){lives=3;score=gem=0;shook=-1;lit.clear();build();start=0;PK.hint(PK.live()?'Press the key that <b>rises</b>. You land on its note.':'Tap at the edge of each step. You land on the next note.');ui();}
+let gem=0,tk=-1,bufK=-1,shook=-1;                 // gem = 浮いた鍵で跳べた数、tk = 踏み切りに押した鍵
+const openT=a=>Math.max(a.t,endT(a)-Math.max(170,Math.min(a.d*.55,330)));
+// 次の音の鍵は、跳べるようになる少し前に浮く。いま立っている足場の鍵は、押しているあいだ押し返す
+const ahead=()=>{const i=cur+(jump?1:0),a=pl[i];return a&&pl[i+1]&&tau()>openT(a)-210?keyOf(pl[i+1].p):-1;};      // 速い所では、まだ空中にいるうちに次の鍵が浮く (押せば着いた時に跳ぶ)
+function lift(k){if(st!=='run')return 0;const a=pl[cur];if(ahead()===k)return 3;return a.p!=null&&keyOf(a.p)===k&&PK.isHeld(k)?2:0;}
+function press(o){tk=o&&o.id[0]==='d'?o.k:-1;
   if(st==='ready'){begin(start);ui();return;}
   if(st==='over'){if(now()-fallT<900)return;fresh();begin(0);ui();return;}
   if(st!=='run')return;const t=tau();
@@ -61,7 +69,7 @@ function press(){
 }
 function leap(t){
   const a=pl[cur],b=pl[cur+1],e=endT(a);buf=0;
-  jump={t0:t,t1:Math.max(b.t,t+60),y0:yOf(a.p),y1:yOf(b.p),x0:xAt(t)};const g=Math.abs(t-e);jump.good=g<55;
+  jump={t0:t,t1:Math.max(b.t,t+60),y0:yOf(a.p),y1:yOf(b.p),x0:xAt(t)};const g=Math.abs(t-e);jump.good=g<55;if(tk>=0&&keyOf(b.p)===tk){gem++;jump.good=true;PK.sound('glass',b.p+12,{at:base+b.t,vel:.16});}tk=-1;
   PK.note(keyOf(b.p),Q.tone,b.p,{at:base+b.t,vel:jump.good?.85:.66,color:colOf(b.p)});
 }
 const xAt=t=>{let i=cur;const a=pl[i];return(a.b+(t-a.t)/a.d*a.len)*Q.u;};
@@ -74,6 +82,7 @@ function tick(){
   if(jump){if(t>=jump.t1){const b=pl[++cur];if(jump.good)perfect++;lit.set(cur,now());score++;burst(b,jump.good);jump=null;if(b.p!=null&&(b.sb%Q.cp===0))start=cur;ui();
       if(buf&&t-buf<150){buf=0;const e=endT(b);if(t>e-Math.max(170,Math.min(b.d*.55,330)))leap(t);else buf=t;}}}
   else{const e=endT(pl[cur]);if(buf&&t>=Math.max(pl[cur].t,e-Math.max(170,Math.min(pl[cur].d*.55,330)))){if(t-buf<260)leap(t);buf=0;}
+    if(!jump&&shook!==cur&&t>e-190&&pl[cur].d>400&&PK.isHeld(keyOf(pl[cur].p))){shook=cur;PK.shiver(170,65);}
     if(!jump&&t>e+75)drop(t);}
 }
 function drop(t){
@@ -87,12 +96,13 @@ function keep(){if(score>(S.best[S.s]|0)){S.best[S.s]=score;db.set(S);}}
 function halt(){gen++;PK.cut();st='ready';cur=start;jump=null;ui();}
 const G=PK.game({title:'HOP',palette:['1d1838','3a2150','7a3340','241a42','fff3dd'],ink:'fff3dd',hint:'',
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span id="lf" style="font-size:12px"></span></div><select id="s" aria-label="Song">${Object.entries(SONG).map(([k,v])=>`<option value="${k}" style="color:#222">${v.n}</option>`).join('')}</select></div>`,
-  press,stop(){if(lives>0)halt();},led(k){const n=pl[cur+1];return n&&st==='run'&&keyOf(n.p)===k?[60,40,14]:null;},
+  pony:'The <b>next note</b> raises its key. Press it to jump, stay on it to stand.',lift,
+  press,stop(){if(lives>0)halt();},led(k){if(st!=='run')return PK.degOf(k)<deg.length?[8,5,3]:null;const a=pl[cur],n=pl[cur+1];if(ahead()===k)return[255,170,60];if(n&&keyOf(n.p)===k)return [70,46,16];return a.p!=null&&keyOf(a.p)===k?[14,24,50]:null;},
   frame(){tick();},draw});
 $('s').value=S.s;$('s').onchange=e=>{keep();S.s=e.target.value;db.set(S);Q=SONG[S.s];halt();ink();fresh();st='ready';cur=0;e.target.blur();ui();};
 document.addEventListener('visibilitychange',()=>{if(document.hidden)keep();if(document.hidden&&(st==='run'||st==='fall')){if(lives<1){lives=0;st='over';}else halt();if(st==='ready')PK.hint('Paused. Tap to go on.');}});
 function ink(){const c=S.s==='ode'?'#26405a':'#fff3dd';document.documentElement.style.setProperty('--ink',c);}
-function ui(){$('sc').textContent=score;$('lf').textContent='●'.repeat(Math.max(0,lives))+'○'.repeat(3-Math.max(0,lives))+'  best '+(S.best[S.s]|0);}
+function ui(){$('sc').textContent=score;$('lf').textContent=(gem?'✦'+gem+' ':'')+'●'.repeat(Math.max(0,lives))+'○'.repeat(3-Math.max(0,lives))+'  best '+(S.best[S.s]|0);}
 // ───────── 絵
 const R=PK.rnd(7),far=Array.from({length:40},(_,i)=>({x:i*96+R()*50,w:26+R()*60,h:.15+R()*.42,k:R()})),fl=Array.from({length:60},()=>({x:R(),y:R(),s:.4+R(),p:R()*6}));
 let camX=0;

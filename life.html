@@ -21,6 +21,9 @@
 // LIFE — ライフゲーム (J. H. Conway, 1970) を 4×4 の16鍵で。種を置いて動かすと、生まれた細胞が鳴る。
 //   端は壁 (つながっていない)。Classic = 3つ隣で生まれ、2〜3つ隣で生きる / Lively = 2つ隣で生まれる。
 //   種は全部で65536通り。全部計算した「落ち着くまで」の最長は Classic 14世代・Lively 40世代。それを探すパズルでもある。
+//   本体: 押して種を置き、最後の1つを0.6秒押し続けると動き出す (押し返して震えたら離す)。次の世代で消える細胞の鍵が浮く。押さえている間、その命は消えない。
+//     1つの手で守れるのは続けて4世代まで。力つきると震えて鍵が落ちる (すぐ押し直せばまた守れる)。
+//     手で守った時は、ゆっくり進み、自己ベストには数えない (案内に「手で守った世代」を出す)。空いた所を0.8秒押し続けると止まる。
 //   くり返しに入った種は、止めるまで鳴り続ける (Lively には12世代で一周するものもある)。
 const $=PK.$,db=PK.store('ponkey_life_v01'),RULE={classic:{b:[3],s:[2,3],max:14,t:'A cell is born beside three, and lives beside two or three.'},lively:{b:[2],s:[2,3],max:40,t:'Here two are enough to make a new one.'}};
 const S=Object.assign({r:'classic',seed:0b0000011000100000,best:{}},db.get({}));if(!RULE[S.r])S.r='classic';if(!Number.isInteger(S.seed)||S.seed<0||S.seed>65535)S.seed=0;if(!S.best||typeof S.best!=='object')S.best={};
@@ -29,9 +32,15 @@ const NB=Array.from({length:16},(_,k)=>{const r=[];for(let y=-1;y<2;y++)for(let 
 const next=s=>{const R=RULE[S.r];let o=0;for(let k=0;k<16;k++){let c=0;for(const j of NB[k])c+=s>>j&1;if((s>>k&1?R.s:R.b).includes(c))o|=1<<k;}return o;};
 const N=PK.scale(50,[0,3,5,7,10]),NEW=[255,110,160],STEP=440;
 let now=S.seed,g=0,run=false,gen=0,seen=new Map(),settled='',fresh=true;const age=new Float32Array(16),al=new Float32Array(16),pu=new Float32Array(16);
-const clk=PK.clock(()=>STEP,(n,at)=>{
+// 本体の手: hd = 押している鍵 → 押し始め、guard = 守っている細胞、helped = 守った世代の数
+const hd={};let helped=0,qkT=0,beatT=0;const dying=()=>now&~next(now),guard=()=>{let m=0;for(const s in hd)if(hd[s].g)m|=1<<hd[s].k;return m;};
+function lift(k){const h=hd['d'+k];if(!run)return h&&h.put?2:0;if(h)return h.g||h.stop?2:0;return clk.on&&dying()>>k&1?3:0;}
+function hand(k,src){const t=performance.now();if(run){const live=shown>>k&1;hd[src]={k,t,n:0,g:!!live,stop:!live};if(live){pu[k]=1;PK.sound('wood',58,{vel:.14});}return;}const b=S.seed;press(k);hd[src]={k,t,put:1,b};}
+setInterval(()=>{const t=performance.now(),q=(ms,hz)=>{if(t-qkT<180)return;qkT=t;PK.shiver(ms,hz);};for(const s in hd){const h=hd[s];if(h.put&&!run){if(t-h.t>250)q(250,55);if(t-h.t>600){h.put=0;S.seed|=1<<h.k;now=shown=S.seed;save();start();return;}}else if(h.stop&&run&&t-h.t>800){delete hd[s];halt();return;}}
+  if(run&&clk.on&&dying()&&t-beatT>STEP*2-260)q(200,60);},60);
+const clk=PK.clock(()=>PK.live()?STEP*2:STEP,(n,at)=>{
   const G=gen;if(n===0){sing(now,at,.5);return;}
-  const nx=next(now),born=nx&~now;now=nx;const cur=nx;g++;const mine=g,i=seen.get(nx);
+  const gd=guard()&now,nx=next(now)|gd,saved=gd&~next(now),born=nx&~now;now=nx;beatT=at;if(saved){for(const s in hd){const h=hd[s];if(h.g&&saved>>h.k&1&&++h.n>=4)h.g=false;}helped++;settled="";seen.clear();for(let k=0;k<16;k++)if(saved>>k&1)PK.sound('glass',N(PK.degOf(k))+12,{at,vel:.2});}const cur=nx;g++;const mine=g,i=seen.get(nx);
   sing(born,at,.7);
   setTimeout(()=>{if(G!==gen)return;for(let k=0;k<16;k++){if(born>>k&1){age[k]=0;pu[k]=1;}else if(cur>>k&1)age[k]++;}shown=cur;if(!settled)$('gn').textContent=mine;},Math.max(0,at-performance.now()));
   if(i===undefined){seen.set(nx,g);return;}
@@ -42,13 +51,14 @@ const clk=PK.clock(()=>STEP,(n,at)=>{
 let shown=now;
 function sing(m,at,v){let j=0;const a=[];for(let d=0;d<16;d++){const k=PK.keyOf(d);if(m>>k&1)a.push([k,d]);}const w=v/Math.sqrt(Math.max(1,a.length*.6));a.forEach(([k,d])=>PK.note(k,'mallet',N(d),{at:at+j++*34,vel:w,color:NEW}));if(a.length)PK.sound('bass',N(a[0][1]%5)-12,{at,vel:.28});}
 function end(t,per,s){
-  const R=RULE[S.r],b=best(),rec=t>b;if(rec){S.best[S.r]=t;save();}$('gn').textContent=t;
+  const R=RULE[S.r];if(helped){t=g;$('gn').textContent=t;PK.hint((s===0?'All gone':'Settled')+' after <b>'+t+' generations</b>, '+helped+' kept alive by your hands.');if(per===1||s===0){run=false;gen++;clk.stop();PK.awake(false);}ui();return;}
+  const b=best(),rec=t>b;if(rec){S.best[S.r]=t;save();}$('gn').textContent=t;
   const how=s===0?'All gone':per===1?'Settled':'A loop of '+per;
   PK.hint(how+' after <b>'+t+(t===1?' generation':' generations')+'</b>.'+(t===R.max?' Nothing lives longer. You found it.':rec&&b?' Your longest yet.':per>1?' It will play until you stop it.':''));
   if(per===1||s===0){run=false;gen++;clk.stop();PK.awake(false);if(s===0)PK.sound('soft',50,{vel:.25,dur:.9});}
   if(t===R.max)[0,4,7,12,16].forEach((x,i)=>PK.sound('glass',74+x,{at:performance.now()+i*90,vel:.28}));ui();
 }
-function start(){if(!S.seed){PK.msg('Place a few cells first.');return;}PK.audio();PK.awake(true);gen++;run=true;fresh=false;now=shown=S.seed;g=0;settled='';age.fill(0);seen=new Map([[now,0]]);PK.hint(RULE[S.r].t);clk.start(120);ui();}
+function start(){if(!S.seed){PK.msg('Place a few cells first.');return;}PK.audio();PK.awake(true);gen++;run=true;fresh=false;now=shown=S.seed;g=helped=0;settled='';age.fill(0);seen=new Map([[now,0]]);PK.hint(PK.live()?'A <b>raised key</b> is about to die. Hold it down to keep it alive.':RULE[S.r].t);clk.start(120);ui();}
 function halt(){gen++;run=false;clk.stop();PK.cut();PK.awake(false);back();ui();}
 function back(){now=shown=S.seed;fresh=true;g=0;age.fill(0);$('gn').textContent='0';}
 function press(k){
@@ -56,10 +66,11 @@ function press(k){
   S.seed^=1<<k;now=shown=S.seed;save();const d=PK.degOf(k);if(S.seed>>k&1){pu[k]=1;PK.note(k,'mallet',N(d),{vel:.6,color:NEW});}else PK.sound('wood',62,{vel:.16});ui();
 }
 PK.mount({title:'LIFE',palette:['dff0e6','cfe6da','f1f7ee','c4dfe0','14353a'],ink:'14353a',hint:'Place a few cells, then run. How long can they last?',
+  pony:'Press to place cells, <b>hold the last one</b> to run. Raised cells are dying: hold them.',lift,
   foot:`<style>#gn{font:700 44px/1 Arial,sans-serif;letter-spacing:-2px;font-variant-numeric:tabular-nums}</style>
   <div class="row"><div><div id="gn">0</div><div id="lb" style="font-size:11px;margin-top:4px"></div></div><div style="display:flex;gap:16px;align-items:center"><button class="txt" id="rnd">Random</button><button class="txt" id="clr">Clear</button></div></div>
   <div class="row" style="margin-top:4px"><div class="seg" id="r" role="group" aria-label="Rule"><button data-v="classic">Classic</button><button data-v="lively">Lively</button></div><button class="pill" id="go" style="background:#14353a;color:#eafff4"></button></div>`,
-  down:press,stop(){halt();},led:k=>shown>>k&1?age[k]<1?[70,16,34]:[10,44,40]:[1,3,3]});
+  down(k,src){src[0]==='d'?hand(k,src):press(k);},up(k,src){delete hd[src];},stop(){for(const s in hd)delete hd[s];halt();},led:k=>{const h=hd['d'+k];if(h&&h.g)return[230,200,120];if(shown>>k&1)return run&&dying()>>k&1?[200,40,50]:age[k]<1?[90,24,50]:[10,70,60];return[1,3,3];}});
 PK.seg('r',S.r,v=>{if(v===S.r)return;if(run)halt();else back();S.r=v;save();PK.hint(RULE[v].t);ui();});
 $('go').onclick=()=>run?halt():start();
 $('clr').onclick=()=>{if(run)halt();S.seed=0;save();back();ui();};

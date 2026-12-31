@@ -21,6 +21,8 @@
 <script>
 // LANTERN — 一筆書き。灯りをたどって、張られた糸を全部1回ずつ通る。灯りごとに音があり、通った順がそのまま曲になる。
 //   問題は「先に1本の道を歩かせ、歩いた所に糸を張る」ので必ず解ける。1つ戻る = 直前の灯りへ戻る。番号ごとに同じ問題。
+//   本体: 灯りが画面と同じ向きの鍵に1つずつ入る (明るさ = 残りの糸の数)。始めは、出発できる灯りの鍵が浮く。今いる灯りの鍵を押したままにすると、
+//   指を押し返し、まだ通れる糸の先の鍵が浮く。もう片方の手でそれを押すと糸が張る (手をつなぐように進む)。青く光る鍵 = 1つ前へ戻る。行き止まりでは震える。
 const $=PK.$,db=PK.store('ponkey_lantern_v01'),S=db.get({lv:1});if(!Number.isInteger(S.lv)||S.lv<1)S.lv=1;
 const W=390,H=560,N=PK.scale(57,[0,2,4,7,9]),COL=['#ffb347','#ff8a66','#ffd76a','#ff9fb0','#f6c0ff','#9fe0ff'];
 let V=[],E=[],way=[],used=[],sol=[],st='play',t=0,doneT=0,drag=null,gen=0,shown=1,spark=[],sway=[],tip=null,playI=-1,bad=-9;
@@ -34,9 +36,15 @@ function make(n){                               // n 番の問題
     while(e.length<ne){const a=path.at(-1),c=v.map((_,i)=>i).filter(i=>ok(a,i));if(!c.length)break;const fr=c.filter(i=>!path.includes(i)),q=fr.length&&r()<.6?fr:c;const b=q[r()*q.length|0];e.push([a,b]);path.push(b);}
     const seen=new Set(path).size,sc=e.length+(seen===nv?6:0);if(!best||sc>best.sc)best={v,e,path,sc,seen};if(e.length>=ne&&seen===nv)break;}
   const ix=[...new Set(best.path)].sort((a,b)=>best.v[b].y-best.v[a].y),mp=new Map(ix.map((o,i)=>[o,i]));return{v:ix.map(i=>best.v[i]),e:best.e.map(q=>[mp.get(q[0]),mp.get(q[1])]),p:best.path.map(i=>mp.get(i))};}
-function level(){gen++;shown=S.lv;const m=make(S.lv);V=m.v.map((p,i)=>({...p,n:i,g:0,c:COL[i%COL.length]}));E=m.e.map(e=>[...e]);sol=m.p;used=E.map(()=>0);sway=E.map(()=>0);way=[];st='play';drag=null;tip=null;playI=-1;PK.hint(S.lv===1?'Light every string, each one <b>once</b>, without lifting your path.':'Puzzle '+S.lv+'. '+E.length+' strings.');ui();}
+// 灯り → 鍵: 画面の場所に近い鍵を、重ならないように1つずつ (入れ替えて近づける)
+let qkT=0;const quake=(ms,hz)=>{const n=performance.now();if(n-qkT<180)return;qkT=n;PK.shiver(ms+130,hz);};      // 震えは0.18秒に1回だけ送る
+let KV=[],VK={};
+function place(){const n=V.length,d=(i,k)=>k==null?0:Math.hypot(V[i].x/W*4-.5-(k&3),(V[i].y-20)/(H-40)*4-.5-(k>>2))**2,a=Array.from({length:16},(_,k)=>k<n?k:null);for(let go=1,z=0;go&&z<60;z++){go=0;for(let p=0;p<16;p++)for(let q=p+1;q<16;q++){const i=a[p],j=a[q],f=(i,k)=>i==null?0:d(i,k);if(f(i,q)+f(j,p)<f(i,p)+f(j,q)-1e-9){a[p]=j;a[q]=i;go=1;}}}KV=a;VK={};a.forEach((i,k)=>{if(i!=null)VK[i]=k;});}
+const deg=i=>E.reduce((s,e,j)=>s+(!used[j]&&(e[0]===i||e[1]===i)?1:0),0),from=()=>{const o=V.map((_,i)=>i).filter(i=>deg(i)%2);return o.length?o:[sol[0]];};
+function lift(k){if(st!=='play')return 0;const i=KV[k];if(i==null)return 0;if(!way.length)return from().includes(i)?1:0;const a=way.at(-1),h=PK.isHeld(VK[a]);if(i===a)return h?2:3;return h&&can(i)?1:0;}
+function level(){gen++;shown=S.lv;const m=make(S.lv);V=m.v.map((p,i)=>({...p,n:i,g:0,c:COL[i%COL.length]}));place();E=m.e.map(e=>[...e]);sol=m.p;used=E.map(()=>0);sway=E.map(()=>0);way=[];st='play';drag=null;tip=null;playI=-1;PK.hint(PK.live()?'<b>Hold</b> the raised lantern, then press the next one that rises.':S.lv===1?'Light every string, each one <b>once</b>, without lifting your path.':'Puzzle '+S.lv+'. '+E.length+' strings.');ui();}
 const pitch=i=>N(Math.round(i*11/Math.max(6,V.length-1)));
-function ring(i,vel=.7,at){PK.note(i%16,'glass',pitch(i)+12,{vel:vel*.7,at,color:PK.rgb(V[i].c)});PK.sound('mallet',pitch(i),{vel:vel*.6,at});V[i].g=1;}
+function ring(i,vel=.7,at){PK.note(VK[i],'glass',pitch(i)+12,{vel:vel*.7,at,strike:st!=='play',color:PK.rgb(V[i].c)});PK.sound('mallet',pitch(i),{vel:vel*.6,at});V[i].g=1;}
 const can=i=>{if(!way.length)return true;const e=eid(way.at(-1),i);return e>=0&&!used[e];};
 function go(i){
   if(st!=='play'||i==null||!V[i])return false;if(!way.length){way=[i];ring(i);ui();return true;}
@@ -47,16 +55,17 @@ function go(i){
 function back1(){if(st!=='play'||!way.length)return;if(way.length===1){way=[];ui();return;}const b=way.pop(),a=way.at(-1);used[eid(a,b)]=0;PK.sound('wood',60,{vel:.25});ui();}
 function stuck(){bad=t;PK.sound('soft',50,{vel:.4,dur:.3});PK.hint('No way on from here. <b>Step back</b>, or <b>Clear</b> to start again.');}
 function win(){st='won';doneT=performance.now()+900+way.length*170;const g=gen,now=performance.now()+700;PK.hint('Every string is lit. This was your tune.');const w=way.slice();S.lv++;db.set(S);
-  w.forEach((v,i)=>{const at=now+i*170;PK.note(v%16,'glass',pitch(v)+12,{at,vel:.45,color:PK.rgb(V[v].c)});PK.sound('pluck',pitch(v),{at,vel:.45});if(i%4===0)PK.sound('bass',pitch(v)-24,{at,vel:.4});setTimeout(()=>{if(g===gen){V[v].g=1;playI=i;}},at-performance.now());});
+  w.forEach((v,i)=>{const at=now+i*170;PK.note(VK[v],'glass',pitch(v)+12,{at,vel:.45,color:PK.rgb(V[v].c)});PK.sound('pluck',pitch(v),{at,vel:.45});if(i%4===0)PK.sound('bass',pitch(v)-24,{at,vel:.4});setTimeout(()=>{if(g===gen){V[v].g=1;playI=i;}},at-performance.now());});
   setTimeout(()=>{if(g===gen){for(const v of V)for(let k=0;k<4;k++)spark.push({x:v.x,y:v.y,vx:(Math.random()-.5)*60,vy:-40-Math.random()*60,l:1.6,c:v.c});[0,2,4].forEach(d=>PK.sound('soft',N(d+3),{vel:.35,dur:1.4}));PK.hint('Lovely. Touch for the next sky.');}},doneT-performance.now()-100);}
 const hitV=(x,y,r)=>{let b=null,bd=r;V.forEach((v,i)=>{const d=Math.hypot(v.x-x,v.y-y);if(d<bd){bd=d;b=i;}});return b;};
-function press(o){if(st==='won'){if(performance.now()>doneT)level();return;}if(o.k!=null){if(o.k<V.length)go(o.k);return;}const i=hitV(o.x,o.y,40);drag=o.id;tip=[o.x,o.y];if(i!=null&&i!==way.at(-1)){if(!go(i)&&way.length===1){way=[];go(i);}}}
+function press(o){if(st==='won'){if(performance.now()>doneT)level();return;}if(o.k!=null){const i=KV[o.k];if(i==null)return;if(o.id[0]==='d'&&way.length&&i!==way.at(-1)&&!PK.isHeld(VK[way.at(-1)]))return;if(go(i)&&o.id[0]==='d')quake(200,68);return;}const i=hitV(o.x,o.y,40);drag=o.id;tip=[o.x,o.y];if(i!=null&&i!==way.at(-1)){if(!go(i)&&way.length===1){way=[];go(i);}}}
 function move(o){if(o.id!==drag||st!=='play')return;tip=[o.x,o.y];const i=hitV(o.x,o.y,28);if(i!=null&&i!==way.at(-1))go(i);}
 function release(o){if(o.id===drag){drag=null;tip=null;}}
-function step(dt){t+=dt;for(const v of V)v.g*=Math.exp(-dt*2.6);sway=sway.map(s=>s*Math.exp(-dt*2.2));spark=spark.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=40*dt;p.l-=dt;return p.l>0;});}
+function step(dt){t+=dt;if(st==='play'&&way.length&&deg(way.at(-1))===0&&t-bad>.5&&PK.isHeld(VK[way.at(-1)])){bad=t;quake(260,50);}for(const v of V)v.g*=Math.exp(-dt*2.6);sway=sway.map(s=>s*Math.exp(-dt*2.2));spark=spark.filter(p=>{p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=40*dt;p.l-=dt;return p.l>0;});}
 const G=PK.game({title:'LANTERN',palette:['10243a','1f3f5c','0a1626','ffb347','f4ead2'],ink:'f4ead2',hint:'',w:W,h:H,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><div style="display:flex;gap:18px"><button class="txt" id="re">Clear</button><button class="pill" id="bk" style="background:#ffb347;color:#10243a">Step back</button></div></div>`,
-  press,move,release,step,back,draw,stop(){PK.cut();level();},led:k=>st==='play'&&k<V.length&&can(k)?PK.rgb(V[k].c).map(v=>v*.12):null});
+  pony:'<b>Hold</b> the raised lantern. The next ones rise: press one with your other hand.',lift,
+  press,move,release,step,back,draw,stop(){PK.cut();level();},led:k=>{const i=KV[k];if(i==null||st!=='play')return null;const a=way.at(-1);if(way.length>1&&way.at(-2)===i&&!can(i))return[20,60,200];const n=deg(i);if(way.length&&i===a)return[230,220,190];return PK.rgb(V[i].c).map(v=>v*(way.length&&can(i)?.75:n?.05+.07*n:0));}});
 $('re').onclick=()=>{if(st!=='play')return;way=[];used.fill(0);ui();};$('bk').onclick=()=>{PK.audio();back1();};document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();drag=null;}});
 function ui(){const l=used.filter(u=>!u).length;$('sc').textContent=l;$('b').textContent=(l===1?'string':'strings')+' left';}
 const sr=PK.rnd(5),SKY=Array.from({length:60},()=>[sr(),sr()]);

@@ -19,6 +19,8 @@
 <script src="play.js"></script>
 <script>
 // JOYA — 除夜の鐘。16鍵 = 梵鐘の表面にならぶ突起「乳 (ち)」。108回撞くと、すべての乳に灯がともる。
+//   本体: 余韻がしずまると、次に灯をともす乳の鍵が浮く。押すと撞木を引いた重さで押し返し、引ききると震える。離すと撞ける (長く引くほど深い音)。
+//     8回に1回は大きな鐘。左右の2つが浮くので、両手で (または向かい合った2人で) 引いて、一緒に離す。早く離しても鳴るが、余韻のうちは数えない。
 //   By hand = 自分で撞く / Every 12 s = 12秒ごとに / To midnight = 107回を年内に、108回目を年が明けてから
 const $=PK.$,db=PK.store('ponkey_joya_v01'),S=db.get({n:0});S.n=PK.clamp(S.n|0,0,108);
 let shift=0;const now=()=>Date.now()+shift;                    // shift = 確認用に時計をずらす (ms)
@@ -38,8 +40,16 @@ function byHand(k){
   if(mode==='mid')return;                                       // 時刻どおりの鐘の数は、手で変えない
   if(S.n>=108)return;if(calm){lastC=t;count();if(S.n<108)say();}else PK.hint('Let it ring. Then strike again.');
 }
+// 本体の撞木: pull = 引いている鍵と、引き始めた時刻
+const pull={};let qkT=0,lastR=-1e9;const nextK=()=>S.n%16,big=()=>S.n%8===7,want=k=>k===nextK()||(big()&&k===(nextK()^3)),rest=()=>performance.now()-lastR>1900;      // ^3 = 左右の反対がわ
+function lift(k){if(mode==='auto')return 0;if(pull['d'+k])return 2;return mode==='hand'&&S.n<108&&rest()&&want(k)?1:0;}
+function let_go(k,src){const t=performance.now(),w=PK.clamp((t-pull[src])/900,0,1);delete pull[src];const d=PK.degOf(k),calm=rest(),two=big()&&want(k);
+  if(mode==='mid'||S.n>=108){ring(k,note(d),.35+.4*w);lastR=t;return;}
+  if(two&&w>.3){const o=k^3;if(pull['d'+o]){pair=t;ok2=calm;ring(k,note(d),.6);lastR=t;return;}if(t-pair<350){pair=-1e9;const calm=ok2;ring(k,note(d),.6);PK.sound('temple',26,{vel:.85});lastR=t;if(calm){lastC=t;count();if(S.n<108)PK.hint('The great bell. <b>'+S.n+'</b>.');}return;}}
+  ring(k,note(d),(calm?.4:.25)+.4*w);lastR=t;if(calm){lastC=t;count();if(S.n<108)say();}else PK.hint('Let it ring. Then strike again.');}
+let pair=-1e9,ok2=false;
 const hm=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
-function say(){PK.hint(S.n>=108?'<b>108.</b> The old year is washed clean.':mode==='hand'?'Strike the bell 108 times, once for every worry of the year.':mode==='auto'?'The bell rings by itself. Just listen.':now()<dueAt(1)?`The first bell is at <b>${dueAt(1)-now()>864e5?'Dec 31, ':''}${hm(dueAt(1))}</b>, the last one just after midnight. Keep this on screen.`:'The last bell comes just after midnight.');}
+function say(){PK.hint(S.n>=108?'<b>108.</b> The old year is washed clean.':mode==='hand'&&PK.live()?'Pull the <b>raised key</b> down, then let go to strike. Two raised: both hands.':mode==='hand'?'Strike the bell 108 times, once for every worry of the year.':mode==='auto'?'The bell rings by itself. Just listen.':now()<dueAt(1)?`The first bell is at <b>${dueAt(1)-now()>864e5?'Dec 31, ':''}${hm(dueAt(1))}</b>, the last one just after midnight. Keep this on screen.`:'The last bell comes just after midnight.');}
 async function lock(){try{const w=await navigator.wakeLock.request('screen');if(mode!=='hand')wl=w;else w.release();}catch(_){}}
 function setMode(m){
   if(mode==='mid'&&m!=='mid'&&S.n<108)S.n=hand;if(m==='mid'&&mode!=='mid')hand=S.n%108;
@@ -61,7 +71,11 @@ PK.mount({title:'JOYA',palette:['20202e','3a2f2a','27323a','43302c','0c0c14'],in
   <div class="row"><div><span class="big" id="n"></span> <span>/ 108</span></div><button class="txt" id="clear">Start over</button></div>
   <div id="dots" aria-hidden="true">${'<i></i>'.repeat(108)}</div>
   <div class="row"><div class="seg" id="mode" role="group" aria-label="Who rings"><button data-v="hand">By hand</button><button data-v="auto">Every 12 s</button><button data-v="mid">To midnight</button></div></div>`,
-  down:byHand,stop(){setMode('hand');},led:k=>lamp(k)>0?GOLD.map(v=>v*.16*lamp(k)):[3,2,1]});
+  pony:'Pull the <b>raised key</b> down, let go to strike. When two rise, use both hands.',lift,
+  down(k,src){if(src[0]==='d'){if(mode==='auto')setMode('hand');if(S.n>=108&&mode==='hand'&&performance.now()-lastR>3000){S.n=0;db.set(S);say();ui();}pull[src]=performance.now();PK.sound('wood',46,{vel:.12});return;}byHand(k);},
+  up(k,src,cancel){if(!pull[src])return;if(cancel){delete pull[src];return;}let_go(k,src);},
+  stop(){for(const s in pull)delete pull[s];setMode('hand');},led:k=>{if(pull['d'+k])return GOLD.map(v=>v*Math.min(1,.3+(performance.now()-pull['d'+k])/1300));if(mode==='hand'&&S.n<108&&rest()&&want(k))return big()?[200,90,30]:[120,84,40];return lamp(k)>0?GOLD.map(v=>v*.22*lamp(k)):[3,2,1];}});
+setInterval(()=>{const n=performance.now();if(n-qkT>180&&Object.values(pull).some(t=>n-t>850&&n-t<4000)){qkT=n;PK.shiver(300,52);}},90);
 const paintMode=PK.seg('mode',mode,setMode),dots=[...$('dots').children];
 $('clear').onclick=()=>{S.n=hand=0;lastC=-1e9;if(mode!=='hand')setMode('hand');db.set(S);say();ui();};
 function ui(){$('n').textContent=S.n;dots.forEach((d,i)=>d.classList.toggle('on',i<S.n));}

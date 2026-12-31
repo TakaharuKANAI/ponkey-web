@@ -167,6 +167,8 @@ function fire(k,vel){
   if(!pk||quiet)return;                       // quiet = 本体がふだんの演奏へ戻った → もう鍵を動かさない
   if(pk.hasFeature('SOL_API'))tx(()=>pk.solFire(k,clamp(Math.round(40+vel*80),40,120)));else tx(()=>pk.noteOn(0,k,100));
 }
+// 自分でかけたタイマーの終わりなど、頼まれた合図の時だけ: 5分触っていなくても15秒だけ鍵を動かしてよい (1分に1度まで)
+let callT=-1e9;PK.call=function(){const n=performance.now();if(n-callT<60000)return;callT=n;seenT=Math.max(seenT,n-300000+15000);};
 // 鍵を浮かせる: アプリは lift(k) を書くだけ。0 = 下げる / 1 = 浮かせる (押したら下がったまま。いったん 0 になるまで上げ直さない) / 2 = 押しても浮かせ続ける (指を押し返す綱・手ごたえ)。
 //   数が大きいほど先 (3 以上は 1 と同じ動きで優先だけ高い)。本体の決まりで同時に4本まで。1本は続けて20秒まで、そのあと4秒休む。5分触らない間・停止中・別タブでは浮かせない。
 //   浮かせ続けるのは弱い電流 (PWM) なので、打ち続けるより熱くならない。
@@ -183,7 +185,10 @@ function lifts(){
 function drop(k){lift[k].on=0;tx(()=>pk.solRelease(k));}
 setInterval(lifts,70);
 // 浮いている鍵を細かく震わせる (低い 50〜70Hz。音ではなく手ざわり)。浮いている鍵が無ければ何もしない
-PK.shiver=function(ms=250,hz=55){if(!pk||quiet||!lift.some(l=>l.on)||!pk.hasFeature('SOL_SING'))return;singT=performance.now()+Math.min(ms,1200);tx(()=>pk.solSing(clamp(hz,50,70)));};
+let sung=[0,0];
+PK.shiver=function(ms=250,hz=55){if(!pk||quiet||!lift.some(l=>l.on)||!pk.hasFeature('SOL_SING'))return;const n=performance.now(),h=Math.round(clamp(hz,50,70)),on=singT>n;singT=n+Math.min(ms,1200);
+  if(on&&(n-sung[0]<90||h===sung[1]&&n-sung[0]<400))return; // 毎フレーム呼ばれても、送るのは必要な時だけ
+  sung=[n,h];tx(()=>pk.solSing(h));};
 function led(){
   if(!pk||!claimed||!pk.hasFeature('LED_RGB_FRAME')||ledT)return;
   ledT=setTimeout(()=>{ledT=null;if(!pk||!claimed)return;if(inflight>2)return led();

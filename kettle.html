@@ -21,6 +21,8 @@
 <script>
 // KETTLE — やかんの見張り。火にかけたやかんは、わくほど泡の音が高く、細かくなる。ちょうどわくと笛が鳴る。その瞬間に触って下ろす。
 //   やかんごとに笛の高さが違う (左下が低く、右上が高い) ので、どれがわいたか耳でもわかる。早すぎると冷めてしまい、遅すぎるとふきこぼれる。
+//   本体: 6つの鍵 (上の段の左・左中・右、下の段も同じ。中の2鍵はどちらでもよい) = 6つのやかん。わくほど明るくなり、ふたがカタカタ浮き、間がつまる。
+//     笛が鳴ると鍵が浮ききって震える。押すと火から下り、0.6秒注ぐあいだ指を押し返す。注ぎ終わって鍵が落ちたら離す (早く離すとこぼれて1点)。
 //   1日 = 70秒。その日の目標の杯数に届けば次の日へ。日が進むと、やかんが増え、わく速さがばらばらになり、温度計が消える (3日目から)。
 //   やかんの熱 h: 0 → 1 でちょうど。.9〜1.12 で合格、.97〜1.06 でぴったり (2点)、1.3 でふきこぼれ。
 const $=PK.$,db=PK.store('ponkey_kettle_v01'),S=db.get({day:0,best:0});for(const k of['day','best'])if(!Number.isInteger(S[k])||S[k]<0)S[k]=0;
@@ -28,11 +30,21 @@ const W=390,H=560,R=Math.random,now=()=>performance.now(),LEN=70,XS=[72,195,318]
 let day=S.day,st='ready',T=0,K=[],sc=0,cups=0,combo=0,fx=[],t=0,overT=0,won=0,cu=-1,lt=now(),cut=0,b0=0,miss=0;
 const goal=()=>Math.min(60,10+Math.round(day*4.3)),most=()=>Math.min(6,2+Math.ceil((day+1)/2)),want=()=>Math.min(most(),2+Math.floor(T/LEN*(most()-1)*1.25)),gauge=()=>day<2;
 const speed=()=>{const a=Math.max(4.2,8.2-day*.35),b=Math.max(2.8,a*(day<1?.85:.6));return b+R()*(a-b);};
-function fresh(){PK.cut();PK.listen(false);if(sc>S.best){S.best=sc;db.set(S);}day=S.day;T=0;sc=cups=combo=miss=0;fx=[];K=Array.from({length:6},(_,i)=>({i,x:XS[i%3],y:YS[i/3|0],on:0,h:0,T:6,b:0,g:0,w:0,off:0,r:.4,wh:0,lid:0}));st='ready';b0=S.best;cu=-1;for(let j=0;j<2;j++){const k=K[ORD[j]];k.on=1;k.h=j?0:.3;k.T=7;}PK.hint(day===0?'Lift each kettle when it <b>whistles</b>. Touch to light the stove.':'<b>Day '+(day+1)+'.</b> Serve '+goal()+' cups. Touch to begin.');ui();}
+function fresh(){PK.cut();PK.listen(false);if(sc>S.best){S.best=sc;db.set(S);}day=S.day;T=0;pr={};sc=cups=combo=miss=0;fx=[];K=Array.from({length:6},(_,i)=>({i,x:XS[i%3],y:YS[i/3|0],on:0,h:0,T:6,b:0,g:0,w:0,off:0,r:.4,wh:0,lid:0}));st='ready';b0=S.best;cu=-1;for(let j=0;j<2;j++){const k=K[ORD[j]];k.on=1;k.h=j?0:.3;k.T=7;}PK.hint(PK.live()?'<b>Day '+(day+1)+'.</b> When a key rises, press and hold it to pour. Any key to begin.':day===0?'Lift each kettle when it <b>whistles</b>. Touch to light the stove.':'<b>Day '+(day+1)+'.</b> Serve '+goal()+' cups. Touch to begin.');ui();}
 function put(k){k.on=1;k.h=0;k.T=speed();k.b=.2;k.w=0;k.wh=0;k.off=0;}
+// 本体の手: pr = 注いでいる手 (鍵 → やかん・時刻・点)
+let pr={},qkT=0;const POUR=.6,iOf=k=>k>3&&k<12?-1:[0,1,1,2][k&3]+(k>7?3:0);
+const quake=(ms,hz)=>{const n=now();if(n-qkT<180)return;qkT=n;PK.shiver(ms+130,hz);};      // 震えは0.18秒に1回だけ送る
+function hand(o){const i=iOf(o.k),k=K[i];if(!k||!k.on||Object.values(pr).some(p=>p.k===k))return;if(k.h<.9){lift(k);return;}pr[o.id]={k,t,h:k.h};k.pour=1;PK.sound('hush',0,{vel:.22,dur:.6});}
+function pours(){for(const id in pr){const p=pr[id];if(t-p.t>=POUR)done1(id,0);}}
+function done1(id,spill){const p=pr[id];delete pr[id];p.k.pour=0;if(st!=='run'||!p.k.on)return;p.k.h=spill?1.2:p.h;lift(p.k);if(spill)PK.sound('hush',0,{vel:.2,dur:.2});}
+function release(o){if(pr[o.id])done1(o.id,1);}
+// 浮き: 注いでいる鍵は押し返す。笛のやかんは浮ききる。わく前は、泡のたびに短く浮く (ふたのカタカタ)
+function raise(k){if(st!=='run')return 0;if(pr['d'+k])return 2;const i=iOf(k);if(i<0||k!==KY[i])return 0;const q=K[i];if(!q.on||q.pour)return 0;return q.h>=.95?5+q.h:q.h>.6&&q.g>.55?q.h:0;}
 function press(o){lt=now();
   if(st==='over'){if(now()-overT>1500)fresh();return;}if(st==='hold'){st='run';PK.listen(true);PK.hint('');for(const k of K)if(k.on&&k.h>.8){k.h=.8;k.wh=0;k.b=0;}return;}      // 笛の少し前から続ける
-  if(st==='ready'){st='run';PK.listen(true);PK.hint(day===0?'Listen: the bubbles <b>climb</b>, then it whistles.':day===2?'No more thermometers. <b>Trust your ears.</b>':'');PK.sound('hush',0,{vel:.2,dur:.4});return;}
+  if(st==='ready'){st='run';PK.listen(true);PK.hint(PK.live()?'A rattling key is nearly there. When it <b>stays up</b>, press and pour.':day===0?'Listen: the bubbles <b>climb</b>, then it whistles.':day===2?'No more thermometers. <b>Trust your ears.</b>':'');PK.sound('hush',0,{vel:.2,dur:.4});return;}
+  if(o.id[0]==='d')return hand(o);
   let k=null;if(o.x==null){if(/^(space|left|right)$/.test(o.id)){const L=[3,4,5,0,1,2].map(i=>K[i]).filter(k=>k.on);if(!L.length)return;if(o.id==='space'){k=K[cu]&&K[cu].on?K[cu]:L.slice().sort((a,b)=>b.h-a.h)[0];if(K[cu]!==k&&cu>=0)return;}else{const i=L.indexOf(K[cu]);cu=L[i<0?0:(i+(o.id==='left'?L.length-1:1))%L.length].i;PK.sound('wood',NT[cu]-12,{vel:.1});return;}}else k=K[[0,1,1,2][o.k&3]+(o.k>7?3:0)];}
   else{let m=74;for(const q of K){const d=Math.hypot(q.x-o.x,(q.y-14-o.y)*.85);if(d<m){m=d;k=q;}}}
   if(k&&k.on)lift(k);}
@@ -42,20 +54,21 @@ function lift(k){
   for(let i=0;i<(p?14:6);i++)fx.push({x:k.x,y:k.y-30,vx:(R()-.5)*160,vy:-60-R()*120,g:260,l:.8,c:i%2?COL[k.i]:'#fff'});ui();}
 function pop(k,s){fx.push({x:PK.clamp(k.x,66,W-66),y:k.y-76,l:1.1,s});}
 function step(dt){
-  t+=dt;for(const f of fx){f.l-=dt;if(f.s)f.y-=18*dt;else{f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=(f.g||0)*dt;}}fx=fx.filter(f=>f.l>0);for(const k of K){k.g*=Math.exp(-dt*5);k.lid*=Math.exp(-dt*3);if(k.off)k.off=Math.min(1,k.off+dt*2.4);}
+  t+=dt;if(st==='run'){pours();if(K.some(k=>k.on&&!k.pour&&k.h>=.95))quake(120,60);}for(const f of fx){f.l-=dt;if(f.s)f.y-=18*dt;else{f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=(f.g||0)*dt;}}fx=fx.filter(f=>f.l>0);for(const k of K){k.g*=Math.exp(-dt*5);k.lid*=Math.exp(-dt*3);if(k.off)k.off=Math.min(1,k.off+dt*2.4);}
   if(st!=='run')return;if(now()-lt>40000){hold('Resting. Touch to go on.');return;}T+=dt;
   if(T>=LEN){end();return;}
   let on=K.filter(k=>k.on).length;for(const j of ORD){const k=K[j];if(k.on)continue;if(k.r>0)k.r-=dt;if(k.r<=0&&on<want()&&T<LEN-2.5){put(k);on++;PK.sound('box',44,{vel:.1});}}
-  for(const k of K)if(k.on){k.h+=dt/k.T*(k.h>1?1/Math.max(1,5.5/k.T):1);const n=NT[k.i];k.b-=dt;
+  for(const k of K)if(k.on&&!k.pour){k.h+=dt/k.T*(k.h>1?1/Math.max(1,5.5/k.T):1);const n=NT[k.i];k.b-=dt;
     if(k.h>=.95&&!k.wh){k.wh=1;k.b=0;}
     if(k.b<=0){k.g=1;if(k.h>=.95){k.b=.3;PK.sound('glass',n+(k.h>1.12?1:0),{vel:.17,dur:.26});if(k.h>1.12)PK.sound('buzz',n-12,{vel:.045,dur:.1});}else{k.b=.85-.55*k.h;PK.sound('wood',Math.round(n-14+k.h*13),{vel:.07+k.h*.06});}}
     if(k.h>=1.3){if(cu===k.i)cu=-1;k.on=0;k.off=.001;k.r=2.4;combo=0;miss++;PK.sound('hush',0,{vel:.3,dur:.6});PK.sound('buzz',45,{vel:.1});pop(k,'boiled over');for(let i=0;i<22;i++)fx.push({x:k.x+(R()-.5)*40,y:k.y,vx:(R()-.5)*120,vy:-30-R()*90,l:1.1,c:'#ffffffb0',z:9});ui();}}
 }
-function end(){st='over';overT=now();won=cups>=goal();if(won)S.day=day+1;if(sc>S.best)S.best=sc;db.set(S);PK.listen(false);const a=now();(won?[0,4,7,12,16,19]:[7,4,2]).forEach((d,i)=>PK.note([12,9,6,3,7,11][i],'mallet',60+d,{at:a+150+i*130,vel:.3,color:PK.rgb(COL[i])}));PK.hint((won?'<b>'+cups+' cups.</b> A good day.':'<b>'+cups+' cups</b> of '+goal()+'.')+(sc>b0&&b0?' Most points yet.':'')+(won?' Touch for the next day.':' Touch to try the day again.'));ui();}
-function hold(s){PK.cut();PK.listen(false);if(st==='run'){st='hold';PK.hint(s);}}
+function end(){pr={};for(const k of K)k.pour=0;st='over';overT=now();won=cups>=goal();if(won)S.day=day+1;if(sc>S.best)S.best=sc;db.set(S);PK.listen(false);const a=now();(won?[0,4,7,12,16,19]:[7,4,2]).forEach((d,i)=>PK.note([12,9,6,3,7,11][i],'mallet',60+d,{at:a+150+i*130,vel:.3,color:PK.rgb(COL[i])}));PK.hint((won?'<b>'+cups+' cups.</b> A good day.':'<b>'+cups+' cups</b> of '+goal()+'.')+(sc>b0&&b0?' Most points yet.':'')+(won?' Touch for the next day.':' Touch to try the day again.'));ui();}
+function hold(s){pr={};for(const k of K)k.pour=0;PK.cut();PK.listen(false);if(st==='run'){st='hold';PK.hint(s);}}
 const G=PK.game({title:'KETTLE',palette:['3f6f8a','ffe8c8','1c3444','ff8a5a','fff6e8'],ink:'fff6e8',hint:'',w:W,h:H,hintRoom:0,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><div style="display:flex;gap:14px"><button class="txt" id="pv">Day 1</button><button class="txt" id="re" style="white-space:nowrap">Restart</button></div></div>`,
-  press,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#2f5a74');s.addColorStop(1,'#234458');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){hold('Stopped. Touch to go on.');},led:k=>{const i=[0,1,1,2][k&3]+(k>7?3:0);if(k>3&&k<12||!K[i])return null;const q=K[i];return q.on?PK.rgb(COL[i]).map(v=>v*(q.h>=.95?.35+q.g*.4:.03+q.h*q.h*.16)):null;}});
+  pony:'A key that <b>stays up</b> is boiling. Press it, hold while it pours, let go.',lift:raise,
+  press,release,step,back(g,v){const s=g.createLinearGradient(0,0,0,v.H);s.addColorStop(0,'#2f5a74');s.addColorStop(1,'#234458');g.fillStyle=s;g.fillRect(0,0,v.W,v.H);},draw,stop(){hold('Stopped. Touch to go on.');},led:k=>{const i=iOf(k);if(i<0||!K[i])return null;const q=K[i];if(q.pour)return[255,244,220];return q.on?PK.rgb(COL[i]).map(v=>v*(q.h>=.95?.35+q.g*.4:.03+q.h*q.h*.16)):null;}});
 $('re').onclick=()=>{lt=now();fresh();};$('pv').onclick=()=>{day=0;S.day=0;db.set(S);lt=now();fresh();};document.addEventListener('visibilitychange',()=>{if(document.hidden)hold('Paused. Touch to go on.');});
 function ui(){$('sc').textContent=sc;$('b').textContent='points  best '+Math.max(S.best,sc);$('pv').style.display=day?'':'none';}
 function pot(g,k,time){const c=COL[k.i],d=PK.mix(c,'#1c3444',.35),r=k.h>.95?1:k.h;let y=k.y,x=k.x;

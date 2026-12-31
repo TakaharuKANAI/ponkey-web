@@ -22,39 +22,51 @@
 // HONK — 交差点の交通整理。車を触ると止まり、もう一度触ると走り出す。ぶつかり3回で終わり。通した車の数だけ曲が進む。
 //   LANE: 4方向 (左から・右から・上から・下から)。s = 交差点の中心からの道のり (手前がマイナス)。
 //   救急車 (amb) とカモの親子 (duck) は止められない。止めた車は待ちきれず GO 秒で勝手に走り出す (その前に鳴らす)。
+//   本体: 16鍵 = 上から見た交差点。上の道 = 3・7番、右 = 12・11番、下 = 14・10番、左 = 5・6番 (外がわ・交差点の手前)、四すみは使わない。
+//   近づく車の鍵が外から内へ浮く。押している間その道の車が止まり、指を押し返す。離すと走り出す。待たせすぎると震え、勝手に出ると鍵がストンと落ちる。
 const $=PK.$,db=PK.store('ponkey_honk_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const W=390,H=560,CX=195,CY=282,R=Math.random,now=()=>performance.now(),LANE=[{d:[1,0],x:0,y:CY-25,a:0},{d:[-1,0],x:0,y:CY+25,a:Math.PI},{d:[0,1],x:CX+25,y:0,a:Math.PI/2},{d:[0,-1],x:CX-25,y:0,a:-Math.PI/2}],COL=['#ef6a5a','#4f94d8','#f5b83d','#9a7be0','#ff94b4','#f7f2e6'],GO=7,ZONE=54;
 const MEL=[67,71,74,72,71,67,69,66,67,69,71,74,76,74,71,67,64,67,72,71,69,66,69,62],BASS=[43,48,50,43];
 let cars=[],st='ready',t=0,spawn=0,score=0,lives=3,fx=[],overT=0,b0=0,amb=null,seen={},shake=0,lastL=-1;
 const pos=c=>{const L=LANE[c.l];return L.d[0]?[CX+L.d[0]*c.s,L.y]:[L.x,CY+L.d[1]*c.s];},edge=l=>l<2?250:290;
 let paused=0;
-function fresh(){paused=0;if(score>S.best){S.best=score;db.set(S);}b0=S.best;PK.cut();PK.listen(false);cars=[];fx=[];score=0;lives=3;spawn=.2;amb=null;seen={};st='ready';lastL=-1;add('car',0,-150);add('car',3,-250);PK.hint('Touch a car: <b>stop</b>. Touch again: <b>go</b>.');ui();}
+function fresh(){paused=0;if(score>S.best){S.best=score;db.set(S);}b0=S.best;PK.cut();PK.listen(false);cars=[];fx=[];score=0;lives=3;spawn=.2;amb=null;seen={};st='ready';lastL=-1;hd={};add('car',0,-150);add('car',3,-250);PK.hint(PK.live()?'A <b>raised key</b> is a car coming. Hold it to stop, let go to drive.':'Touch a car: <b>stop</b>. Touch again: <b>go</b>.');ui();}
 function add(k,l,s){const q=k==='bus'?{len:92,v:78}:k==='amb'?{len:62,v:215}:k==='duck'?{len:78,v:40}:R()<.25?{len:42,v:132}:{len:54,v:98};const up=1+Math.min(.35,score*.004);cars.push({k,l,s:s??-(edge(l)+q.len),len:q.len,v:0,vm:q.v*(k==='duck'?1:up)*(.92+R()*.16),stop:false,w:0,c:COL[R()*COL.length|0],hop:0,hk:0,id:R()});cars[cars.length-1].v=cars[cars.length-1].vm;}
 const lead=l=>cars.filter(c=>c.l===l&&!c.hit&&c.s-c.len/2<ZONE).sort((a,b)=>b.s-a.s),can=c=>c.k!=='amb'&&c.k!=='duck';
+let qkT=0;const quake=(ms,hz)=>{const n=performance.now();if(n-qkT<180)return;qkT=n;PK.shiver(ms+130,hz);};      // 震えは0.18秒に1回だけ送る
+const OUT=[4,11,2,13],IN=[5,10,6,9],LK={};OUT.forEach((k,l)=>LK[k]=l);IN.forEach((k,l)=>LK[k]=l);
+let hd={};                                  // 本体の手: 鍵の id → 止めている道
+const front=c=>c.s+c.len/2,late=c=>front(c)+(c.stop?0:c.v*c.v/1240)>-ZONE+14,head=l=>lead(l).find(c=>can(c)&&!c.free&&front(c)<-ZONE+34);
+function hands(){for(const l of new Set(Object.values(hd))){const c=head(l);if(!c)continue;if(!c.stop&&!late(c)){c.stop=c.by=true;c.w=0;c.hk=0;c.hop=1;PK.sound('wood',64,{vel:.35});}if(c.stop&&c.w>GO-2.4)quake(120,50+(c.w-GO+2.4)*8);}}
+function release(o){const l=hd[o.id];if(l==null)return;delete hd[o.id];if(Object.values(hd).includes(l))return;for(const c of cars)if(c.l===l&&c.stop&&c.by){c.stop=c.by=false;c.rush=1;c.w=0;c.hop=1;PK.sound('pluck',72+l*2,{vel:.35});}}
+function lift(k){if(st!=='run'||!(k in LK))return 0;const l=LK[k],o=k===OUT[l];if(amb&&amb.l===l)return o&&amb.b%2?6:0;      // 救急車が来る道は、外の鍵が合図のたびに上がる
+  if(hd['d'+k]===l){const c=lead(l).find(c=>can(c)&&front(c)<-ZONE+34);return c&&c.free?0:2;}
+  const c=lead(l).find(c=>front(c)<-ZONE+34);if(!c||c.stop)return 0;const s=front(c);return s>-250&&(s<-125)===o?4+s/300:0;}
 function press(o){
   if(st==='over'){if(now()-overT>1200)fresh();return;}if(st==='ready'){st='run';PK.listen(true);if(paused){paused=0;return;}}
-  const late=c=>c.s+c.len/2+(c.stop?0:c.v*c.v/1240)>-ZONE+14;      // 交差点の手前で止まりきれない車
+  if(o.id[0]==='d'&&o.k in LK){hd[o.id]=LK[o.k];return;}      // late = 交差点の手前で止まりきれない車
   let c=null;if(o.x==null){let list;if(o.id==='space')list=[0,1,2,3].flatMap(lead);else list=lead([0,2,3,1][o.k&3]);list=list.filter(c=>can(c)&&c.s+c.len/2<-ZONE+34);c=(o.id==='space'?list.sort((a,b)=>b.s-a.s):list)[0];}
   else{let m=46;for(const q of cars){if(q.hit)continue;const p=pos(q),dx=Math.abs(o.x-p[0]),dy=Math.abs(o.y-p[1]),h=q.l<2,d=Math.hypot(Math.max(0,dx-(h?q.len/2:12)),Math.max(0,dy-(h?12:q.len/2)));if(d<m){m=d;c=q;}}}
-  if(!c)return;if(!can(c)){c.hop=1;PK.sound('buzz',52,{vel:.08});if(!seen.no){seen.no=1;PK.hint(c.k==='duck'?'Ducks stop for <b>nobody</b>.':'You cannot stop an <b>ambulance</b>.');}return;}
-  c.hop=1;if(late(c)){c.rush=1;c.stop=false;PK.sound('pluck',76,{vel:.25});return;}c.stop=!c.stop;c.w=0;c.hk=0;if(c.stop)PK.sound('wood',64,{vel:.35});else{c.rush=1;PK.sound('pluck',72+c.l*2,{vel:.35});PK.hit([0,3,1,2][c.l]+4,PK.rgb(c.c),{vel:.3});}}
+  if(o.id[0]==='d')return;if(!c)return;if(!can(c)){c.hop=1;PK.sound('buzz',52,{vel:.08});if(!seen.no){seen.no=1;PK.hint(c.k==='duck'?'Ducks stop for <b>nobody</b>.':'You cannot stop an <b>ambulance</b>.');}return;}
+  c.hop=1;if(late(c)){c.rush=1;c.stop=false;PK.sound('pluck',76,{vel:.25});return;}c.stop=!c.stop;c.w=0;c.hk=0;if(c.stop)PK.sound('wood',64,{vel:.35});else{c.rush=1;PK.sound('pluck',72+c.l*2,{vel:.35});PK.hit(IN[c.l],PK.rgb(c.c),{vel:.3});}}
 function honk(c,v){c.hop=1;const p=[67,64,71,62][c.l];PK.sound('box',p,{vel:v});PK.sound('box',p+4,{vel:v});const q=pos(c);fx.push({x:q[0],y:q[1]-24,l:.8,s:'!',c:'#fff'});}
 function step(dt){
-  t+=dt;shake*=Math.exp(-dt*8);for(const f of fx){f.l-=dt;if(f.vx){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vx*=1-dt*2;f.vy*=1-dt*2;}else f.y-=dt*28;}fx=fx.filter(f=>f.l>0);for(const c of cars)c.hop*=Math.exp(-dt*7);
+  t+=dt;if(st==='run')hands();shake*=Math.exp(-dt*8);for(const f of fx){f.l-=dt;if(f.vx){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vx*=1-dt*2;f.vy*=1-dt*2;}else f.y-=dt*28;}fx=fx.filter(f=>f.l>0);for(const c of cars)c.hop*=Math.exp(-dt*7);
   if(st==='run'){spawn-=dt;if(amb){amb.t-=dt;if(amb.t<=0){add('amb',amb.l);amb=null;}else if(Math.floor(amb.t*3.2)!==amb.b){amb.b=Math.floor(amb.t*3.2);PK.sound('soft',amb.b%2?79:74,{vel:.3,dur:.22});}}
     if(spawn<=0){spawn=Math.max(.74,1.95-score*.018)*(.7+R()*.6);const free=[0,1,2,3].filter(l=>{const q=cars.filter(c=>c.l===l);return q.length<4&&q.every(c=>c.s-c.len/2>-edge(l)+26)&&!(amb&&amb.l===l);});if(free.length){let l;do l=free[R()*free.length|0];while(free.length>1&&l===lastL);lastL=l;const r=R(),still=cars.some(c=>c.k==='duck');if(score>=16&&r<.09&&!amb&&!cars.some(c=>c.k==='amb')&&!cars.some(c=>c.l===l)){amb={l,t:1.9,b:-1};if(!seen.amb){seen.amb=1;PK.hint('A siren. <b>Clear the way</b>, it will not stop.');}}else if(score>=8&&r<.17&&!still){add('duck',l);if(!seen.duck){seen.duck=1;PK.hint('Ducks! Everyone else can <b>wait</b>.');}}else add(r<.32&&score>3?'bus':'car',l);}}}
   if(st!=='run'&&st!=='over')return;
   for(let l=0;l<4;l++){const q=cars.filter(c=>c.l===l&&!c.hit).sort((a,b)=>b.s-a.s);q.forEach((c,i)=>{const a=q[i-1];let tv=c.vm*(c.rush?1.45:1);if(c.stop&&c.s+c.len/2<-ZONE+30)tv=0;if(a){const gap=a.s-a.len/2-c.s-c.len/2;tv=Math.min(tv,Math.max(0,(gap-9)*4+a.v*.6));}
     c.v+=PK.clamp(tv-c.v,-620*dt,(c.rush?420:240)*dt);c.s+=Math.max(0,c.v)*dt;
-    if(c.v<4&&can(c)&&st==='run'){c.w+=dt;if(c.stop){if(c.w>GO-2.4&&c.hk<1){c.hk=1;honk(c,.16);if(!seen.hk){seen.hk=1;PK.hint('Nobody waits forever. After a honk they <b>go by themselves</b>.');}}if(c.w>GO-1&&c.hk<2){c.hk=2;honk(c,.22);}if(c.w>GO){c.stop=false;c.rush=1;}}}
-    if(!c.done&&c.s-c.len/2>ZONE-12){c.done=1;if(st==='run'){const m=MEL[score%24];score++;PK.note((score*5)%16,'mallet',m,{vel:.45,color:PK.rgb(c.k==='duck'?'#ffd94a':c.c)});if(score%4===1)PK.sound('bass',BASS[(score>>2)%4],{vel:.35});const p=pos(c);fx.push({x:p[0],y:p[1]-20,l:.8,s:'+1',c:'#fff'});ui();}}});}
+    if(c.v<4&&can(c)&&st==='run'){c.w+=dt;if(c.stop){if(c.w>GO-2.4&&c.hk<1){c.hk=1;honk(c,.16);if(!seen.hk){seen.hk=1;PK.hint('Nobody waits forever. After a honk they <b>go by themselves</b>.');}}if(c.w>GO-1&&c.hk<2){c.hk=2;honk(c,.22);}if(c.w>GO){c.stop=false;c.rush=1;c.free=1;}}}
+    if(!c.done&&c.s-c.len/2>ZONE-12){c.done=1;if(st==='run'){const m=MEL[score%24];score++;PK.note(IN[l],'mallet',m,{vel:.45,color:PK.rgb(c.k==='duck'?'#ffd94a':c.c)});if(score%4===1)PK.sound('bass',BASS[(score>>2)%4],{vel:.35});const p=pos(c);fx.push({x:p[0],y:p[1]-20,l:.8,s:'+1',c:'#fff'});ui();}}});}
   cars=cars.filter(c=>c.s<edge(c.l)+c.len+260&&!(c.hit&&(c.hit-=dt)<=0));
   if(st==='run')for(const a of cars)if(a.l<2&&!a.hit)for(const b of cars)if(b.l>1&&!b.hit&&!a.hit){const p=pos(a),q=pos(b);if(Math.abs(p[0]-q[0])<a.len/2+13-3&&Math.abs(p[1]-q[1])<b.len/2+13-3)bump(a,b,(p[0]+q[0])/2,(p[1]+q[1])/2);}}
-function bump(a,b,x,y){a.hit=b.hit=.9;lives--;shake=1;PK.sound('kick',0,{vel:.5});PK.sound('buzz',44,{vel:.2});PK.sound('snare',0,{vel:.25});for(let i=0;i<20;i++){const q=R()*6.28,v=40+R()*150;fx.push({x,y,vx:Math.cos(q)*v,vy:Math.sin(q)*v,l:.5+R()*.6,r:5+R()*9,c:i%3?'#fff':'#ffd94a'});}
+function bump(a,b,x,y){a.hit=b.hit=.9;lives--;shake=1;if(PK.live()){PK.hit(IN[a.l],[255,90,60]);PK.hit(IN[b.l],[255,90,60]);}PK.sound('kick',0,{vel:.5});PK.sound('buzz',44,{vel:.2});PK.sound('snare',0,{vel:.25});for(let i=0;i<20;i++){const q=R()*6.28,v=40+R()*150;fx.push({x,y,vx:Math.cos(q)*v,vy:Math.sin(q)*v,l:.5+R()*.6,r:5+R()*9,c:i%3?'#fff':'#ffd94a'});}
   if(lives<=0){st='over';overT=now();PK.listen(false);amb=null;const rec=score>b0;if(score>S.best){S.best=score;db.set(S);}for(const c of cars)c.stop=false;PK.hint('Gridlock. <b>'+score+' got through</b>.'+(rec?' Your best yet.':'')+' Touch to open the road again.');}else PK.hint(lives===1?'Bump. <b>One more</b> and the road closes.':'Bump! Stop one side before the other goes.');ui();}
 const G=PK.game({title:'HONK',palette:['7fbf8a','a7d6a0','5a9a70','f5b83d','22352c'],ink:'22352c',hint:'',w:W,h:H,hintRoom:30,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px;white-space:nowrap" id="b"></span></div><button class="txt" id="re" style="white-space:nowrap">Start over</button></div>`,
-  press,step,back(g,v){g.fillStyle='#8ccb90';g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},led:k=>{const l=[0,2,3,1][k&3],q=lead(l)[0];return q?PK.rgb(q.stop?'#ff4a3a':'#4aff8a').map(v=>v*.1):null;}});
+  pony:'<b>Raised keys</b> are cars coming. Hold a road to stop it, let go to drive.',lift,
+  press,release,step,back(g,v){g.fillStyle='#8ccb90';g.fillRect(0,0,v.W,v.H);},draw,stop(){fresh();},led:k=>{if(!(k in LK))return null;const l=LK[k];if(amb&&amb.l===l)return amb.b%2?[255,40,40]:[40,90,255];const q=lead(l).find(c=>front(c)<-ZONE+34);if(!q)return[8,10,12];if(q.k==='duck')return[150,120,20];if(q.k==='amb')return[255,40,40];const s=front(q),o=k===OUT[l];return PK.rgb(q.stop?'#ff4a3a':'#4aff8a').map(v=>v*((s<-125)===o?.5:.08));}});
 $('re').onclick=()=>fresh();document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){st='ready';paused=1;PK.cut();PK.listen(false);if(score>S.best){S.best=score;db.set(S);}PK.hint('Paused. Touch to open the road.');}});
 function ui(){$('sc').textContent=score;$('b').textContent='●'.repeat(Math.max(0,lives))+'  best '+S.best;}
 function tree(g,x,y,r,c){g.fillStyle='#22352c22';g.beginPath();g.arc(x+4,y+6,r,0,7);g.fill();g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.fillStyle='#ffffff2a';g.beginPath();g.arc(x-r*.3,y-r*.3,r*.5,0,7);g.fill();}

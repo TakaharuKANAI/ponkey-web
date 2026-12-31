@@ -20,6 +20,8 @@
 <script>
 // KALEIDO — 万華鏡。1つ触ると、鏡に映った鍵もいっしょに鳴って動く。模様は触った場所と順番で変わり、ゆっくり回る。
 //   Two = 左右 / Four = 上下左右 / Turn = 90度ずつ回した4つ。どこを触っても濁らない五音だけ。
+//   本体: 1つ押したままにすると、鏡に映った鍵が浮いて待つ (綱のように、押している鍵も押し返す)。浮いた鍵を反対の手で全部押さえると鏡が閉じ、
+//     鍵が震えて大きな模様がひらき、次の色合いの調へ移る。離すとほどける。Two = 1つ、Four と Turn = 3つ。向かい合って2人で返してもよい。
 const $=PK.$,db=PK.store('ponkey_kaleido_v01'),S=db.get({m:'four'});if(!['two','four','turn'].includes(S.m))S.m='four';
 const KEYS=[[57,[0,3,5,7,10]],[60,[0,2,4,7,9]],[53,[0,2,4,7,9]],[55,[0,2,5,7,9]]];
 const COL=[[255,92,120],[255,170,70],[250,225,95],[90,220,170],[80,170,255],[190,120,255]];
@@ -30,6 +32,12 @@ function mirror(k){                                              // 触った鍵
   const x=k%4,y=k>>2,a=S.m==='two'?[[x,y],[3-x,y]]:S.m==='four'?[[x,y],[3-x,y],[x,3-y],[3-x,3-y]]:[[x,y],[3-y,x],[3-x,3-y],[y,3-x]];
   return [...new Set(a.map(([i,j])=>j*4+i))];
 }
+// 本体: hold0 = 鏡のもとになる手、open = 閉じた鏡 (ひらいている模様)
+let hold0=null,open=0,blooms=0,qkT=0;const rest=()=>hold0?mirror(hold0.k).filter(j=>j!==hold0.k):[];
+function lift(k){if(!hold0)return 0;if(PK.isHeld(k)&&(k===hold0.k||rest().includes(k)))return open?2:k===hold0.k?2:0;return rest().includes(k)?3:0;}
+function hand(k,src){if(hold0&&rest().includes(k)){PK.note(k,'glass',N(PK.degOf(k)),{vel:.5,color:[255,250,240],strike:false});if(!open&&rest().every(j=>PK.isHeld(j)))bloom();return;}if(!hold0)hold0={k,src};press(k);}
+function bloom(){open=1;blooms++;const ks=mirror(hold0.k),t=performance.now();key=(key+1)%KEYS.length;N=PK.scale(...KEYS[key]);hits=0;vel+=4;for(let i=0;i<6;i++){sh[i*2+1]=.4+.3*i;pw[i]=1.2;}ks.forEach((j,i)=>PK.note(j,'mallet',N(PK.degOf(j)),{at:t+i*60,vel:.5,color:COL[(nx+i)%6],strike:false}));[0,2,4,7].forEach((d,i)=>PK.sound('glass',N(5+d),{at:t+180+i*90,vel:.22}));PK.sound('soft',N(0)-12,{at:t,vel:.4,dur:1.8});}
+setInterval(()=>{const t=performance.now();if(open&&t-qkT>400){qkT=t;PK.shiver(450,58);for(let i=0;i<6;i++)pw[i]=Math.max(pw[i],.8);}},90);
 function press(k){
   const x=k%4-1.5,y=(k>>2)-1.5,c=nx,ks=mirror(k),t=performance.now();
   sh[nx*2]=Math.atan2(y,x);sh[nx*2+1]=Math.hypot(x,y);pw[nx]=1;nx=(nx+1)%6;vel+=S.m==='turn'?.5:.3*(x<0?-1:1);
@@ -40,7 +48,9 @@ function press(k){
 }
 PK.mount({title:'KALEIDO',palette:['2c2060','47206a','1c3a78','6a2860','0e0a26'],ink:'fff0fb',hint:'Touch anywhere. The mirrors play along.',slide:true,
   foot:`<div class="row"><div class="seg" id="m" role="group" aria-label="Mirrors"><button data-v="two">Two</button><button data-v="four">Four</button><button data-v="turn">Turn</button></div><button class="pill" id="shake" style="color:#241a4a">Shake</button></div>`,
-  down:press,stop(){gen++;PK.cut();},led:()=>null});
+  pony:'<b>Hold a key.</b> Its mirror keys rise: hold them all to open the pattern.',lift,
+  down(k,src){src[0]==='d'?hand(k,src):press(k);},up(k,src){if(hold0&&hold0.src===src){hold0=null;open=0;}else if(open&&hold0&&rest().includes(k))open=0;},
+  stop(){hold0=null;open=0;gen++;PK.cut();},led:k=>hold0&&(k===hold0.k||rest().includes(k))?PK.isHeld(k)?[230,225,200]:[60,90,190]:null});
 PK.seg('m',S.m,v=>{S.m=v;db.set(S);});
 $('shake').onclick=()=>{PK.audio();key=(key+1)%KEYS.length;N=PK.scale(...KEYS[key]);vel+=5;const t=performance.now();for(let i=0;i<6;i++){sh[i*2]=Math.random()*6.28;sh[i*2+1]=.4+Math.random()*1.8;pw[i]=.75;}
   for(let i=0;i<9;i++)PK.sound('glass',N(6+(Math.random()*10|0)),{at:t+i*55+Math.random()*30,vel:.12+.02*i});};

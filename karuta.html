@@ -21,6 +21,8 @@
 <script>
 // KARUTA — 曲のかるた。だれでも知っている曲の出だしが流れるので、その札を取る。早いほど高得点、お手つきは減点。
 //   1人は10枚を取り切る。2人は同じ6枚が左右にあり、自分の側の札を先に取った方の勝ち。曲はどれも作者の権利が切れたもの。
+//   本体: 札が1枚ずつ、画面と同じ向きの鍵に入る (札の色に光る)。始まる前は、鍵を押すとその札の曲の頭が鳴るので、場所を耳と手で覚える。浮いて待つ一番下の鍵で始める。
+//   曲が進んでも誰も取らないと、候補の札が4枚・2枚・1枚と浮いて残る。取ると、その鍵が打たれる。お手つきは、その鍵が浮いて震える (その間は取れない)。
 const $=PK.$,db=PK.store('ponkey_karuta_v01'),S=db.get({m:'1',best:0});if(!['1','2'].includes(S.m))S.m='1';if(!Number.isFinite(S.best)||S.best<0)S.best=0;
 const W=390,H=560,CW=76,CHH=102,PC=['#e2493b','#2f6fb0'];
 // [札の名, 地色, 根音, 拍の長さms, [半音, 拍]...]
@@ -38,34 +40,42 @@ const SONG=[
  ['Cradle Song','#6a6fa8',60,420,[4,.5,4,.5,7,2,4,.5,4,.5,7,2,4,.5,7,.5,12,1,11,1,9,1,9,1,7,2]],
  ['Oh! Susanna','#a8844a',62,250,[0,.5,2,.5,4,1,7,1,7,1.5,9,.5,7,1,4,1,0,1.5,2,.5,4,1,4,1,2,1,0,1,2,3]]];
 let cs=[],st='ready',deck=[],cur=-1,t=0,ph=0,ni=0,nx=0,rep=0,sc=[0,0],got=0,overT=0,fly=[],lock=[0,0],flash=[],heard=0,wait=0,gid=0;
+let qkT=0;const quake=(ms,hz)=>{const n=performance.now();if(n-qkT<180)return;qkT=n;PK.shiver(ms+130,hz);};      // 震えは0.18秒に1回だけ送る
+let pk1=null,noK=[-1,-1];      // pk1 = 始まる前に聞いている札
+function peek(k){const c=cs.find(c=>c.k===k);if(!c)return;PK.cut();const s=SONG[c.s],q=s[4],now=performance.now();let u=30;pk1={k,t:now+2200};for(let i=0;i<q.length&&u<2100;i+=2){PK.note(i?null:k,'mallet',s[2]+q[i],{at:now+u,vel:.45,color:PK.rgb(s[1])});u+=q[i+1]*s[3];}}
+// 取られないまま曲が進むと、候補が浮いて残る: 4枚 → 2枚 → 1枚 (2人の時は両側に同じだけ)
+function cand(k){const c=cs.find(c=>c.k===k);if(!c||cur<0||heard<2.6)return 0;if(c.s===cur)return 1;const n=(heard<4.8?4:heard<7?2:1)/(two()?2:1);if(n<=1)return 0;const o=cs.filter(q=>q.p===c.p&&q.s!==cur).sort((a,b)=>(a.s*7+cur*5)%12-(b.s*7+cur*5)%12);return o.indexOf(c)<n-1?1:0;}
+function lift(k){if(st==='ready'&&cs.length)return k===(two()?14:13)&&!pk1?1:0;if(st!=='play')return 0;for(const p of[0,1])if(lock[p]>0&&noK[p]===k)return 4;return lock[0]>0||lock[1]>0?0:cand(k);}
 const two=()=>S.m==='2',shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
 function deal(){
   const all=shuf(SONG.map((_,i)=>i));cs=[];fly=[];flash=[];lock=[0,0];
-  if(two()){const six=all.slice(0,6);for(const p of[0,1])shuf([...six]).forEach((s,i)=>cs.push({s,p,x:(p?243:50)+(i%2)*94+(Math.random()-.5)*4,y:128+(i>>1)*150+(Math.random()-.5)*16,r:(Math.random()-.5)*.12}));deck=shuf([...six]);}
-  else{const ten=all.slice(0,10),pos=[[108,84],[208,72],[306,90],[56,222],[150,206],[244,214],[336,224],[92,352],[196,342],[300,356]];ten.forEach((s,i)=>cs.push({s,p:0,x:pos[i][0],y:pos[i][1]+30+(Math.random()-.5)*10,r:(Math.random()-.5)*.2}));deck=shuf([...ten]);}
+  if(two()){const six=all.slice(0,6);for(const p of[0,1])shuf([...six]).forEach((s,i)=>cs.push({s,p,k:p*2+(i%2)+(i>>1)*4,x:(p?243:50)+(i%2)*94+(Math.random()-.5)*4,y:128+(i>>1)*150+(Math.random()-.5)*16,r:(Math.random()-.5)*.12}));deck=shuf([...six]);}
+  else{const ten=all.slice(0,10),KP=[1,2,3,4,5,6,7,8,10,11],pos=[[108,84],[208,72],[306,90],[56,222],[150,206],[244,214],[336,224],[92,352],[196,342],[300,356]];ten.forEach((s,i)=>cs.push({s,p:0,k:KP[i],x:pos[i][0],y:pos[i][1]+30+(Math.random()-.5)*10,r:(Math.random()-.5)*.2}));deck=shuf([...ten]);}
 }
-function fresh(){PK.listen(false);gid++;sc=[0,0];got=0;cur=-1;ph=0;st='ready';deal();PK.hint(two()?'A tune will play. Touch its card on <b>your side</b> first.':'A tune will play. <b>Touch its card</b>, the sooner the better.');ui();}
-function next(){if(!deck.length)return end();cur=deck.pop();st='play';ni=0;rep=0;heard=0;t=0;nx=.25;}
+function fresh(){PK.listen(false);gid++;sc=[0,0];got=0;cur=-1;ph=0;st='ready';deal();PK.hint(PK.live()?'Press the lit keys to hear each card. Then press the <b>raised key</b> to begin.':two()?'A tune will play. Touch its card on <b>your side</b> first.':'A tune will play. <b>Touch its card</b>, the sooner the better.');ui();}
+function next(){if(!deck.length)return end();cur=deck.pop();st='play';ni=0;rep=0;heard=0;noK=[-1,-1];t=0;nx=.25;}
 function press(o){
-  if(st==='over'){if(performance.now()-overT>1200)fresh();return;}if(st==='ready'){st='gap';wait=.5;PK.listen(true);PK.sound('wood',72,{vel:.4});PK.sound('wood',72,{vel:.4,at:performance.now()+300});return;}
-  if(st!=='play')return;let x=o.x,y=o.y;if(o.k!=null){x=W*(.125+.25*(o.k&3));y=128+(o.k>>2)*100;}const side=x<W/2?0:1;let c=null,m=o.k!=null?120:1e9;for(const k of cs){if(two()&&k.p!==side)continue;const dx=Math.abs(k.x-x),dy=Math.abs(k.y-y);if(o.k==null&&(dx>CW/2+7||dy>CHH/2+7))continue;const d=Math.hypot(dx,dy);if(d<m){m=d;c=k;}}
+  if(st==='over'){if(performance.now()-overT>1200)fresh();return;}const dev=o.id[0]==='d';if(dev&&st==='ready'&&o.k<12){peek(o.k);return;}if(st==='ready'){pk1=null;PK.cut();st='gap';wait=.5;PK.listen(true);PK.sound('wood',72,{vel:.4});PK.sound('wood',72,{vel:.4,at:performance.now()+300});return;}
+  if(st!=='play')return;if(dev){const c=cs.find(c=>c.k===o.k),p=two()&&(o.k&3)>1?1:0;if(c&&!(lock[p]>0)&&ni>=1)take(c,p);return;}let x=o.x,y=o.y;if(o.k!=null){x=W*(.125+.25*(o.k&3));y=128+(o.k>>2)*100;}const side=x<W/2?0:1;let c=null,m=o.k!=null?120:1e9;for(const k of cs){if(two()&&k.p!==side)continue;const dx=Math.abs(k.x-x),dy=Math.abs(k.y-y);if(o.k==null&&(dx>CW/2+7||dy>CHH/2+7))continue;const d=Math.hypot(dx,dy);if(d<m){m=d;c=k;}}
   if(!c)return;const p=two()?side:0;if(lock[p]>0)return;if(ni<1)return;take(c,p);
 }
 function take(c,p){
-  const s=SONG[cur],now=performance.now();if(c.s!==cur){lock[p]=1.1;c.no=.5;const mi=two()?1:5;sc[p]=Math.max(0,sc[p]-mi);PK.sound('buzz',45,{vel:.45});PK.sound('kick',0,{vel:.4});PK.hint((two()?(p?'Blue':'Red')+': that':'That')+' is <b>'+SONG[c.s][0]+'</b>. '+(two()?'One':'Five')+' back.');ui();return;}
-  const pt=two()?1:Math.max(3,Math.round(22-heard*2.6));sc[p]+=pt;got++;st='gap';wait=2.3;PK.cut();const col=PK.rgb(two()?PC[p]:s[1]);PK.sound('snare',0,{vel:.5});PK.sound('wood',60,{vel:.6});[0,4,7,12].forEach((d,i)=>PK.note((i*5+cur)%16,'glass',s[2]+12+d,{at:now+170+i*75,vel:.28,color:col}));
+  const s=SONG[cur],now=performance.now();if(c.s!==cur){lock[p]=1.1;c.no=.5;noK[p]=c.k;const mi=two()?1:5;sc[p]=Math.max(0,sc[p]-mi);PK.sound('buzz',45,{vel:.45});PK.sound('kick',0,{vel:.4});PK.hint((two()?(p?'Blue':'Red')+': that':'That')+' is <b>'+SONG[c.s][0]+'</b>. '+(two()?'One':'Five')+' back.');ui();return;}
+  const pt=two()?1:Math.max(3,Math.round(22-heard*2.6));sc[p]+=pt;got++;st='gap';wait=2.3;PK.cut();const col=PK.rgb(two()?PC[p]:s[1]);PK.sound('snare',0,{vel:.5});PK.sound('wood',60,{vel:.6});[0,4,7,12].forEach((d,i)=>PK.note(c.k,'glass',s[2]+12+d,{at:now+170+i*75,vel:.28,color:col,strike:i%2===0}));
   for(const k of cs)if(k.s===cur)fly.push({...k,l:1,win:k===c,vx:k===c?(p||(!two()&&k.x>W/2)?1:-1)*150:0,vy:k===c?-330:60});cs=cs.filter(k=>k.s!==cur);
   PK.hint((two()?'<b>'+(p?'Blue':'Red')+'</b> takes ':'')+'<b>'+s[0]+'</b>, on note '+ni+'.'+(two()?'':' '+pt+' points.'));ui();
 }
-function end(){st='over';overT=performance.now();PK.listen(false);const r=60;[0,4,7,12,16].forEach((d,i)=>PK.note((i*5+1)%16,'mallet',r+d,{at:overT+200+i*110,vel:.45,color:PK.rgb('#ffd98a')}));if(two())PK.hint(sc[0]===sc[1]?'<b>A tie.</b> Touch to deal again.':'<b>'+(sc[1]>sc[0]?'Blue':'Red')+' wins.</b> Touch to deal again.');else{const rec=sc[0]>S.best;if(rec){S.best=sc[0];db.set(S);}PK.hint((rec?'<b>A new best.</b> ':'')+sc[0]+' points. Touch to deal again.');}ui();}
+function end(){st='over';overT=performance.now();PK.listen(false);const r=60;[0,4,7,12,16].forEach((d,i)=>PK.note(12+i%4,'mallet',r+d,{at:overT+200+i*110,vel:.45,color:PK.rgb('#ffd98a')}));if(two())PK.hint(sc[0]===sc[1]?'<b>A tie.</b> Touch to deal again.':'<b>'+(sc[1]>sc[0]?'Blue':'Red')+' wins.</b> Touch to deal again.');else{const rec=sc[0]>S.best;if(rec){S.best=sc[0];db.set(S);}PK.hint((rec?'<b>A new best.</b> ':'')+sc[0]+' points. Touch to deal again.');}ui();}
 function step(dt){
+  if(pk1&&performance.now()>pk1.t)pk1=null;if(lock[0]>0||lock[1]>0)quake(120,65);
   for(const p of[0,1])lock[p]=Math.max(0,lock[p]-dt);for(const c of cs)if(c.no>0)c.no-=dt;for(const f of fly){f.l-=dt*1.1;f.x+=f.vx*dt;f.y+=f.vy*dt;f.r+=(f.win?5:0)*dt*Math.sign(f.vx||1);if(f.win)f.vy+=240*dt;}fly=fly.filter(f=>f.l>0);ph*=Math.exp(-dt*4);
   if(st==='gap'){wait-=dt;if(wait<=0)next();return;}if(st!=='play')return;t+=dt;if(ni)heard+=dt;const s=SONG[cur],q=s[4];
-  if(t>=nx){if(ni*2>=q.length){rep++;if(rep>=3){cs=cs.filter(k=>k.s!==cur);PK.hint('That was <b>'+s[0]+'</b>.');st='gap';wait=2.2;return;}ni=0;t=0;nx=.7;return;}const p=s[2]+q[ni*2],d=q[ni*2+1]*s[3]/1000;PK.note((p*5+3)%16,'mallet',p,{vel:.58,color:PK.rgb('#ffe9b0')});PK.sound('pluck',p-12,{vel:.2});ph=1;ni++;nx+=d;}
+  if(t>=nx){if(ni*2>=q.length){rep++;if(rep>=3){cs=cs.filter(k=>k.s!==cur);PK.hint('That was <b>'+s[0]+'</b>.');st='gap';wait=2.2;return;}ni=0;t=0;nx=.7;return;}const p=s[2]+q[ni*2],d=q[ni*2+1]*s[3]/1000;PK.sound('mallet',p,{vel:.58});PK.sound('pluck',p-12,{vel:.2});ph=1;ni++;nx+=d;}
 }
 const G=PK.game({title:'KARUTA',palette:['8aa06a','c8cf96','5f7548','e2493b','2f3a24'],ink:'263018',hint:'',w:W,h:H,hintRoom:42,
   foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" style="white-space:nowrap" id="sc"></span><span style="font-size:12px" id="b"></span></div><div class="seg" id="m" role="group" aria-label="Players"><button data-v="1">1 player</button><button data-v="2">2 players</button></div></div>`,
-  press,step,back(g,v){g.fillStyle='#a9b47c';g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();fresh();},led:k=>two()?PK.rgb(PC[(k&3)>1?1:0]).map(v=>v*.07):[10,9,4]});
+  pony:'Press each lit key to <b>hear its card</b>. The raised key begins the game.',lift,
+  press,step,back(g,v){g.fillStyle='#a9b47c';g.fillRect(0,0,v.W,v.H);},draw,stop(){PK.cut();fresh();},led:k=>{if(st==='ready'&&k===(two()?14:13))return[120,110,80];const c=cs.find(c=>c.k===k);if(!c)return k>11&&two()?PK.rgb(PC[(k&3)>1?1:0]).map(v=>v*.12):null;return PK.rgb(SONG[c.s][1]).map(v=>v*(pk1&&pk1.k===k?1:cand(k)&&st==='play'?.8:.3));}});
 PK.seg('m',S.m,v=>{S.m=v;db.set(S);PK.cut();fresh();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(st==='play'||st==='gap')){if(st==='play'&&cur>=0)deck.push(cur);st='ready';PK.cut();PK.listen(false);PK.hint('Paused. Touch to hear the next tune.');}});
 function ui(){$('sc').textContent=two()?sc.join(':'):sc[0];$('b').textContent=two()?'cards':(deck.length+(st==='play'?1:0))+' left'+(st==='ready'&&S.best?', best '+S.best:'');}
