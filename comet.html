@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>COMET</title>
+<meta name="theme-color" content="#0d1030">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="COMET">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// COMET — 1ボタンの引力ゲーム。星のまわりを回り、触ると飛び出し、次の星につかまる。
+//   つかまるたびに旋律が1音すすみ、同じ星に長くいると引き寄せられて燃える。1周しないうちに飛ぶと連続ボーナス。
+const $=PK.$,db=PK.store('ponkey_comet_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
+const PAL=['#ff8f6b','#ffd166','#7ee0c6','#7db4ff','#d79bff','#ff8fb8'],CH=[[57,60,64,67,72],[53,57,60,64,69],[48,55,60,64,67],[55,59,62,67,71]],MEL=[4,2,3,1,4,3,2,3];
+let pl=[],ship,st='ready',score=0,n=0,combo=0,camY=0,overT=0,trail=[],parts=[],shake=0,R=Math.random,pop=[],gen=0;
+function planet(i,p){const r=PK.clamp(34-i*.35+R()*10,17,44),d=132+R()*34+Math.min(40,i*1.3),a=(R()-.5)*1.9;let x=p.x+Math.sin(a)*d;if(x<60||x>330)x=p.x-Math.sin(a)*d;x=PK.clamp(x,58,332);const y=p.y-Math.sqrt(Math.max(90*90,d*d-(x-p.x)**2));return{x,y,r,c:PAL[i%6],k:R(),i,mv:i>12&&R()<.35?18+R()*18:0,x0:x,hit:-9};}
+function fresh(){gen++;pl=[{x:195,y:470,r:38,c:PAL[1],k:.3,i:0,mv:0,x0:195,hit:-9}];while(pl.length<7)pl.push(planet(pl.length,pl.at(-1)));ship={o:pl[0],a:1.6,d:1,rad:66,x:0,y:0,vx:0,vy:0,turn:0};score=0;n=0;combo=0;camY=0;trail=[];st='ready';PK.hint('It circles. <b>Tap</b> to let go, and fly to the next star.');ui();}
+const om=()=>2.7+Math.min(1.7,n*.035);
+function press(){
+  if(st==='over'){if(performance.now()-overT>800)fresh();return;}
+  if(st==='ready'){st='run';PK.awake(true);}
+  if(!ship.o)return;const o=ship.o,v=300+Math.min(130,n*3);ship.vx=-Math.sin(ship.a)*ship.d*v;ship.vy=Math.cos(ship.a)*ship.d*v;ship.from=o;ship.o=null;ship.fl=0;PK.sound('wood',84,{vel:.3});PK.sound('hat',0,{vel:.25});
+}
+let t=0;
+function step(dt){
+  t+=dt;for(const p of pl)if(p.mv)p.x=PK.clamp(p.x0+Math.sin(t*1.1+p.k*6)*p.mv,50,340);
+  if(st==='over')return;
+  if(ship.o){const o=ship.o;ship.a+=ship.d*om()*dt;ship.turn+=om()*dt;const lim=st==='ready'?1e9:12.6;if(st==='run')ship.rad=ship.r0-(ship.r0-o.r+2)*Math.pow(PK.clamp(ship.turn/lim,0,1),2.2);else ship.r0=ship.rad;
+    ship.x=o.x+Math.cos(ship.a)*ship.rad;ship.y=o.y+Math.sin(ship.a)*ship.rad;
+    const q=Math.floor(ship.turn/1.5708);if(q!==ship.q){ship.q=q;if(st==='run')PK.sound('pluck',CH[(o.i>>2)%4][q%4]-12+(ship.turn>7?12:0),{vel:.22});}
+    if(ship.turn>=lim)die('It fell into the star.');}
+  else{ship.fl+=dt;
+    for(const p of pl){if(p===ship.from&&ship.fl<.5)continue;const dx=p.x-ship.x,dy=p.y-ship.y,d=Math.hypot(dx,dy);if(d<150){const f=5200/Math.max(400,d*d)*60;ship.vx+=dx/d*f*dt;ship.vy+=dy/d*f*dt;}     // 近くを通ると少し引かれる
+      if(d<p.r+27){catchIt(p,d);return;}}
+    ship.x+=ship.vx*dt;ship.y+=ship.vy*dt;
+    if(ship.x<-30||ship.x>420||ship.y>camY+640||ship.y<camY-140||ship.fl>3.2)die('Lost in the dark.');}
+  const top=ship.o?ship.o.y:Math.min(ship.y,ship.from.y);camY+=(Math.min(camY,top-430)-camY)*Math.min(1,dt*3.2);
+  if(t%.016<dt){trail.push({x:ship.x,y:ship.y,l:1});if(trail.length>46)trail.shift();}
+}
+function catchIt(p,d){
+  const s=p.i-ship.from.i,fast=ship.from&&ship.turn<6.4;ship.o=p;ship.a=Math.atan2(ship.y-p.y,ship.x-p.x);ship.d=((ship.x-p.x)*ship.vy-(ship.y-p.y)*ship.vx)>=0?1:-1;ship.rad=ship.r0=d;ship.turn=0;ship.q=0;p.hit=t;
+  if(s>0){n++;combo=fast?combo+1:0;const pt=s>1?s*2:1,add=pt+(combo>=3?1:0);score+=add;pop.push({x:p.x,y:p.y-p.r-16,t,s:'+'+add+(s>1?'  skipped '+(s-1):'')});
+    const c=CH[(p.i>>2)%4],m=c[MEL[n%8]]+(combo>=3?12:0);PK.note((n*5)%16,'mallet',m,{vel:.85,color:PK.rgb(p.c)});PK.sound('glass',c[(n+2)%5]+12,{vel:.22,at:performance.now()+90});PK.sound('bass',c[0]-12,{vel:.6});if(combo>=2)PK.sound('kick',0,{vel:.5});if(combo>=4)PK.sound('snare',0,{vel:.25,at:performance.now()+180});}
+  else{combo=0;PK.sound('mallet',52,{vel:.4});}
+  for(let i=0;i<14;i++){const a=R()*6.3;parts.push({x:ship.x,y:ship.y,vx:Math.cos(a)*120,vy:Math.sin(a)*120,l:1,c:p.c});}
+  while(pl.length<p.i+8-(pl[0].i))pl.push(planet(pl.at(-1).i+1,pl.at(-1)));while(pl[0].y>camY+760&&pl[0]!==p)pl.shift();
+  if(n===1)PK.hint('Do not stay too long. The star pulls you in.');else if(n===6)PK.hint('Leave within one lap to keep the <b>beat</b> going.');else if(n===12)PK.hint('');ui();
+}
+function die(m){st='over';overT=performance.now();shake=9;PK.awake(false);PK.sound('buzz',43,{vel:.45});PK.sound('glass',50,{vel:.3});for(let i=0;i<26;i++){const a=R()*6.3,v=60+R()*200;parts.push({x:ship.x,y:ship.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,l:1.3,c:i%2?'#fff3c4':'#ff8f6b'});}const rec=score>S.best;if(rec){S.best=score;db.set(S);}PK.hint(m+' <b>'+score+'</b>'+(rec?', your best yet.':'.')+' Tap to try again.');ui();}
+function ui(){$('sc').textContent=score;$('b').textContent='best '+S.best;$('co').textContent=combo>=2?'Beat ×'+combo:'';}
+const G=PK.game({title:'COMET',palette:['0d1030','1d1a4a','3a2160','12305a','f4efff'],ink:'f4efff',hint:'',w:390,h:600,hintRoom:40,
+  foot:`<div class="row"><div style="display:flex;align-items:baseline;gap:10px"><span class="big" id="sc">0</span><span style="font-size:12px" id="b"></span></div><span id="co" style="font-size:13px;font-weight:700"></span></div>`,
+  press,step,back,draw,stop(){fresh();}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&st==='run'){st='over';overT=0;PK.awake(false);if(score>S.best){S.best=score;db.set(S);}PK.hint('Paused at <b>'+score+'</b>. Tap to start over.');ui();}});
+const r1=PK.rnd(5),stars=Array.from({length:130},()=>({x:r1(),y:r1(),z:.15+r1()*.6,s:.5+r1()*1.3,p:r1()*6}));
+function back(g,v,time){const W=v.W,H=v.H,u=PK.clamp(-camY/9000,0,1),s=g.createLinearGradient(0,0,W*.4,H);s.addColorStop(0,PK.mix('#0a0d2a','#1a0a2e',u));s.addColorStop(.55,PK.mix('#1c1a4c','#3d1444',u));s.addColorStop(1,PK.mix('#452a63','#7a2f4a',u));g.fillStyle=s;g.fillRect(0,0,W,H);
+  for(const[x,y,r,c]of[[.2,.3,.6,'#5a4bd6'],[.85,.65,.7,'#c2457e'],[.4,.95,.5,'#1f8a9a']]){const Y=((y*H-camY*.05)%(H*1.6)+H*1.6)%(H*1.6)-H*.3,q=g.createRadialGradient(x*W,Y,0,x*W,Y,r*H*.6);q.addColorStop(0,c+'44');q.addColorStop(1,c+'00');g.fillStyle=q;g.fillRect(0,0,W,H);}
+  g.fillStyle='#fff';for(const q of stars){const y=((q.y*H-camY*q.z*.5)%H+H)%H;g.globalAlpha=.35+.45*Math.abs(Math.sin(time*.8+q.p));g.beginPath();g.arc(q.x*W,y,q.s,0,7);g.fill();}g.globalAlpha=1;}
+function draw(g,v,time){
+  shake*=.9;g.save();g.translate((Math.random()-.5)*shake,-camY+(Math.random()-.5)*shake);
+  for(const p of pl){const e=Math.max(0,1-(t-p.hit)*1.6),r=p.r*(1+.10*e*Math.sin(e*12)),near=ship.o===p;
+    const q=g.createRadialGradient(p.x,p.y,r*.6,p.x,p.y,r*2.3);q.addColorStop(0,p.c+(near?'77':'44'));q.addColorStop(1,p.c+'00');g.fillStyle=q;g.beginPath();g.arc(p.x,p.y,r*2.3,0,7);g.fill();
+    g.strokeStyle='#ffffff33';g.lineWidth=1;g.setLineDash([2,7]);g.beginPath();g.arc(p.x,p.y,p.r+27,0,7);g.stroke();g.setLineDash([]);
+    g.save();g.beginPath();g.arc(p.x,p.y,r,0,7);g.clip();g.fillStyle=p.c;g.fillRect(p.x-r,p.y-r,2*r,2*r);g.translate(p.x,p.y);g.rotate(p.k*2-1);
+    g.fillStyle='#ffffff30';for(let j=0;j<4;j++){const yy=-r+j*r*.55+p.k*9;g.beginPath();for(let x=-r;x<=r;x+=6)g.lineTo(x,yy+Math.sin(x*.12+j*2+time*.5)*3);for(let x=r;x>=-r;x-=6)g.lineTo(x,yy+r*(.14+.12*(j%2))+Math.sin(x*.10+j+time*.4)*3);g.fill();}
+    if(p.i%3===1){g.fillStyle='#00000018';for(let j=0;j<5;j++){g.beginPath();g.arc(Math.cos(j*2.4+p.k*9)*r*.6,Math.sin(j*2.4+p.k*9)*r*.55,r*(.10+.05*(j%3)),0,7);g.fill();}}g.restore();
+    const sh=g.createRadialGradient(p.x-r*.4,p.y-r*.5,r*.2,p.x,p.y,r*1.02);sh.addColorStop(0,'#ffffff55');sh.addColorStop(.45,'#ffffff00');sh.addColorStop(1,'#12083a99');g.fillStyle=sh;g.beginPath();g.arc(p.x,p.y,r,0,7);g.fill();
+    if(p.i%4===2){g.save();g.translate(p.x,p.y);g.rotate(-.4);g.strokeStyle='#fff1cfaa';g.lineWidth=4;g.beginPath();g.ellipse(0,0,r*1.45,r*.36,0,-.35,Math.PI+.35);g.stroke();g.restore();}
+    if(e>0){g.strokeStyle=p.c;g.globalAlpha=e;g.lineWidth=3;g.beginPath();g.arc(p.x,p.y,r+27+(1-e)*46,0,7);g.stroke();g.globalAlpha=1;}}
+  if(ship.o&&st!=='over'){const vx=-Math.sin(ship.a)*ship.d,vy=Math.cos(ship.a)*ship.d;g.fillStyle='#fff';for(let i=1;i<7;i++){g.globalAlpha=.5*(1-i/7);g.beginPath();g.arc(ship.x+vx*i*15,ship.y+vy*i*15,1.8,0,7);g.fill();}g.globalAlpha=1;}
+  trail.forEach((q,i)=>{const u=i/trail.length;g.globalAlpha=u*.8;g.fillStyle=PK.mix('#ff6b8a','#fff6d0',u);g.beginPath();g.arc(q.x,q.y,1+u*7,0,7);g.fill();});g.globalAlpha=1;
+  parts=parts.filter(p=>{p.l-=.022;p.x+=p.vx/60;p.y+=p.vy/60;p.vx*=.96;p.vy*=.96;if(p.l<=0)return false;g.globalAlpha=Math.min(1,p.l);g.fillStyle=p.c;g.beginPath();g.arc(p.x,p.y,2.6,0,7);g.fill();return true;});g.globalAlpha=1;
+  if(st!=='over'){const hot=ship.o&&st==='run'?PK.clamp((ship.turn-6)/6,0,1):0,q=g.createRadialGradient(ship.x,ship.y,1,ship.x,ship.y,24);q.addColorStop(0,'#fffbe0');q.addColorStop(.35,PK.mix('#ffe08a','#ff4a2a',hot)+'');q.addColorStop(1,'rgba(255,160,90,0)');g.fillStyle=q;g.beginPath();g.arc(ship.x,ship.y,24,0,7);g.fill();
+    g.fillStyle='#fffdf0';g.beginPath();g.arc(ship.x,ship.y,7.5,0,7);g.fill();g.fillStyle='#2a1540';g.beginPath();g.arc(ship.x-2.6,ship.y-1,1.3,0,7);g.arc(ship.x+2.6,ship.y-1,1.3,0,7);g.fill();}
+  g.textAlign='center';g.font='900 17px Arial';pop=pop.filter(p=>{const e=t-p.t;if(e>1)return false;g.globalAlpha=1-e;g.fillStyle='#fff';g.fillText(p.s,p.x,p.y-e*26);return true;});g.globalAlpha=1;g.restore();
+}
+fresh();
+</script>
+</body>
+</html>

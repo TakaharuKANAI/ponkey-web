@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """play.js を使うアプリの HTML を組み立てる: 先頭部分は全アプリ同じなのでここで付ける。
-使い方: python3 tools/new-app.py ファイル名 タイトル 色(theme) < 中身(style/script)  →  ファイル名.html"""
+使い方: python3 tools/new-app.py ファイル名 タイトル 色(theme) [game] < 中身(style/script)  →  ファイル名.html
+4つめに game と書くと、マス目のないゲームの土台 game.js も読む"""
 import sys
 f,title,col=sys.argv[1:4]
 open(f+'.html','w',encoding='utf8').write(f'''<!DOCTYPE html>
@@ -22,4 +23,4 @@ open(f+'.html','w',encoding='utf8').write(f'''<!DOCTYPE html>
 <body>
 <script src="ponkey.js"></script>
 <script src="play.js"></script>
-'''+sys.stdin.read().strip()+'\n</body>\n</html>\n')
+'''+('<script src="game.js"></script>\n' if len(sys.argv)>4 else '')+sys.stdin.read().strip()+'\n</body>\n</html>\n')

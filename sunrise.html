@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>SUNRISE</title>
+<meta name="theme-color" content="#ffb487">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SUNRISE">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script>
+// SUNRISE — ゆっくり弾くと、日が昇る。上の8つは空 (鳥が1羽ずつ飛び立つ)、下の8つは海 (光の輪がひろがる)。
+//   前の音から 0.45 秒以上あけた音だけが日を持ち上げる。急ぐと雲が出て、昇らない。24音で昇りきる。
+//   昇りきったあいさつは、正月三が日だけ「Happy New Year」。日付は端末の時計。
+const $=PK.$,db=PK.store('ponkey_sunrise_v01'),S=db.get({n:0});if(!Number.isInteger(S.n)||S.n<0)S.n=0;
+const NEED=24,GAP=450,N=PK.scale(57,[0,2,5,7,9]),COL=[[255,170,90],[255,120,90],[255,205,120],[250,140,160]];
+const ROOT=[45,50,53,48];                      // 6音ごとに低い支えが動く
+let up=0,last=-1e9,done=false,gen=0,cloud=0,h=0,rise=0,rush=0;
+const birds=Array.from({length:4},()=>({t:-99,x:0,y:0,d:1})),rip=new Float32Array(16).fill(9);let bi=0;
+const say=()=>PK.hint(up===0?'Play one note at a time. Slowly. The sun follows.':up<9?'Slowly. The sun is on its way.':up<17?'Here it comes.':'Almost there.');
+function press(k){
+  const t=performance.now(),slow=t-last>=GAP,d=PK.degOf(k),sea=k>7;last=t;
+  PK.note(k,sea?'glass':'pluck',N(d),{vel:slow?.6:.35,color:COL[k&3]});
+  if(sea)rip[k]=0;else{birds[bi]={t:0,x:(k&3)+.5,y:(k>>2)+.5,d:(k&3)<2?1:-1};bi=(bi+1)%4;}
+  if(done)return;
+  if(!slow){cloud=Math.min(1,cloud+.3);if(++rush===3)PK.hint('No hurry. Clouds come when you <b>rush</b>.');return;}
+  rush=0;cloud*=.7;
+  if(up%6===0)PK.sound('soft',ROOT[up/6],{at:t+20,vel:.34,dur:2.6});
+  up++;if(up===NEED)full();else say();
+}
+function full(){
+  done=true;const g=gen,n=new Date(),ny=n.getMonth()===0&&n.getDate()<4;S.n++;db.set(S);
+  [45,57,64,69].forEach((p,i)=>PK.sound('soft',p,{at:performance.now()+300+i*60,vel:.28,dur:3.6}));
+  [0,2,4,5,7,9,10,12].forEach((x,i)=>setTimeout(()=>{if(g===gen)PK.note(PK.keyOf(Math.min(15,x)),'glass',N(x)+12,{vel:.3,color:COL[i&3]});},700+i*210));
+  setTimeout(()=>{if(g===gen)PK.hint(ny?'<b>Happy New Year.</b>':'<b>Good morning.</b>');},900);ui();
+}
+function again(){gen++;PK.cut();up=0;done=false;cloud=0;rush=0;last=-1e9;say();ui();}
+PK.mount({title:'SUNRISE',palette:['ffb487','f7c9a6','8fb4d8','e98a86','2a2a55'],ink:'fff6ea',hint:'',
+  foot:`<div class="row"><span id="ct" style="font-size:12px;text-shadow:0 1px 3px #2a2a55cc"></span><button class="pill" id="go" style="background:#fff3e2;color:#5a2a38">Night again</button></div>`,
+  down:press,stop:again,led:k=>{const w=k>7?.5:1;return[70*h*w,(6+34*h*h)*w,(14-6*h)*w];}});
+$('go').onclick=()=>{PK.audio();again();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)PK.cut();});
+function ui(){$('go').style.visibility=done?'visible':'hidden';$('ct').textContent=S.n?S.n+(S.n===1?' sunrise so far':' sunrises so far'):'';}
+PK.fall=.5;
+PK.art(`
+// G = (日の高さ 0-1, 雲 0-1)  X[0-3] = 鳥 (x, y, 経過, 向き)  X[4-11].x = 海の輪の経過
+float ridge(float x,float s,float a){return a*(vn(vec2(x*.9+s,s))*.75+vn(vec2(x*2.6+s,s*2.))*.25);}
+vec3 paint(vec2 uv,vec2 p){
+ float hh=G.x,hz=2.18;vec2 sn=vec2(2.,mix(3.05,.62,hh));float ds=length(p-sn);
+ float y=clamp((hz-p.y)/4.6,0.,1.);
+ vec3 nT=vec3(.055,.075,.20),nB=vec3(.20,.17,.36),mT=vec3(.24,.28,.55),mB=vec3(.98,.50,.38),dT=vec3(.36,.60,.86),dB=vec3(1.,.80,.56);
+ float a=smoothstep(0.,.55,hh),b=smoothstep(.5,1.,hh);
+ vec3 T0=mix(mix(nT,mT,a),dT,b),B0=mix(mix(nB,mB,a),dB,b);vec3 col=mix(B0,T0,pow(y,.62));
+ vec3 glow=mix(vec3(1.,.36,.24),vec3(1.,.86,.60),hh);col+=glow*(.10+.42*a)*exp(-ds*ds*.42)*step(p.y,hz);
+ vec2 sc=floor(p*9.);float st=hash(sc);col+=vec3(.9,.92,1.)*step(.965,st)*(1.-smoothstep(0.,.45,hh))*smoothstep(.10,.02,length(fract(p*9.)-.5)*.5)*(.5+.5*sin(T*(1.+st*2.)+st*50.))*step(p.y,hz-.5);
+ if(p.y<hz){
+  vec3 su=mix(vec3(1.,.42,.26),vec3(1.,.95,.80),smoothstep(-.62,.62,sn.y-p.y+hh*.5));col=mix(col,su,smoothstep(.012,-.012,ds-.62));
+  for(int j=0;j<3;j++){float f=float(j);vec2 c=vec2(p.x*.55+T*.012*(1.+f)+f*7.,p.y*2.3+f*3.);float n=vn(c)*.6+vn(c*2.3)*.28+vn(c*5.)*.12;float m=smoothstep(.62-.20*G.y,.86-.16*G.y,n)*(.28+.62*G.y)*smoothstep(hz,hz-.7,p.y);
+   col=mix(col,mix(B0*1.02+.10*a,vec3(.42,.36,.50)*(.35+.65*a),.55*G.y),m*.8);}
+  float r1=hz-.10-ridge(p.x,3.,.62)*smoothstep(.35,2.1,abs(p.x-2.));col=mix(col,mix(B0*.62,nB*.8,.45)*(.7+.3*a),smoothstep(-.012,.012,p.y-r1));
+  float r2=hz-.02-ridge(p.x,11.,.42)*smoothstep(1.0,2.6,abs(p.x-2.));col=mix(col,mix(nT*.9,B0*.34,.4),smoothstep(-.010,.010,p.y-r2));
+ }else{
+  float d=p.y-hz,z=1./(d+.10);vec2 w=vec2(p.x*(z*.55+.45),z*3.2+p.y*2.1);float wv=vn(w*vec2(2.2,1.)+vec2(T*.10,T*.45))*.6+vn(w*vec2(5.,2.2)-vec2(T*.13,-T*.7))*.4;
+  col=mix(B0,T0*.75,clamp(d*.34+.15,0.,1.))*(.72+.22*wv);
+  float wd=(.16+.24*d)*(.6+.7*hh),gl=exp(-sq((p.x-2.+(wv-.5)*.55*d)/wd));float cr=smoothstep(.50,.66,wv);
+  col=mix(col,mix(vec3(1.,.45,.28),vec3(1.,.93,.74),hh),gl*(.18+.82*cr)*smoothstep(.02,.40,hh)*(1.-.5*G.y));
+  col+=glow*.16*cr*a*exp(-sq(p.x-2.)*.25);
+  for(int i=0;i<8;i++){float t=X[4+i].x;if(t>2.4)continue;vec2 q=(p-cell(8+i))*vec2(1.,2.1);float l=length(q),f=exp(-t*1.5);
+   for(int j=0;j<2;j++){float R=.10+.42*t-.17*float(j);if(R>0.)col+=mix(vec3(.55,.65,1.),vec3(1.,.86,.62),a)*f*.62*exp(-sq((l-R)*(24.-6.*t)));}
+   col+=vec3(1.,.92,.78)*exp(-t*7.)*.6*exp(-l*l*26.);}
+ }
+ for(int i=0;i<4;i++){vec4 x=X[i];if(x.z<0.||x.z>7.)continue;vec2 q=p-x.xy;q.x*=x.w;float s=mix(1.,.45,clamp(x.z/7.,0.,1.));q/=s;if(dot(q,q)>.4)continue;
+  float fl=sin(x.z*9.+float(i))*.5+.25;float ax=abs(q.x);float wy=-.55*fl*ax+1.5*fl*ax*ax;float th=.030*(1.-ax/.36);float w=max(abs(q.y-wy)-th,ax-.36);
+  float bd=length(q*vec2(.55,1.5))-.050;float bk=min(w,bd);vec3 bc=mix(vec3(.93,.92,.98),vec3(1.,.97,.92),a)*(.72+.28*a);col=mix(col,bc,smoothstep(.012,-.012,bk)*smoothstep(7.,5.5,x.z));}
+ for(int i=0;i<16;i++){float d=length(p-cell(i));col+=vec3(1.,.95,.85)*E[i].w*.10*exp(-d*d*9.);}
+ col+=.022*(hash(p*211.+T*.01)-.5);
+ return col;
+}`,dt=>{rise=PK.ease(rise,up/NEED,dt,.9);h=rise;cloud*=Math.exp(-dt*.28);PK.g[0]=h;PK.g[1]=PK.ease(PK.g[1],cloud,dt,.5);
+  birds.forEach((b,i)=>{if(b.t>=0){b.t+=dt;const u=Math.min(1,b.t/1.2);b.x+=b.d*dt*(.12+.38*u);b.y-=dt*(.10+.24*u);}PK.x.set([b.x,b.y,b.t,b.d],i*4);});
+  for(let k=8;k<16;k++){rip[k]=Math.min(9,rip[k]+dt);PK.x[(k-4)*4]=rip[k];}});
+say();ui();
+</script>
+</body>
+</html>

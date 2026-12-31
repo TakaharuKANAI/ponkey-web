@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>MAESTRO</title>
+<meta name="theme-color" content="#2a1218">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MAESTRO">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="stylesheet" href="play.css">
+<script>if('serviceWorker'in navigator&&!/[?&]mute/.test(location.search))addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})});</script>
+</head>
+<body>
+<script src="ponkey.js"></script>
+<script src="play.js"></script>
+<script src="game.js"></script>
+<script>
+// MAESTRO — 指を指揮棒にして、オーケストラを振る。下へ振って跳ね返る瞬間が1拍。速さも強さも指についてくる。
+//   拍の間の音は、直前の拍の長さで割って鳴らす。次の拍が来なければ、演奏は待っている。
+//   鍵を押しても1拍 (16鍵どれでも)。テンポのゆれは最後に見せるだけで、採点はしない。
+const $=PK.$,db=PK.store('ponkey_maestro_v01'),S=db.get({s:'danube'});
+const seq=(s,o=0)=>{let b=0;const r=[];s.trim().split(/\s+/).forEach(x=>{const[p,n]=x.split(':'),l=+(n||1);if(p!=='-')p.split('+').forEach(q=>r.push({b,p:+q+o,l}));b+=l;});return{e:r,len:b};};
+// 楽器: 弦(左) 木管(中) 金管(右) 低弦 打楽器。どれも自分で書いた短い編曲
+const SONG={
+  danube:{n:'The Blue Danube',by:'J. Strauss II, 1866',m:3,tone:['soft','mallet'],
+    mel:'60 60 64 67 67:2 79+83 79+83:2 76+79 76+79:2 60 60 64 67 67:2 79+83 79+83:2 77+81 77+81:2 59 59 62 69 69:2 81+84 81+84:2 77+81 77+81:2 59 59 62 69 69:2 81+84 81+84:2 76+79 76+79:2',pick:1,
+    ch:[[48,64,67],[48,64,67],[48,64,67],[48,64,67],[48,64,67],[48,64,67],[43,62,65],[43,62,65],[43,62,65],[43,62,65],[43,62,65],[43,62,65],[43,62,65],[43,62,65],[48,64,67],[48,64,67]]},
+  ode:{n:'Ode to Joy',by:'Beethoven, 1824',m:4,mel:'64 64 65 67 67 65 64 62 60 60 62 64 64:1.5 62:.5 62:2 64 64 65 67 67 65 64 62 60 60 62 64 62:1.5 60:.5 60:2 62 62 64 60 62 64:.5 65:.5 64 60 62 64:.5 65:.5 64 62 60 62 55:2 64+72 64+72 65+74 67+76 67+76 65+74 64+72 62+71 60+67 60+67 62+71 64+72 62+71:1.5 60+67:.5 60+72:2',pick:0,
+    ch:[[48,60,64],[43,59,62],[48,60,64],[43,59,62],[48,60,64],[43,59,62],[48,60,64],[48,60,64],[43,59,62],[48,60,64],[43,59,62],[50,57,62],[48,60,64],[43,59,62],[48,60,64],[48,60,64]]},
+  king:{n:'The Mountain King',by:'Grieg, 1875',m:4,mel:'59:.5 61:.5 62:.5 64:.5 66:.5 62:.5 66 65:.5 61:.5 65 64:.5 60:.5 64 59:.5 61:.5 62:.5 64:.5 66:.5 62:.5 66:.5 71:.5 69:.5 66:.5 62:.5 66:.5 69:2 59+71:.5 61+73:.5 62+74:.5 64+76:.5 66+78:.5 62+74:.5 66+78 65+77:.5 61+73:.5 65+77 64+76:.5 60+72:.5 64+76 59+71:.5 61+73:.5 62+74:.5 64+76:.5 66+78:.5 62+74:.5 66+78:.5 71+83:.5 69+81:.5 66+78:.5 62+74:.5 66+78:.5 69+81:2',pick:0,
+    ch:[[47,59,62],[47,59,62],[47,59,62],[50,57,62],[47,59,62],[47,59,62],[47,59,62],[50,57,62]]}};
+if(!SONG[S.s])S.s='danube';
+let Q,E,LEN,st='ready',beat=-1,lastBeat=0,ivl=600,force=.6,queue=[],taps=[],gen=0,mv=[],tip={x:195,y:380},hold=null,trail=[],glow=new Float32Array(5),bob=0,overT=0,flash=[],applause=0;
+function load(){Q=SONG[S.s];const m=seq(Q.mel);E=[];m.e.forEach(n=>E.push({b:n.b,p:n.p,l:n.l,s:n.p>=76?1:0,v:.72}));LEN=m.len;
+  for(let b=0;b<LEN;b++){const u=b-Q.pick;if(u<0)continue;const bar=Q.ch[Math.floor(u/Q.m)%Q.ch.length],i=u%Q.m;
+    if(Q.m===3){if(i===0)E.push({b,p:bar[0]-12,l:1,s:3,v:.62},{b,p:0,l:1,s:4,v:.32});else E.push({b,p:bar[1],l:.4,s:2,v:.26},{b,p:bar[2],l:.4,s:2,v:.26});}
+    else{if(i%2===0)E.push({b,p:bar[0]-(i?5:12),l:1.8,s:3,v:.55});if(i===0)E.push({b,p:bar[1],l:3.6,s:0,v:.26},{b,p:bar[2],l:3.6,s:0,v:.26});if(S.s==='king')E.push({b,p:bar[1],l:.3,s:2,v:.22});if(b>=LEN*.5){E.push({b,p:0,l:1,s:4,v:i?.22:.42});}}}
+  E.sort((a,b)=>a.b-b.b);}
+function reset(t){gen++;st='ready';beat=-1;taps=[];queue=[];applause=0;PK.hint(t||'Your finger is the baton. Swing <b>down and up</b>. Every bounce is one beat.');ui();}
+const TONE=[(p,o)=>PK.sound('soft',p,{...o,vel:o.vel*1.25}),(p,o)=>PK.sound('glass',p,{...o,vel:o.vel*.72}),(p,o)=>PK.sound('pluck',p,{...o,vel:o.vel*.8}),(p,o)=>PK.sound('bass',p,o),(p,o)=>PK.sound('kick',0,o)];
+function hit(vel){                              // 1拍すすめる
+  const now=performance.now();if(st==='over'){if(now-overT<1500)return;reset();}
+  if(now-lastBeat<150)return;
+  if(st==='run'){const d=now-lastBeat;if(d<2200){ivl=ivl*.35+d*.65;taps.push(d);}}
+  else{st='run';beat=-1;PK.awake(true);PK.hint('<b>'+Q.n+'</b>. '+Q.by+'.');}
+  ivl=PK.clamp(ivl,190,1600);force=force*.4+vel*.6;lastBeat=now;beat++;bob=1;flash.push({x:tip.x,y:tip.y,t:now,v:vel});if(flash.length>6)flash.shift();
+  // まだ鳴っていない前の拍の残りは、いま鳴らす (速くなった時に抜けないように)
+  queue.forEach(q=>q.at=Math.min(q.at,now));
+  if(beat>=LEN){finish();return;}
+  for(const n of E)if(n.b>=beat&&n.b<beat+1)queue.push({n,at:now+(n.b-beat)*ivl});
+  pump();ui();
+}
+function pump(){const now=performance.now();queue=queue.filter(q=>{if(q.at>now+12)return true;const n=q.n,v=PK.clamp(n.v*(.45+force*.85),.08,1),d=Math.min(3,n.l*ivl/1000*.92);TONE[n.s](n.p,{at:q.at,vel:v,dur:d});glow[n.s]=1;
+  if(n.v>.6&&n.s<2)PK.sound('mallet',n.p,{at:q.at,vel:v*.45});if(n.s<2&&n.v>.6)PK.hit((n.p*5+3)%16,n.s?[255,205,120]:[255,120,90],{vel:v});else if(n.s===3)PK.hit((n.p*3)%16,[120,60,40],{vel:v*.7});return false;});}
+function finish(){st='over';overT=performance.now();PK.awake(false);applause=1;const m=taps.slice(2),a=m.reduce((x,y)=>x+y,0)/Math.max(1,m.length),sd=Math.sqrt(m.reduce((x,y)=>x+(y-a)**2,0)/Math.max(1,m.length))/a,g=gen;
+  for(let i=0;i<46;i++)PK.sound(i%3?'snare':'hat',0,{at:performance.now()+500+i*52+Math.random()*50,vel:.10*Math.sin(i/46*Math.PI)+.02});
+  setTimeout(()=>{if(g===gen)PK.hint('Bravo. You led it at <b>'+Math.round(60000/a)+' beats a minute</b>, '+(sd<.08?'as steady as a clock.':sd<.18?'with a gentle sway.':'wild and free.')+' Swing to play again.');},600);ui();}
+// 振りの検出: 下へ動いてから上へ返った点が拍
+let dir=0,peak=0,low=0;
+function press(o){if(o.k!=null){tip={x:195+(o.k%4-1.5)*30,y:430};hit(.65);return;}hold=o.id;tip={x:o.x,y:o.y};dir=0;peak=low=o.y;if(st!=='run')mv=[{y:o.y,t:performance.now()}];}
+function move(o){
+  if(o.id!==hold)return;tip={x:o.x,y:o.y};const y=o.y,t=performance.now();mv.push({y,t});while(mv.length>30)mv.shift();
+  if(dir>=0){if(y>low){low=y;}if(low-peak>26&&low-y>7){const sz=PK.clamp((low-peak)/210,.15,1);dir=-1;hit(sz);peak=y;}else if(low-peak<=26&&y<peak)peak=low=y;}
+  if(dir<0){if(y<peak)peak=y;if(y-peak>9){dir=1;low=y;}}
+}
+const G=PK.game({title:'MAESTRO',palette:['2a1218','5a1f26','e0a050','1a0c14','ffedd2'],ink:'ffedd2',hint:'',w:390,h:560,
+  foot:`<div class="row"><div><span class="big" id="bpm" style="font-size:38px"></span><span style="font-size:12px"> bpm</span></div><select id="s" aria-label="Music">${Object.entries(SONG).map(([k,v])=>`<option value="${k}" style="color:#222">${v.n}</option>`).join('')}</select></div>`,
+  press,move,release(o){if(o.id===hold)hold=null;},frame(dt){pump();for(let i=0;i<5;i++)glow[i]*=Math.exp(-dt*3.4);bob*=Math.exp(-dt*5);applause*=Math.exp(-dt*.35);},back,draw,stop(){PK.cut();reset();}});
+$('s').value=S.s;$('s').onchange=e=>{S.s=e.target.value;db.set(S);PK.cut();load();reset();e.target.blur();};
+document.addEventListener('visibilitychange',()=>{if(document.hidden){PK.cut();queue=[];hold=null;}});
+function ui(){$('bpm').textContent=st==='run'&&taps.length?Math.round(60000/ivl):'–';}
+function back(g,v,time){const W=v.W,H=v.H,s=g.createLinearGradient(0,0,0,H);s.addColorStop(0,'#1c0b14');s.addColorStop(.45,'#5b1d25');s.addColorStop(1,'#1d0c14');g.fillStyle=s;g.fillRect(0,0,W,H);
+  // 幕
+  for(let i=0;i<14;i++){const x=i/13*W,a=.16+.08*Math.sin(i*2.1);const q=g.createLinearGradient(x-W/26,0,x+W/26,0);q.addColorStop(0,'#12060c00');q.addColorStop(.5,`rgba(18,6,12,${a*2})`);q.addColorStop(1,'#12060c00');g.fillStyle=q;g.fillRect(x-W/26,0,W/13,H*.5);}}
+const SEC=[{x:78,y:226,n:7,c:'#ff8a66',t:'violin'},{x:195,y:158,n:5,c:'#ffd58a',t:'wood'},{x:312,y:226,n:6,c:'#ffb347',t:'horn'},{x:320,y:318,n:3,c:'#d96a4a',t:'bass'},{x:195,y:84,n:2,c:'#fff0c8',t:'drum'}];
+function player(g,x,y,s,c,t,time,i,e){            // 奏者のシルエット
+  const b=bob*(-5)+Math.sin(time*1.6+i)*1;g.save();g.translate(x,y+b*(.5+e*.6));g.scale(s,s);g.fillStyle=PK.mix('#2c1018',c,.10+.52*e);
+  g.beginPath();g.moveTo(-15,30);g.quadraticCurveTo(-17,4,0,2);g.quadraticCurveTo(17,4,15,30);g.fill();g.fillStyle=PK.mix('#d9a07c','#fff1d8',e*.6);g.globalAlpha=.42+.58*Math.max(e,.25);g.beginPath();g.arc(0,-7,8.500,0,7);g.fill();g.fillStyle=['#2a141a','#6b3a22','#caa36a','#8d8d95'][i%4];g.beginPath();g.arc(0,-9.500,8.800,Math.PI*.96,Math.PI*2.04);g.fill();g.globalAlpha=1;
+  g.lineCap='round';const w=PK.mix('#6b3218','#ffb060',e*.7),bw=Math.sin(time*7+i)*8*Math.min(1,e*2+bob);
+  if(t==='violin'){g.fillStyle=w;g.beginPath();g.ellipse(10,5,8.500,5,-.35,0,7);g.fill();g.strokeStyle='#ffe9c4';g.lineWidth=1.500;g.beginPath();g.moveTo(-6+bw,16-bw*.4);g.lineTo(20+bw*.6,-8-bw*.4);g.stroke();}
+  else if(t==='wood'){g.strokeStyle=PK.mix('#1b0c10','#ffd58a',e*.8);g.lineWidth=4;g.beginPath();g.moveTo(0,-1);g.lineTo(3,24);g.stroke();}
+  else if(t==='horn'){g.strokeStyle=PK.mix('#b97a24','#ffe08a',e);g.lineWidth=3;g.beginPath();g.arc(7,10,8,0,7);g.stroke();g.fillStyle=g.strokeStyle;g.beginPath();g.moveTo(12,14);g.lineTo(26,10);g.lineTo(24,26);g.fill();}
+  else if(t==='bass'){g.fillStyle=w;g.beginPath();g.ellipse(8,20,11,17,.1,0,7);g.fill();g.strokeStyle='#3a1a10';g.lineWidth=3;g.beginPath();g.moveTo(8,6);g.lineTo(5,-24);g.stroke();g.strokeStyle='#ffe9c4';g.lineWidth=1.500;g.beginPath();g.moveTo(-10+bw,20);g.lineTo(24+bw,17);g.stroke();}
+  else{g.fillStyle=PK.mix('#a4552a','#ffc27a',e);g.beginPath();g.ellipse(0,22,20,14,0,0,7);g.fill();g.fillStyle='#fff3dc';g.beginPath();g.ellipse(0,15,20,6.500,0,0,7);g.fill();}
+  g.restore();}
+function draw(g,v,time){
+  const now=performance.now();
+  // ひな壇と光
+  for(const[y,rx,ry,c]of[[112,120,30,'#6b2a26'],[196,176,48,'#7c3329'],[300,226,70,'#8a3d2e']]){g.fillStyle=c;g.beginPath();g.ellipse(195,y+18,rx,ry,0,0,7);g.fill();g.fillStyle='#ffb87022';g.beginPath();g.ellipse(195,y+12,rx,ry,0,0,7);g.fill();}
+  SEC.forEach((s,i)=>{const e=glow[i],q=g.createRadialGradient(s.x,s.y,4,s.x,s.y,96);q.addColorStop(0,`rgba(255,196,110,${.10+.42*e})`);q.addColorStop(1,'rgba(255,170,90,0)');g.fillStyle=q;g.fillRect(s.x-100,s.y-100,200,200);});
+  [4,1,0,2,3].forEach(i=>{const s=SEC[i];for(let j=0;j<s.n;j++){const row=Math.floor(j/(s.n>4?3:s.n)),c=j-row*(s.n>4?3:s.n),k=s.n>4?3:s.n,x=s.x+(c-(Math.min(k,s.n-row*k)-1)/2)*36+(row%2?0:0),y=s.y+row*38-8;player(g,x,y,.92+.06*row,s.c,s.t,time,j+i*3,glow[i]);}});
+  // 進みぐあい
+  g.fillStyle='#ffedd22a';g.fillRect(60,398,270,2);g.fillStyle='#ffd58a';g.fillRect(60,398,270*PK.clamp((beat+1)/LEN,0,1),2);
+  // 拍の光
+  for(const f of flash){const e=(now-f.t)/700;if(e>1)continue;g.globalAlpha=(1-e)*.8;g.strokeStyle='#ffe2a0';g.lineWidth=4*(1-e)*(.4+f.v);g.beginPath();g.arc(f.x,f.y,10+e*(50+90*f.v),0,7);g.stroke();g.globalAlpha=1;}
+  // 見本の振り
+  let T=tip;if(hold==null&&st!=='run'){const u=(time*1.25)%1;T={x:195+Math.sin(time*3.927)*34,y:470-Math.abs(Math.cos(u*Math.PI))*70+10};if(Math.abs(u-.5)<.02&&(!flash.length||now-flash.at(-1).t>300))flash.push({x:T.x,y:T.y,t:now,v:.25});if(flash.length>6)flash.shift();}
+  trail.push({x:T.x,y:T.y});if(trail.length>22)trail.shift();g.lineCap='round';for(let i=1;i<trail.length;i++){const u=i/trail.length;g.strokeStyle=`rgba(255,226,160,${u*.75})`;g.lineWidth=1+u*5;g.beginPath();g.moveTo(trail[i-1].x,trail[i-1].y);g.lineTo(trail[i].x,trail[i].y);g.stroke();}
+  // 指揮棒と手
+  g.save();g.translate(T.x,T.y);g.rotate(.62);g.strokeStyle='#fffaf0';g.lineWidth=3;g.beginPath();g.moveTo(0,0);g.lineTo(62,0);g.stroke();g.fillStyle='#8a4a26';g.beginPath();g.ellipse(66,0,8,5,0,0,7);g.fill();g.fillStyle='#f0bd96';g.beginPath();g.ellipse(76,2,12,10,0,0,7);g.fill();g.fillStyle='#fff';g.fillRect(86,-10,10,24);g.fillStyle='#160a10';g.beginPath();g.moveTo(95,-13);g.lineTo(230,-26);g.lineTo(230,44);g.lineTo(95,17);g.fill();g.restore();
+  const q=g.createRadialGradient(T.x,T.y,0,T.x,T.y,26);q.addColorStop(0,'#fff3c8cc');q.addColorStop(1,'#ffcf7000');g.fillStyle=q;g.beginPath();g.arc(T.x,T.y,26,0,7);g.fill();
+  if(applause>.03)for(let i=0;i<30;i++){const u=(i*.137+time*.22)%1;g.globalAlpha=applause*Math.min(1,(1-u)*3);g.fillStyle=['#ff8a66','#ffd58a','#ffb3c0','#fff3dc'][i%4];g.save();g.translate((i*67%390)+Math.sin(time*2+i)*14,u*560);g.rotate(time*2+i);g.fillRect(-4,-2.500,8,5);g.restore();}g.globalAlpha=1;
+}
+load();reset();
+</script>
+</body>
+</html>

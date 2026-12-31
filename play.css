@@ -50,3 +50,8 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radiu
   .phone{width:100%;min-height:100svh;border-radius:0;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto 1fr;column-gap:36px;padding:12px max(28px,env(safe-area-inset-right)) 14px max(28px,env(safe-area-inset-left))}
   header,#hint,.foot{grid-column:1}.foot{align-self:end;padding-top:4px}.stage{grid-column:2;grid-row:1/4;width:min(calc(100svh - 26px),46vw);margin:auto 0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+/* game.js: マス目のないゲーム。どこに触ってもよい */
+.free{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
+.free .stage{visibility:hidden;pointer-events:none;height:0;overflow:hidden}
+.free #hint{pointer-events:none}
+@media(orientation:landscape) and (max-height:500px){.free{grid-template-columns:minmax(0,42%) 1fr}}
