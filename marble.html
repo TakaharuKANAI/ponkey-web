@@ -47,7 +47,7 @@ function save(){PK.listen(balls.length);S.m=mir;S.b=balls.map(b=>[b.n,b.k,b.d]);
 const seenAt=(b,k)=>{const t=performance.now(),s=[...b.seg].reverse().find(s=>s.s<=t)||b.seg[0];return s.b===k||(t<s.e&&s.a===k);};
 let holdT=[],press=Array(16).fill(0);
 // ── 本体で玉をつかまえる
-const hand=new Map();let hum=0;             // 指 → {k, got つかまえたか}
+const hitAt=[],hand=new Map();let hum=0;             // 指 → {k, got つかまえたか}
 const coming=(b,now=performance.now())=>{const s=b.seg.at(-1);return s.a!==s.b&&s.e>now&&s.s<=now+80?s:null;};
 function lift(k){const now=performance.now();if(balls.some(b=>b.stop&&b.k===k))return 2;let v=0;for(const b of balls){const s=!b.stop&&coming(b,now);if(s&&s.b===k&&s.e-now>110)v=Math.max(v,3+1/(1+s.e-now));}return v;}
 function light(k){const b=balls.find(b=>b.stop&&b.k===k)||balls.find(b=>{const s=coming(b);return s&&s.b===k;});if(b)return COL[b.n].map(v=>v*(b.stop?.6:.3));return mir[k]===1?[60,30,4]:mir[k]===2?[4,40,60]:null;}
@@ -73,7 +73,7 @@ const clk=PK.clock(()=>60000/S.bpm/4,(n,at)=>{
     const K=KIND[b.n];if(b.stop)continue;if(b.go){if(at<b.go)continue;b.go=0;b.next=n;}if(b.next<0)b.next=Math.ceil(n/K.every)*K.every;if(n<b.next)continue;b.next=n+K.every;
     // いまの鍵に着いた → 鳴らして、次のマスへ転がり始める
     const d=PK.degOf(b.k),m=mir[b.k];
-    PK.note(b.k,K.tone,note(d)+K.up,{at,vel:m?.85:.5,color:COL[b.n]});
+    PK.note(b.k,K.tone,note(d)+K.up,{at,vel:m?.85:.5,color:COL[b.n],strike:at-(hitAt[b.k]||-9e9)>=1500});if(at-(hitAt[b.k]||-9e9)>=1500)hitAt[b.k]=at;      // 同じ鍵を打つのは1.5秒に1回まで (熱)
     if(m)PK.sound('wood',88,{at,vel:.28});
     if(here[b.k]!=null)[24,31].forEach((x,i)=>PK.sound('glass',note(d)+x-(d>9?12:0),{at:at+i*55,vel:.3}));here[b.k]=1;   // 玉どうしが同じ鍵で出会った
     if(PK.live()&&[...hand.values()].some(h=>h.k===b.k)){b.stop=1;for(const h of hand.values())if(h.k===b.k){h.got=1;if(holdT[h.k]){clearTimeout(holdT[h.k]);holdT[h.k]=0;}}PK.sound('temple',52,{at,vel:.12});b.seg=[{a:b.k,b:b.k,s:at,e:at+1}];continue;}      // 手の中

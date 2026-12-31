@@ -21,7 +21,7 @@
 // MORSE — 3打までで打てる文字は E T I A N M S U R W D K G O の14個だけ。これに「・」と「−」を足すと、ちょうど16鍵。
 //   Send = 文字を触ると符号が鳴る。・と−で自分でも打てる (少し待つと文字になる) / Listen = 聞こえた文字を当てる。4つ当てるごとに文字が2つ増える (まちがえても減らない)。
 //   本体: 赤い2鍵が電鍵。短く押すと・、長く押すと−。打つたびに、まだありうる文字の鍵が浮く (3つまで)。浮いた文字を押すと決まり。文字の鍵を押すと、その鍵が短く・長く浮いて符号を返す。
-//         Listen では赤い2鍵が符号のとおりに浮いて、のせた指を押し上げる (手で分かるよう、本体では1点を230msに)。まちがえた時は、正しい鍵が浮いて待つ。赤い2鍵を一緒に1秒押すと Send ↔ Listen。2人なら、1人が打ち、1人が浮いた鍵から読む。
+//         Listen では赤い2鍵が符号のとおりに浮いて、のせた指を押し上げる (手で分かるよう、本体では1点を230msに)。まちがえた時は、正しい鍵が浮いて待つ。赤い2鍵を一緒に1秒押すと Send ↔ Listen (出題中は切り替わらない)。2人なら、1人が打ち、1人が浮いた鍵から読む。
 const $=PK.$,db=PK.store('ponkey_morse_v01'),S=db.get({m:'send',best:0});if(S.m!=='listen')S.m='send';if(!Number.isInteger(S.best)||S.best<0)S.best=0;
 const CODE={E:'.',T:'-',I:'..',A:'.-',N:'-.',M:'--',S:'...',U:'..-',R:'.-.',W:'.--',D:'-..',K:'-.-',G:'--.',O:'---'},AB=Object.keys(CODE),DOT=14,DASH=15;
 let dv=false,lever=null,both=0,learnK=-1;const reds=new Map(),u=()=>dv?230:U;
@@ -71,8 +71,8 @@ const cand=()=>mine?AB.map((a,i)=>i).filter(i=>CODE[AB[i]].startsWith(mine)).sor
 function commit(i){clearTimeout(tm);mine='';print(AB[i]);PK.hint('<b>'+AB[i]+'</b> is '+sym(CODE[AB[i]]));PK.note(i,'glass',84,{vel:.25,color:WARM});}
 function hand(k,s){
   dv=true;
-  if(k>=DOT){reds.set(s,k);if(new Set(reds.values()).size>1){lever=null;PK.cut();const b=both=performance.now();setTimeout(()=>{if(both===b&&new Set(reds.values()).size>1){both=0;mine='';const v=S.m==='send'?'listen':'send';paint(v);mode(v);PK.sound('glass',v==='send'?79:86,{vel:.3});}},900);return;}
-    if(S.m==='listen'){if(playing)again();else start();return;}
+  if(k>=DOT){reds.set(s,k);if(new Set(reds.values()).size>1&&!playing){lever=null;PK.cut();const b=both=performance.now();setTimeout(()=>{if(both===b&&new Set(reds.values()).size>1){both=0;mine='';const v=S.m==='send'?'listen':'send';paint(v);mode(v);PK.sound('glass',v==='send'?79:86,{vel:.3});}},900);return;}
+    if(S.m==='listen'){if(playing)again();else setTimeout(()=>{if(!playing&&S.m==='listen'&&!both)start();},240);return;}
     if(!mine){PK.awake(false);gen++;}clearTimeout(tm);PK.cut();lever={k,s,t:performance.now()};PK.sound('beep',77,{dur:1.2,vel:.8});PK.hit(k,RED,{strike:false});return;}
   if(S.m==='listen'){if(!playing){start();return;}if(learnK>=0){if(k!==learnK){PK.sound('wood',50,{vel:.1});return;}learnK=-1;clearTimeout(tm);PK.sound('glass',84,{vel:.2});const g=gen;tm=setTimeout(()=>{if(g===gen)ask();},500);return;}press(k);return;}
   if(mine&&cand().includes(k)){commit(k);return;}press(k);}

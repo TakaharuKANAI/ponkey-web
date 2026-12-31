@@ -23,6 +23,7 @@
 //   オウムに聞き直せるのは1件3回まで (残った回数が点になる)。まちがい3回で終わり。
 //   本体: 上の2段 = 画面の人の並び (奥の人が1段目、手前が2段目)。まだ聞いていない人の鍵が浮く (オウムに聞き直すと、また全員)。下の2段 = 節の譜面 (左下が低く、右上が高い) で、押せばオウムに聞く。
 //         歌うと譜面の鍵が節のとおりに跳ねるので、オウムと人の節を目と手でもくらべられる。人の鍵を押しつづけると押し返して震え、押し切ると名指し。
+//         オウムが違う高さで歌う事件では、譜面の鍵もずれた段で跳ねる (`par.sh`)。同じ場所ではなく、上がり下がりの形でくらべる。
 //         1人を押さえたまま別の人を押すと、2人が1音ずつ交互に歌う (名指しにはならない)。
 //   事件が進むと: 節が似てくる → オウムが違う高さで歌う (rel) → オウムが1音忘れる (gap)。
 const $=PK.$,db=PK.store('ponkey_parrot_v01'),S=db.get({best:0});if(!Number.isInteger(S.best)||S.best<0)S.best=0;
@@ -38,13 +39,13 @@ function round(){
   do{tune=mkTune(L);const seen=new Set([sig(tune,gap,rel)]);list=[tune];for(let k=0;k<400&&list.length<n;k++){const b=vary(tune),s=sig(b,gap,rel);if(!seen.has(s)){seen.add(s);list.push(b);}}}while(list.length<n&&tries++<50);
   const who=[0,1,2,3,4,5].sort(()=>R()-.5),ix=list.map((_,i)=>i).sort(()=>R()-.5),back=n>3?n-3+(n===4?1:0):0,front=n-back;
   sus=ix.map((q,i)=>{const b=i<back,m=b?back:front,j=b?i:i-back;return{tn:list[q],c:who[i],bad:q===0,x:195+(j-(m-1)/2)*(m===2?136:118),y:b?338:500,k:b?.8:1,h:.88+R()*.26,s:[],j:0,out:0,seen:0,e:R()*9};});
-  thief=sus.findIndex(s=>s.bad);par={tn:tune,gap,up:rel?[5,-5,7][R()*3|0]:0,s:[],j:0};asks=3;hold=duo=null;st='intro';rt=0;order=LOOT[(lv*5+1)%6];
+  thief=sus.findIndex(s=>s.bad);par={tn:tune,gap,up:rel?[5,-5,7][R()*3|0]:0,s:[],j:0,sh:0};if(rel){const a=Math.min(...tune),b=Math.max(...tune),q=par.up>0?1:-1;par.sh=[2*q,q,-q,-2*q].find(d=>a+d>=0&&b+d<8)||0;}asks=3;hold=duo=null;st='intro';rt=0;order=LOOT[(lv*5+1)%6];
   PK.hint('Someone took <b>'+order+'</b>, humming. '+(rel&&gap>=0?'The parrot sings it <b>off key</b> and forgot a note.':rel?'The parrot sings in <b>another key</b>. Follow the shape.':gap>=0?'The parrot <b>forgot one note</b>.':lv===1?'Only the parrot heard.':'Ask the parrot.'));ui();}
 function fresh(){keep();PK.cut();PK.listen(false);b0=S.best;lv=1;lives=3;score=0;conf=[];round();}
 function keep(){if(score>S.best){S.best=score;db.set(S);}}
 const quiet=()=>{PK.cut();par.s=[];for(const s of sus)s.s=[];};
 const STEP=()=>lv<4?360:330;
-function say(o,tn,tone,add,gap,col){quiet();const n=now()+50;o.s=tn.map((v,i)=>({a:n+i*STEP(),v,g:i===gap}));tn.forEach((v,i)=>{const at=n+i*STEP();if(i===gap){PK.sound('hush',0,{at,vel:.3,dur:.1});return;}PK.note(PK.live()?note8(v):(v*2+1)%16,tone,SC[v]+add,{at,vel:.75,dur:.3,color:PK.rgb(col)});});}
+function say(o,tn,tone,add,gap,col){quiet();const n=now()+50;o.s=tn.map((v,i)=>({a:n+i*STEP(),v,g:i===gap}));tn.forEach((v,i)=>{const at=n+i*STEP();if(i===gap){PK.sound('hush',0,{at,vel:.3,dur:.1});return;}PK.note(PK.live()?note8(v+(o.sh||0)):(v*2+1)%16,tone,SC[v]+add,{at,vel:.75,dur:.3,color:PK.rgb(col)});});}
 function ask(){hold=null;if(asks<=0){PK.sound('buzz',50,{vel:.1});PK.hint('The parrot is <b>tired</b>. Trust your ears.');return;}asks--;par.j=1;for(const s of sus)s.hs=0;say(par,par.tn,'box',12+par.up,par.gap,'#7fdf7a');if(st==='intro'){st='run';PK.listen(true);PK.hint(dv?'Now the people, top two rows. Press to hear, <b>press on and on</b> to accuse.':'Touch someone to hear them hum. <b>Hold</b> to accuse.');}ui();}
 function press(o){dv=o.id[0]==='d';
   if(st==='over'){if(now()-overT>1300)fresh();return;}if(st==='reveal'){return;}

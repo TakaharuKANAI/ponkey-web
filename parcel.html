@@ -52,9 +52,9 @@ function hand(o){dv=true;held.set(o.id,o.k);
   if([...held.values()].includes(tray))send(where(o));else{PK.sound('wood',50,{vel:.1});if(said<3){said++;PK.hint('Hold the raised parcel first. <b>One hand holds, the other sends.</b>');}}}
 function lift(k){if(paused||st==='ready'||st==='over')return k===5&&(st!=='over'||now()-overT>1300)?1:0;if(st!=='play'||!box||box.go||box.in<1)return 0;return k===tray?2:0;}
 function light(k){if(paused||st==='ready'||st==='over')return k===5?[90,60,24]:[10,6,2];if(TRAY.includes(k))return st==='play'&&box&&!box.go&&k===tray?[110,78,36].map(v=>v*(box.l<box.T*.3?.35+.65*(Math.sin(t*22)>0):1)):[4,3,1];const i=where({k});return PK.rgb(COL[i]).map(v=>v*(.09+Math.min(1,gl[i])*.55));}
-// 中の音のリズムで震わせる (ms)
+// 中の音のリズムで震わせる (ms)。鍵が浮ききってから始める (+140)
 const BEAT={bell:[0,150],drum:[0,170],string:[0,130],wood:[0,110,220],low:[0],high:[0],down:[0,165,330],up:[0,165,330],n1:[0],n2:[0,180],n3:[0,180,360],n4:[0,180,360,540],happy:[0,430],sad:[0,430]};
-function feel(){if(!PK.live()||!box)return;const b=box;for(const m of BEAT[K()[b.k]])setTimeout(()=>{if(box===b&&!b.go&&st==='play')PK.shiver(90,60);},m+30);}
+function feel(){if(!PK.live()||!box)return;const b=box;for(const m of BEAT[K()[b.k]])setTimeout(()=>{if(box===b&&!b.go&&st==='play')PK.shiver(90,60);},m+140);}
 function where(o){const two=K().length===2;if(o.k!=null)return two?((o.k&3)>1?1:0):((o.k&3)>1?1:0)+((o.k>>2)>1?2:0);return two?(o.x>CX?1:0):(o.x>CX?1:0)+(o.y>CY?2:0);}
 function press(o){lt=now();
   if(st==='over'){if(now()-overT>1300){dv=o.id[0]==='d';fresh();}return;}if(o.id[0]!=='d')dv=false;if(paused){paused=0;PK.listen(true);PK.hint(STG[sg%6].h);if(box&&box.in>=1)hear();return;}if(st==='ready'){dv=o.id[0]==='d';stage();return;}if(o.id[0]==='d')return hand(o);

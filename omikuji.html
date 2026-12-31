@@ -20,7 +20,7 @@
 <script>
 // OMIKUJI — 16の小引き出しから1つ引く。運勢の言葉と、その運勢の節 (4小節) が出てくる。
 //   引き出しの中身は毎日入れ替わる。引いた結果はその日のあいだ残る。Next person で次の人へ。
-//   本体: 浮いた四隅を2つ以上、両手 (か何人か) で押さえると箱が震えて鳴る。離すと列ごとに1つ、4つの引き出しが浮いて呼ぶ。押すと押し返し、押し切ると落ちて開く (途中で離すと閉まる)。
+//   本体: 浮いた四隅を2つ以上、両手 (か何人か) で押さえると箱が震えて鳴る。離すと列ごとに1つ、4つの引き出しが浮いて呼ぶ (振るまでは引けない)。押すと押し返し、押し切ると落ちて開く (途中で離すと閉まる)。
 //         節が終わると、引いた列の鍵が運勢の高さだけ浮く (大吉4・吉と中吉3・小吉2・末吉1・凶0)。もう一度四隅を振ると次の人。
 const $=PK.$,db=PK.store('ponkey_omikuji_v01');
 const today=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate();};
@@ -74,6 +74,7 @@ function nextOne(){if(performance.now()<wait)return false;halt();S.k=null;S.turn
 function hands(k,s){const n=performance.now();if(n<wait)return;
   if(CORNER.includes(k)){cor.set(s,k);if(new Set(cor.values()).size>1&&!shakeT){shakeT=n;pull=null;calls=[];if(playing)halt();rattle=0;return;}}
   if(shakeT)return;if(S.k!=null){if(k===S.k||!CORNER.includes(k))draw(k);return;}
+  if(!calls.length){PK.sound('wood',52,{vel:.12});PK.hint('First shake the box: <b>hold two raised corners</b> together.');return;}
   pull={k,s,t:n};shake[k]=.6;PK.sound('wood',60,{vel:.2});}
 function off(s){cor.delete(s);if(pull&&pull.s===s){pull=null;PK.sound('wood',54,{vel:.2});PK.hint('It slid shut. <b>Keep pressing</b> until it gives way.');}
   if(shakeT&&new Set(cor.values()).size<2){const long=performance.now()-shakeT>800;shakeT=0;if(!long){PK.hint('Shake it a little longer: hold two corners.');return;}if(S.k!=null&&!nextOne())return;

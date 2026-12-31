@@ -29,7 +29,7 @@
 //   1文字 = 1音。母音が高さを、子音が長さを決める (ローマ字でも、かなでも同じ考え方。漢字は文字そのものから決める)。
 //   言葉ぜんたいから: 調・明るさ・速さ・和音の進み方・色・紋章の形。
 //   形 = 2小節の節 A / A を少し上で / さかさまの B / A で帰る → 8小節。
-//   本体: 次に歌う音の鍵が浮いて待つ。押すとその音が鳴り、押すまで曲は待つ。長い音は押しているあいだ押し返し、伴奏が広がる。早く離すと短く終わる。
+//   本体: 次に歌う音の鍵が浮いて待つ。押すとその音が鳴り、押すまで曲は待つ。長い音は押しているあいだ押し返し、伸ばすほど細かく震え、伴奏が広がる。早く離すと短く終わる。
 //         二重唱では左2列が1人目、右2列が2人目 (下が低い)。一緒の所は両側が同時に浮き、2つとも押すと進む。
 // 言葉はどこへも送らない。リンクで渡すときは # のうしろに入れる (# のうしろはサーバーへ送られない)。
 const $=PK.$,db=PK.store('ponkey_namesong_v01');
@@ -113,7 +113,7 @@ function walk(k,s){
   return true;
 }
 function lift(k){if(!wk||playing)return 0;const now=performance.now();for(const h of wk.hold.values())if(h.k===k&&now<h.to)return 2;return now>=wk.gap&&(!wk.hold.size||wk.g[wk.i]&&wk.need.length<wk.g[wk.i].length)&&wk.need.some(n=>n.k===k)?3:0;}
-setInterval(()=>{if(!wk||playing)return;const now=performance.now();for(const[s,h]of[...wk.hold]){if(now>=h.to){wk.hold.delete(s);wk.gap=Math.max(wk.gap,now+130);continue;}if(now>=h.at){h.at+=30000/song.bpm;PK.sound('glass',pitch(h.c+[2,4,7,9][h.n++%4])+12,{vel:.16});}}},40);
+setInterval(()=>{if(!wk||playing)return;const now=performance.now();for(const[s,h]of[...wk.hold]){if(now>=h.to){wk.hold.delete(s);wk.gap=Math.max(wk.gap,now+130);continue;}if(now>=h.at){h.at+=30000/song.bpm;PK.sound('glass',pitch(h.c+[2,4,7,9][h.n++%4])+12,{vel:.16});PK.shiver(150,54+Math.min(12,h.n*2));}}},40);
 function set(word,quiet){
   if(playing)PK.cut();halt();word=word.trim();if(!word){song=null;wk=null;$('sung').textContent='';$('info').textContent='';return;}
   song=duet(word);tune();const s=$('sung');s.textContent='';song.chars.forEach(c=>{const i=document.createElement('i');i.textContent=c===' '?'\u00a0':c;s.append(i);});
