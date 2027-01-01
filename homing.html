@@ -19,6 +19,7 @@
 <script src="play.js"></script>
 <style>
 #form{display:flex;gap:3px;height:22px;align-items:flex-end;margin-bottom:8px}
+#form{position:relative}#form.can{cursor:pointer}#form.can::after{content:'';position:absolute;inset:-11px 0}#form.top::before{content:'';position:absolute;bottom:-6px;left:var(--l);width:var(--w);height:2px;border-radius:1px;background:currentColor}
 #form i{flex:1;height:5px;border-radius:3px;background:currentColor;opacity:.2;transition:height .25s,opacity .25s}
 #form i:nth-child(8n+9){margin-left:5px}
 #form i.now{opacity:.55}#form i.ht{height:8px;opacity:.45}#form i.h1{height:11px;opacity:.75}#form i.h2{height:20px;opacity:1}
@@ -173,6 +174,8 @@ function band(n,at,w){const v1=va&1,v2=va&2,v4=va&4;
   if(last4&&w>.5&&b!==23)P(v2&&s%2===0?'kick':'snare',0,.1+.05*(s-11));
 }
 const clk=PK.clock(ms,(n,at)=>{
+  if(play)n+=play.off;
+  if(play&&play.end<BARS*16&&n>=play.end){clk.stop();voic(prog[n>>4]).forEach((p,i)=>PK.sound('soft',p,{at:at+i*40,vel:.45,dur:2.6}));PK.sound('bass',bn(prog[n>>4]),{at,vel:.5});const id=sess;setTimeout(()=>{if(id===sess)finish();},Math.max(0,at-now())+2200);return;}
   marks.push({n,at});if(marks.length>200)marks.splice(0,80);
   if(play){if(n%16===0&&n>>4<play.w.length)play.cur=play.w[n>>4];for(;play.i<play.ev.length&&play.ev[play.i][0]<n+1;play.i++)replay(play.ev[play.i],n,at);
     for(;play.j<play.r.length&&play.r[play.j][0]<n+1;play.j++){const [q,d]=play.r[play.j],t=at+(q-n)*ms(),x=pitch(d,prog[bar(q)]);PK.note(PK.keyOf(d),'glass',x+12,{at:t,vel:.5,color:[255,250,235]});PK.sound('mallet',x,{at:t,vel:.3});}}
@@ -181,14 +184,19 @@ const clk=PK.clock(ms,(n,at)=>{
   if(n>=BARS*16+14){clk.stop();const id=sess;setTimeout(()=>{if(id===sess)play?finish():done();},Math.max(0,at-now())+400);}
 });
 let sess=0,wlog=[];
-function start(){sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;calm();clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);va=S.va=nextVa();PK.hint(S.two?'When the light moves, move with it. Land together and the band swells.':'When the light moves, move with it.');ui();paintForm();}
+function start(){peak=null;sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;calm();clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);va=S.va=nextVa();PK.hint(S.two?'When the light moves, move with it. Land together and the band swells.':'When the light moves, move with it.');ui();paintForm();}
 function halt(){sess++;clk.stop();letAll();PK.cut();V.clear();play=null;st='idle';last=6;idleTargets();PK.listen(false);PK.hint(hi());paintForm();ui();}
 const count=()=>landed.slice(0,BARS).filter(x=>x>=1).length;
 function done(){letAll();st='done';doneT=now();PK.listen(false);const h=count(),sw=landed.slice(0,BARS).filter(x=>x===2).length,bk=S.room+(S.two?'2':''),b=S.best[bk]||0;
   if(ev.length){ev.sort((a,b)=>a[0]-b[0]);S.take[S.room]={ev,w:wlog,l:landed.map((x,i)=>x||(talk[i]?.5:0)),r:said,two:S.two,v:va};}
-  S.va=va;if(h>b)S.best[bk]=h;db.set(S);last=6;idleTargets();PK.hint(`Home in ${h} of ${BARS} bars${sw?`, ${sw} ${S.two?'together':'sweetly'}`:''}. ${chats?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${h>b&&b?'Your warmest yet.':'Listen, or play again.'}`);ui();}
-function listen(t=S.take[S.room]){if(!t)return;start();st='play';play={ev:t.ev,w:t.w,l:t.l||[],r:t.r||[],two:!!t.two,v:va=t.v||0,i:0,j:0,cur:t.w[0]||0};PK.hint(t===guest?'A solo, sent to you. Touch any stone to stop.':'Your solo, played back. Touch any stone to stop.');ui();paintForm();}
-function finish(){const g=guest;if(g){guest=null;history.replaceState(null,'',location.pathname+location.search);}halt();st='done';doneT=now();PK.hint(g?'Now it is your turn. Press a lit stone to play your own.':'Press a lit stone to play again.');ui();}
+  peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>b)S.best[bk]=h;db.set(S);last=6;idleTargets();PK.hint(`Home in ${h} of ${BARS} bars${sw?`, ${sw} ${S.two?'together':'sweetly'}`:''}. ${chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${h>b&&b?'Your warmest yet.':peak?'':'Listen, or play again.'}${peak?(h>b&&b?' ':'')+'Touch the line to hear your best four.':''}`);paintForm();ui();}
+// いちばん良かった4小節: 着いた小節 (Sweet・Together は2倍) と、その間の伴奏の温かさで選ぶ。弾き終わったあとに帯へ印を付け、触るとそこだけ鳴る
+let peak=null;
+function bestOf(t){let m=null;for(let b=0;b+4<=BARS;b++){let v=0,n=0;for(let i=b;i<b+4;i++){v+=(t.l[i]||0)+(t.w[i]||0);n+=t.l[i]>=1;}if(n>=3&&(!m||v>=m.v))m={v,b,t};}return m;}
+function best(){if(peak&&st==='done'){PK.audio();listen(peak.t,peak.b);}}
+function listen(t=S.take[S.room],from=-1){if(!t)return;const keep=peak;start();st='play';play={ev:t.ev,w:t.w,l:t.l||[],r:t.r||[],two:!!t.two,v:va=t.v||0,off:0,end:BARS*16,t,i:0,j:0,cur:t.w[0]||0};if(from>=0){peak=keep;play.off=from*16;play.end=play.off+64;marks=[{n:play.off,at:now()}];play.i=play.ev.findIndex(e=>e[0]>=play.off);if(play.i<0)play.i=play.ev.length;play.j=play.r.findIndex(e=>e[0]>=play.off);if(play.j<0)play.j=play.r.length;play.cur=t.w[from]||0;play.l.forEach((v,i)=>{landed[i]=v;});}
+  PK.hint(from>=0?'Your best four bars. Touch any stone to stop.':t===guest?'A solo, sent to you. Touch any stone to stop.':'Your solo, played back. Touch any stone to stop.');ui();paintForm();}
+function finish(){const g=guest,pt=play&&play.t;if(g){guest=null;history.replaceState(null,'',location.pathname+location.search);}halt();st='done';doneT=now();peak=g||!pt?null:bestOf(pt);if(peak)(pt.l||[]).forEach((v,i)=>{landed[i]=v;});paintForm();PK.hint(g?'Now it is your turn. Press a lit stone to play your own.':'Press a lit stone to play again.');ui();}
 function replay(e,n,at){const t=at+(e[0]-n)*ms(),c=prog[Math.min(BARS,e[3])],k=PK.keyOf(e[1]),id=sess,len=e[2]*ms();PK.sound(voice(e[1]),pitch(e[1],c),{at:t,dur:Math.min(8,len/1000),vel:.8});
   setTimeout(()=>{if(id!==sess||!play)return;PK.hit(k,rm.hue[k>>2],{strike:len<320,vel:.5});if(len>=320){const o={k,d:e[1],p:0};ghost.add(o);setTimeout(()=>ghost.delete(o),len);}},Math.max(0,t-now()));}
 const ghost=new Set();
@@ -237,6 +245,7 @@ function tick(){                              // 50ms ごと: 変わり目を見
 }
 const keeps=(h,b)=>{const c=prog[Math.min(b,BARS)];return isTone(h.d,c)&&pitch(h.d,c)===h.p;};
 setInterval(tick,50);
+addEventListener('resize',()=>paintForm());
 // 弾いていない間は、灯った石を1本ずつ順に2秒浮かせて誘い、1分で休む (4本を上げたままだと、待つだけで熱がたまる)。lift は本体を動かせる間しか呼ばれないので、3秒空いたら「つなぎ直した・戻ってきた」とみて数え直す
 let waitT=0,liftT=-1e9;
 function lift(k){const d=PK.degOf(k),t=now();if(st==='run'||st==='play'||t-liftT>3000)waitT=t;liftT=t;
@@ -249,13 +258,14 @@ function lift(k){const d=PK.degOf(k),t=now();if(st==='run'||st==='play'||t-liftT
 // ───── 画面
 const hi=()=>S.two?'Two players, one board: the top two rows sing high, the bottom two sing low. Press a lit stone to start.':'Press a lit stone to start the band. Wander anywhere, then come home when the chord turns.';
 PK.mount({title:'HOMING',palette:rm.p,hint:hi(),
-  foot:`<div class="row" style="height:44px"><div class="seg" id="two" role="group" aria-label="Players"><button data-v="false">Solo</button><button data-v="true">Duet</button></div><button class="txt" id="share" hidden>Share this solo</button></div><div id="form" aria-hidden="true">${'<i></i>'.repeat(BARS)}</div><div class="row"><div class="seg" id="room" role="group" aria-label="Room">${Object.entries(ROOM).map(([k,v])=>`<button data-v="${k}">${v.n}</button>`).join('')}</div><button class="pill" id="go">Listen</button></div>`,
+  foot:`<div class="row" style="height:44px"><div class="seg" id="two" role="group" aria-label="Players"><button data-v="false">Solo</button><button data-v="true">Duet</button></div><button class="txt" id="share" hidden>Share this solo</button></div><div id="form" role="button" aria-label="Hear your best four bars" aria-hidden="true">${'<i></i>'.repeat(BARS)}</div><div class="row"><div class="seg" id="room" role="group" aria-label="Room">${Object.entries(ROOM).map(([k,v])=>`<button data-v="${k}">${v.n}</button>`).join('')}</div><button class="pill" id="go">Listen</button></div>`,
   pony:'<b>Raised keys are home.</b> Hold one and it pushes back. When it shivers, the chord is about to turn: move to the next raised key.',
-  down,up,lift,stop(){if(st==='run'||st==='play')halt();},part(n){if(n===0&&st!=='run')play?finish():listen();},
+  down,up,lift,stop(){if(st==='run'||st==='play')halt();},part(n){if(st==='run')return;if(n===0)play?finish():listen();if(n===1)play?finish():best();},
   led(k){const d=PK.degOf(k),h=rm.hue[k>>2];if(play)return h.map(v=>v*.05);let a=.05;if(tgt.includes(d))a=.42;for(const q of on.values())if(q.k===k)a=.9;return h.map(v=>v*a);}});
 const fi=[...$('form').children||[]];
-function paintForm(){const b=st==='run'||st==='play'?Math.max(0,lastBar):-1;fi.forEach((e,i)=>{e.className=(landed[i]===2?'h2':landed[i]>=1?'h1':talk[i]||play&&landed[i]?'ht':'')+(i===b?' now':'');});}
+function paintForm(){const b=st==='run'||st==='play'?Math.max(0,lastBar):-1;fi.forEach((e,i)=>{e.className=(landed[i]===2?'h2':landed[i]>=1?'h1':talk[i]||play&&landed[i]?'ht':'')+(i===b?' now':'');});const f=$('form'),o=!!peak&&st==='done';f.classList.toggle('can',o);const m=!!peak&&(o||!!play);f.classList.toggle('top',m);if(m&&fi[peak.b]&&fi[peak.b+3]){const a=fi[peak.b],z=fi[peak.b+3];f.style.setProperty('--l',a.offsetLeft+'px');f.style.setProperty('--w',z.offsetLeft+z.offsetWidth-a.offsetLeft+'px');}f.tabIndex=o?0:-1;f.setAttribute('aria-hidden',!o);}
 function ui(){$('two').style.visibility=st==='run'||st==='play'?'hidden':'';const g=$('go'),r=st==='run'||st==='play';g.textContent=r?'Stop':'Listen';g.hidden=!r&&!S.take[S.room];$('share').hidden=r||!!guest||!S.take[S.room];}
+$('form').onclick=best;$('form').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();best();}};
 $('go').onclick=()=>{PK.audio();st==='run'||st==='play'?halt():listen();};
 const ink=()=>document.documentElement.style.setProperty('--ink','#'+rm.p[4]);
 $('share').onclick=share;
