@@ -218,12 +218,16 @@ const clk=PK.clock(ms,(n,at)=>{
     if(along())for(;pal.i<pal.ev.length;pal.i++)replay(pal.ev[pal.i],n,at);tail=at;const wait=()=>{if(id!==sess)return;if(on.size&&now()-tail<4000)setTimeout(wait,60);else done();};setTimeout(wait,end);}
 });
 let sess=0,wlog=[];
-function start(){peak=null;tail=0;ear=!!S.ear&&!S.two&&opened()&&!along();if(pal)pal.i=0;tried=[];early=[];before.fill(null);sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;calm();clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);va=S.va=along()?pal.v:nextVa();PK.hint(along()?'Their solo is playing with you. Follow the light, and leave them room.':S.two?'When the light moves, move with it. Land together and the band swells.':'When the light moves, move with it.');ui();paintForm();}
-function halt(){sess++;clk.stop();letAll();PK.cut();V.clear();play=null;st='idle';last=6;idleTargets();PK.listen(false);PK.hint(hi());paintForm();ui();}
+// アンコール: 半分以上帰れた曲のあと20秒は、バンドが温かいまま。続けて弾くと初めから厚い伴奏で始まる (点の数え方は同じ)
+let hot=null,chorus=1;const HOT=20000,warmStill=()=>!!hot&&now()-hot.t<HOT;
+function encore(){if(!hot||st!=='done')return;const t=now()-hot.t,s=t>HOT?2:t>6000?1:0;if(s===hot.s)return;hot.s=s;PK.hint(s===1?'The band is still warm. Press a lit stone for one more.':'Press a lit stone to play again.');if(s===2)hot=null;}
+function start(){const again=warmStill()?hot:null;hot=null;chorus=again?again.n+1:1;peak=null;tail=0;ear=!!S.ear&&!S.two&&opened()&&!along();if(pal)pal.i=0;tried=[];early=[];before.fill(null);sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=again?+(.15+.55*again.w).toFixed(2):.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;calm();clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);va=S.va=along()?pal.v:nextVa();PK.hint(along()?'Their solo is playing with you. Follow the light, and leave them room.':again?`Chorus ${chorus}. The band is already with you.`:S.two?'When the light moves, move with it. Land together and the band swells.':'When the light moves, move with it.');ui();paintForm();}
+function halt(){hot=null;sess++;clk.stop();letAll();PK.cut();V.clear();play=null;st='idle';last=6;idleTargets();PK.listen(false);PK.hint(hi());paintForm();ui();}
 const count=()=>landed.slice(0,BARS).filter(x=>x>=1).length;
 function done(){letAll();tail=0;st='done';doneT=now();PK.listen(false);const h=count(),sw=landed.slice(0,BARS).filter(x=>x===2).length,bk=S.room+(S.two?'2':ear?'e':''),b=S.best[bk]||0,he=landed.filter((x,i)=>x>=1&&i<BARS&&(i>>3)%2===1).length;
   if(ev.length){if(along())ev.push(...fit(pal.ev,600-ev.length));ev.sort((a,b)=>a[0]-b[0]);S.take[S.room]={ev,w:wlog,l:landed.map((x,i)=>x||(talk[i]?.5:0)),r:said,two:S.two,v:va};}
-  peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>b)S.best[bk]=h;db.set(S);last=6;idleTargets();const nw=opened()&&!S.told&&!S.two&&!pal&&!ear;if(nw){S.told=1;db.set(S);}PK.hint(along()?`Home in ${h} of ${BARS} bars, together. Listen to you both, or send it back.`:nw?`Home in ${h} of ${BARS} bars. By ear is open: half the song without lights.`:`Home in ${h} of ${BARS} bars${ear?`, ${he} of 16 by ear`:sw?`, ${sw} ${S.two?'together':'sweetly'}`:''}. ${chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${h>b&&b?'Your warmest yet.':peak?'':'Listen, or play again.'}${peak?(h>b&&b?' ':'')+'Touch the line to hear your best four.':''}`);paintForm();ui();}
+  hot=h>=16?{t:now(),w:warm,n:chorus,s:0}:null;const hm=chorus>1?`Chorus ${chorus}: home`:'Home';
+  peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>b)S.best[bk]=h;db.set(S);last=6;idleTargets();const nw=opened()&&!S.told&&!S.two&&!pal&&!ear;if(nw){S.told=1;db.set(S);}PK.hint(along()?`${hm} in ${h} of ${BARS} bars, together. Listen to you both, or send it back.`:nw?`${hm} in ${h} of ${BARS} bars. By ear is open: half the song without lights.`:`${hm} in ${h} of ${BARS} bars${ear?`, ${he} of 16 by ear`:sw?`, ${sw} ${S.two?'together':'sweetly'}`:''}. ${chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${h>b&&b?'Your warmest yet.':peak?'':'Listen, or play again.'}${peak?(h>b&&b?' ':'')+'Touch the line to hear your best four.':''}`);paintForm();ui();}
 // いちばん良かった4小節: 着いた小節 (Sweet・Together は2倍) と、その間の伴奏の温かさで選ぶ。弾き終わったあとに帯へ印を付け、触るとそこだけ鳴る
 let peak=null;
 function bestOf(t){let m=null;for(let b=0;b+4<=BARS;b++){let v=0,n=0;for(let i=b;i<b+4;i++){v+=(t.l[i]||0)+(t.w[i]||0);n+=t.l[i]>=1;}if(n>=3&&(!m||v>=m.v))m={v,b,t};}return m;}
@@ -295,7 +299,7 @@ setInterval(tick,50);
 addEventListener('resize',()=>paintForm());
 // キーボードと読み上げ: 待っている間と、キーで弾いている間は石に文字を出す。石の名前に灯りを入れ、案内は読み上げる。Esc で止まる
 const CAP='1234QWERASDFZXCV',still=matchMedia('(prefers-reduced-motion:reduce)');let byKey=false;
-function label(){const run=st==='run'||st==='play';$('board').classList.toggle('keys',!play&&(!run||byKey));
+function label(){encore();const run=st==='run'||st==='play';$('board').classList.toggle('keys',!play&&(!run||byKey));
   PK.cells.forEach((c,k)=>{const l=!play&&tgt.includes(PK.degOf(k)),t=`Stone ${CAP[k]}${l?', lit':''}`;if(c.dataset.t===t)return;c.dataset.t=t;c.setAttribute('aria-label',t);c.classList.toggle('lit',l);});}
 function access(){$('hint').setAttribute('role','status');$('board').setAttribute('aria-label','16 stones');
   PK.cells.forEach((c,k)=>{const b=document.createElement('b');b.textContent=CAP[k];b.setAttribute('aria-hidden','true');c.appendChild(b);
