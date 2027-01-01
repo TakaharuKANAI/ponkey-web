@@ -126,21 +126,21 @@ function pickTwo(b,ex){const c=prog[b],ds=[...on.values()].map(h=>h.d);tgt=[];fo
 // Nest: 2人で役割が違う。下2段 = 家 (灯った石を押さえて待つ)、上2段 = 旅人 (何を弾いてもよい)。家が押さえている間だけ、旅人の側に帰る石が1つ灯って浮く。
 //   帰るまでに弾いた分 (roamed) だけ、伴奏が大きく開く。離すと帰り道は消える。Solo・Duet の決まりには触らない
 // S.swap = 役の入れ替え。弾き終えるたびに、家を守る人と旅に出る人が交代する (家 = ふつうは下の2段、入れ替えると上の2段)
-const nest=()=>S.two&&S.nest&&!play,hs=()=>S.swap?1:0,atHome=d=>half(d)===hs(),side=h=>!!S.swap===!!h?'Above':'Below';let roamed=0,calls=false,path=null;
+const nest=()=>S.two&&S.nest&&!play,hs=()=>S.swap?1:0,atHome=d=>half(d)===hs(),side=h=>!!S.swap===!!h?'Above':'Below';let roamed=0,calls=false,path=null,wend=0;const seen=new Set();      // seen = 前に帰ってから寄った石。音の数だと連打が得になるので、種類で数える。wend = 帰れるたびに、その道で寄った石を足した数 (帰れなかった小節の分は消える。残すと、帰りそこねる人ほど良い数字になる)
 const calling=b=>!!(both[b]&1)&&!(both[b]&2)&&[...on.values()].some(h=>atHome(h.d)&&h.b===b&&isTone(h.d,prog[b]));
 function pickNest(b){const c=prog[b],ds=[...on.values()].map(h=>h.d),near1=(s,n)=>{const L=[];for(let d=s*8;d<s*8+8;d++)if(isTone(d,c)&&!ds.includes(d))L.push([Math.abs(d-lastH[s])+(d===lastH[s]?3:0)+worn(d),d]);return L.sort((x,y)=>x[0]-y[0]).slice(0,n).map(x=>x[1]);};
   tgt=both[b]&1?[]:near1(hs(),2);calls=calling(b);if(calls){if(!path||path.b!==b)path={b,d:near1(1-hs(),1)[0]};if(path.d!==undefined)tgt.push(path.d);}tgtBar=b;}
 function judgeNest(d,b,lit,c){if(b>BARS)return;
   if(atHome(d)){if(!lit||both[b]&1)return;both[b]|=1;landed[b]=Math.max(landed[b],1);flash=.7;open(.12);bloom(d,c,1);paintForm();return;}
-  if(lit&&calling(b)){both[b]|=2;landed[b]=2;const way=Math.max(.3,roamed);flash=1.2+1.2*way;open(.16,way);roamed=0;bloom(d,c,2);voic(c).forEach((p,i)=>PK.sound('soft',p,{at:now()+i*45,vel:.14+.2*way,dur:1.8}));paintForm();return;}
-  if(presses.length<=5)roamed=Math.min(1,roamed+.1+.03*Math.min(5,Math.abs(d-lastH[1-hs()])));}
+  if(lit&&calling(b)){both[b]|=2;landed[b]=2;const way=Math.max(.3,roamed);flash=1.2+1.2*way;open(.16,way);roamed=0;wend+=seen.size;seen.clear();bloom(d,c,2);voic(c).forEach((p,i)=>PK.sound('soft',p,{at:now()+i*45,vel:.14+.2*way,dur:1.8}));paintForm();return;}
+  if(presses.length<=5)seen.add(d),roamed=Math.min(1,roamed+.1+.03*Math.min(5,Math.abs(d-lastH[1-hs()])));}
 function coachNest(b){const was=b-1,say=t=>{PK.hint(t);told=b;};
   if(both[was]===3){miss=0;homes++;slow[1]=0;}else if(both[was]===1){slow[1]++;miss=0;}else{miss++;slow[1]=0;}
   if(b===24&&rise()&&teach('rise')){say('You carried it. Here comes the last chorus.');return;}
   if(b-told<2)return;
   if(miss>=2){miss=0;say('Home side: press and hold a lit stone. It calls the wanderer back.');return;}
   if(slow[1]>=2){slow[1]=0;say(calls||tells++?'Wanderer: while home is held, one stone lights up above. Land on it.':'Home side: keep holding until the wanderer lands.');return;}
-  if(homes>=2&&!hinted){hinted=1;say('Welcome home. Wander longer, and the homecoming gets bigger.');return;}}
+  if(homes>=2&&!hinted){hinted=1;if(teach('wander'))say('Welcome home. Wander longer, and the homecoming gets bigger.');return;}}
 const one=()=>{if(tgt.length>1)tgt=[tgt.find(d=>![...on.values()].some(h=>h.d===d))??tgt[0]];};      // 手本の間、灯りは1つだけ。ほかの石を押しても動かない
 function pick(b,ex){if(demo&&tgtBar===b&&tgt.length===1&&tgt[0]!==ex)return;if(dark(b)){tgt=[];tgtBar=b;return;}if(nest()){pickNest(b);return;}if(S.two){pickTwo(b,ex);return;}                         // 手の近くの「帰れる音」3つ。3度と7度 (和音の色を決める音) を少し優先
   const c=prog[b],held=new Set([...on.values()].map(h=>h.d)),L=[];
@@ -321,7 +321,8 @@ function done(){letAll();tail=0;st='done';doneT=now();PK.listen(false);const h=c
   if(ev.length){if(along()){ev=fit(ev,600-Math.min(300,pal.ev.length));ev.push(...fit(pal.ev,600-ev.length));}      // 自分がたくさん弾いても、相手の音を半分 (300) までは残す
   ev.sort((a,b)=>a[0]-b[0]);said.sort((a,b)=>a[0]-b[0]);S.take[S.room]={ev,w:wlog,l:landed.map((x,i)=>x||(talk[i]?.5:0)),r:said,two:S.two,v:va,a:alt};if(pal)pal.done=true;}
   hot=h>=16?{t:now(),w:warm,n:chorus,s:0}:null;cold=h<16&&!along()?{t:now(),h}:null;const hm=chorus>1?`Chorus ${chorus}: home`:'Home';
-  peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>=8)S.n=songs()+1;else S.n=songs();if(h>b)S.best[bk]=h;if(!along()&&h>0)(S.form=S.form||{})[S.room]=(alt+1)%4;been.add(S.room);if(!S.two&&sw>fb)S.far[bk]=sw;if(S.two&&S.nest&&h>=8)S.swap=!S.swap;db.set(S);last=6;deal();const nw=opened()&&!S.told&&!nails&&!S.two&&!pal&&!ear;if(nw){S.told=1;db.set(S);}PK.hint(along()?`${hm} in ${h} of ${BARS} bars, together. Listen to you both, or send it back.`:nw?`${hm} in ${h} of ${BARS} bars. By ear is open: half the song without lights.`:`${hm} in ${h} of ${BARS} bars${ear?`, ${he} of ${DIM()} by ear`:sw&&!nails?`, ${sw} ${S.two?'together':'the long way'}`:''}. ${turn>0?'Next time, only the first eight bars are lit. ':turn<0?'Next time, the lights come back halfway. ':nails?`You brought the band back${nails>1?' twice':''}. `:chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${nails||turn?'':h>b&&b?'Your warmest yet. ':!S.two&&sw>fb&&fb?'Your farthest yet. ':''}${!S.two&&!ear&&!sw&&h>=24?'Next time, step off the lights and come back: the band opens wider.':turn?'':peak?teach('best')?'Touch the line to hear your best four.':'':h>b&&b?'':'Listen, or play again.'}`);paintForm();ui();}
+  peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>=8)S.n=songs()+1;else S.n=songs();if(h>b)S.best[bk]=h;if(!along()&&h>0)(S.form=S.form||{})[S.room]=(alt+1)%4;been.add(S.room);if(!S.two&&sw>fb)S.far[bk]=sw;if(S.two&&S.nest&&h>=8)S.swap=!S.swap;db.set(S);last=6;deal();const nw=opened()&&!S.told&&!nails&&!S.two&&!pal&&!ear;if(nw){S.told=1;db.set(S);}const nst=S.two&&S.nest&&wend>0,trip=nst?`${wend} stone${wend>1?'s':''} visited on the way home${wend>(S.way||0)&&S.way?', your farthest yet':''}. `:'';if(nst&&wend>(S.way||0)){S.way=wend;db.set(S);}
+  PK.hint(along()?`${hm} in ${h} of ${BARS} bars, together. Listen to you both, or send it back.`:nw?`${hm} in ${h} of ${BARS} bars. By ear is open: half the song without lights.`:`${hm} in ${h} of ${BARS} bars${ear?`, ${he} of ${DIM()} by ear`:sw&&!nails?`, ${sw} ${S.two?'together':'the long way'}`:''}. ${trip}${turn>0?'Next time, only the first eight bars are lit. ':turn<0?'Next time, the lights come back halfway. ':nails?`You brought the band back${nails>1?' twice':''}. `:chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${nails||turn||nst?'':h>b&&b?'Your warmest yet. ':!S.two&&sw>fb&&fb?'Your farthest yet. ':''}${!S.two&&!ear&&!sw&&h>=24?'Next time, step off the lights and come back: the band opens wider.':turn||nst?'':peak?teach('best')?'Touch the line to hear your best four.':'':h>b&&b?'':'Listen, or play again.'}`);paintForm();ui();}
 // いちばん良かった4小節: 着いた小節 (Sweet・Together は2倍) と、その間の伴奏の温かさで選ぶ。弾き終わったあとに帯へ印を付け、触るとそこだけ鳴る
 let peak=null;
 function bestOf(t){let m=null;for(let b=0;b+4<=BARS;b++){let v=0,n=0;for(let i=b;i<b+4;i++){v+=(t.l[i]||0)+(t.w[i]||0)+(i%16===8&&shout(i,t.w)?3:0);n+=t.l[i]>=1;}if(n>=3&&(!m||v>=m.v))m={v,b,t};}return m;}
@@ -365,7 +366,7 @@ let had=false,lost=null,miss=0,homes=0,told=-9,step=0,trail=[],lastP=0,tells=0,s
 let readT=0;      // いまの案内を読み終える頃。それまで次の案内は出さない (1語 0.33 秒)
 // 教える案内は、覚えるまでの2回だけ (この端末に残す)
 const teach=k=>{const q=S.seen=S.seen||{};if((q[k]||0)>=2)return false;q[k]=(q[k]||0)+1;db.set(S);return true;},steady=()=>{let n=0;for(let i=1;i<7;i++)n+=landed[lastBar-i]>=1;return n>=Math.min(5,lastBar-1);};
-const calm=()=>{readT=0;lost=null;had=PK.live();slow=[0,0];tapBar=-1;waited=0;miss=homes=step=tells=shown=0;far=trips=hinted=outs=roamed=tour=brk=nails=won=0;trail2=null;path=null;calls=false;home=6;demo=null;told=-9;trail=[];lastP=0;};
+const calm=()=>{readT=0;lost=null;had=PK.live();slow=[0,0];tapBar=-1;waited=0;miss=homes=step=tells=shown=0;far=trips=hinted=outs=roamed=wend=tour=brk=nails=won=0;trail2=null;path=null;seen.clear();calls=false;home=6;demo=null;told=-9;trail=[];lastP=0;};
 // 遠出を覚えた人 = 1曲に3回以上、遠くから帰ったことがある (Duet の数は別の意味なので見ない)。もう教えない
 const roved=()=>Object.keys(S.far||{}).some(k=>!/[2n]$/.test(k.replace('noon','x'))&&S.far[k]>=3);
 function coach(b,p){if(lost!==null)return;const was=b-1;if(was<0||b>=BARS)return;if(nest()){coachNest(b);return;}const novice=!(S.best[S.room+(S.two?'2':'')]>=12);
@@ -406,7 +407,7 @@ function tick(){                              // 50ms ごと: 変わり目を見
   if(st!=='run'&&st!=='play')return;const p=pos(),b=bar(p),f=p-(b<<4);
   if(play){const v=b;if(tgtBar!==v){tgt=[];tgtBar=v;}warm=play.cur;if(b!==lastBar){lastBar=b;landed[b]=play.l[b]||0;paintForm();}return;}
   link(p);const v=view(p);if(v!==tgtBar||nest()&&calling(v)!==calls)pick(v,null);
-  if(b!==lastBar){                            // 和音が変わった
+  if(b!==lastBar){if(nest()&&both[lastBar]!==3)seen.clear();      // 和音が変わった
     if(lastBar>=0){warm=Math.max(0,warm-(nest()&&landed[lastBar]===1&&warm>HOUSE?.16:landed[lastBar]?.06:talk[lastBar]?.02:.12));
       for(const h of on.values()){if(h.b===b)continue;const c=prog[b];if(isTone(h.d,c)&&pitch(h.d,c)===h.p){if(prog[b]===prog[lastBar]&&landed[lastBar]>=1&&!landed[b]&&b-h.b0<2){landed[b]=1;open(.08);}
         else if(!late[b]&&b-h.b0<3){late[b]=1;open(.05);flash=.5;}h.b=b;}else tens=Math.min(1,tens+.5);}}
