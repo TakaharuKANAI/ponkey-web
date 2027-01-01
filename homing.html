@@ -97,7 +97,7 @@ function down(k,src){
   if(st!=='run'){if(st==='done'&&now()-doneT<700)return;start();}
   const t=now(),p=pos(t),b=bar(p),f=p-(b<<4),nb=Math.min(BARS,b+1),soon=f>=16-ahead()-.3;        // 灯りが移ったあとに次の音を弾いた = 先取り
   const ok=soon&&isTone(d,prog[nb]),cb=ok?nb:b,c=prog[cb],n=pitch(d,c);
-  presses=presses.filter(x=>t-x<500);presses.push(t);
+  presses=presses.filter(x=>t-x<500);presses.push(t);trail.push({d});if(trail.length>6)trail.shift();lastP=p;
   on.set(src,{k,d,p:n,b:cb,b0:cb,at:p});PK.sound(voice(d),n,{dur:12,vel:.8});
   const col=rm.hue[k>>2];PK.hit(k,col,{strike:false,glow:1});
   judge(d,cb,cb===b?f:f-16,tgt.includes(d)&&tgtBar===cb);
@@ -179,7 +179,7 @@ const clk=PK.clock(ms,(n,at)=>{
   if(n>=BARS*16+14){clk.stop();const id=sess;setTimeout(()=>{if(id===sess)play?finish():done();},Math.max(0,at-now())+400);}
 });
 let sess=0,wlog=[];
-function start(){sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);PK.hint(S.two?'Each of you has lit stones. When the light moves, land together and the band swells.':'Lit stones feel at home. Before the chord turns, the light moves. Pause, and the bells reply.');ui();paintForm();}
+function start(){sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;calm();clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);PK.hint(S.two?'When the light moves, move with it. Land together and the band swells.':'When the light moves, move with it.');ui();paintForm();}
 function halt(){sess++;clk.stop();letAll();PK.cut();V.clear();play=null;st='idle';last=6;idleTargets();PK.listen(false);PK.hint(hi());paintForm();ui();}
 const count=()=>landed.slice(0,BARS).filter(x=>x>=1).length;
 function done(){letAll();st='done';doneT=now();PK.listen(false);const h=count(),sw=landed.slice(0,BARS).filter(x=>x===2).length,bk=S.room+(S.two?'2':''),b=S.best[bk]||0;
@@ -209,6 +209,17 @@ async function share(){const t=S.take[S.room];if(!t)return;const u=location.href
   try{await navigator.clipboard.writeText(u);PK.msg('Link copied. Whoever opens it hears your solo.');}catch(_){PK.msg('Copying is blocked here.');}}
 function arrive(){const g=dec(location.hash.slice(1));if(!g)return;halt();guest=g.t;S.room=g.room;build();landed.fill(0);talk=[];paintForm();idleTargets();ink();paintRoom(g.room);PK.hint('Someone played you a solo. Press a lit stone to hear it.');ui();}
 let lastBar=-1;
+// 案内: 一度に1つだけ。2小節つづけて着けない時に、弾き方に合った一言を出す。うまくいったら次のこと (間をあけると鐘が返す) を教える。最後まで弾いたことのある人には、つまずいた時だけ
+let miss=0,homes=0,told=-9,step=0,trail=[],lastP=0;const calm=()=>{miss=homes=step=0;told=-9;trail=[];lastP=0;};
+function coach(b,p){const was=b-1;if(was<0||b>=BARS)return;const novice=!(S.best[S.room+(S.two?'2':'')]>=12);
+  if(landed[was]>=1){miss=0;homes++;}else if(!talk[was]){miss++;homes=0;}
+  const say=t=>{PK.hint(t);told=b;};
+  if(miss>=2&&b-told>=2){miss=0;step=Math.max(step,1);const h=[...on.values()][0],same=trail.length>3&&trail.every(x=>x.d===trail[0].d);
+    say(h&&b-h.b0>=2?'The chord moved on. Let go, and press a lit stone.':!on.size&&p-lastP>20?'The band is waiting. Press a lit stone.':same?'Same stone, new chord. Follow the light to the next one.':'Any stone sings, but the lit ones wake the band.');return;}
+  if(S.two&&b-told>=4&&b>5&&[1,2,3].every(i=>both[b-i]===1||both[b-i]===2)){say('Listen for each other, and land on the same change.');return;}
+  if(!miss&&step<2&&homes>=2&&(novice||step===1)){step=2;homes=0;say('Yes, like that. Each landing adds a player to the band.');return;}
+  if(!miss&&step===2&&novice&&homes>=3&&!chats&&!S.two){step=3;say('Now leave a gap after a few notes. The bells will answer.');return;}
+  if(step===3&&chats){step=4;say('The bells sang your phrase back. Answer them.');}}
 function tick(){                              // 50ms ごと: 変わり目を見はる
   if(st!=='run'&&st!=='play')return;const p=pos(),b=bar(p),f=p-(b<<4);
   if(play){const v=b;if(tgtBar!==v){tgt=[];tgtBar=v;}warm=play.cur;if(b!==lastBar){lastBar=b;landed[b]=play.l[b]||0;paintForm();}return;}
@@ -217,7 +228,7 @@ function tick(){                              // 50ms ごと: 変わり目を見
     if(lastBar>=0){warm=Math.max(0,warm-(landed[lastBar]?.06:talk[lastBar]?.02:.12));
       for(const h of on.values()){if(h.b===b)continue;const c=prog[b];if(isTone(h.d,c)&&pitch(h.d,c)===h.p){if(prog[b]===prog[lastBar]&&landed[lastBar]>=1&&!landed[b]&&b-h.b0<2){landed[b]=1;warm=Math.min(1,warm+.08);}
         else if(!late[b]&&b-h.b0<3){late[b]=1;warm=Math.min(1,warm+.05);flash=.5;}h.b=b;}else tens=Math.min(1,tens+.5);}}
-    lastBar=b;paintForm();}
+    lastBar=b;paintForm();coach(b,p);}
   tens*=.985;
   if(ans)sayReply(p);else if(!on.size&&phr.length>=3&&p-quiet>=5)reply(p);
   if(f>16-ahead()&&b<BARS)for(const h of on.values())if(!keeps(h,b+1))PK.shiver(140,62);
