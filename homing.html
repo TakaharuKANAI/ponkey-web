@@ -112,7 +112,9 @@ const OPEN=24,opened=()=>Object.keys(ROOM).some(k=>S.best[k]>=OPEN);
 let ear=false,tried=[],early=[];      // early = 変わる前に外した音。そのあとは、となりへ1〜2段で解決した時だけ認める (当てずっぽうの2回目を数えない)
 // 鍵の疲れ: この1分くらいに浮いていた割合 (本体をつないだ時だけ)。よく浮いた鍵は灯りに選ばれにくくして、熱を16本に散らす
 const load=new Array(16).fill(0),worn=d=>12*Math.max(0,load[PK.keyOf(d)]-.15);let loadT=0;
-function tire(){const t=now(),q=1-Math.exp(-Math.min(1000,t-loadT)/60000);loadT=t;for(let k=0;k<16;k++)load[k]+=((PK.lifted(k)?1:0)-load[k])*q;}
+// 疲れた鍵は休む: 聴いている間は半分、弾いている間は65% を超えたら、15 下がるまで浮かせない (灯りと音はそのまま)。どんな弾き方・どんなソロでも、熱がたまり続けないための最後の歯止め
+const spent=new Array(16).fill(0);
+function tire(){const t=now(),q=1-Math.exp(-Math.min(1000,t-loadT)/60000);loadT=t;for(let k=0;k<16;k++){load[k]+=((PK.lifted(k)?1:0)-load[k])*q;const m=st==='play'?.5:.65;if(load[k]>m)spent[k]=1;else if(load[k]<m-.15)spent[k]=0;}}
 const dark=b=>ear&&st==='run'&&b<BARS&&(b>>3)%2===1;
 function pickTwo(b,ex){const c=prog[b],ds=[...on.values()].map(h=>h.d);tgt=[];for(const s of [0,1]){const L=[];for(let d=s*8;d<s*8+8;d++)if(isTone(d,c)&&d!==ex&&!ds.includes(d))L.push([Math.abs(d-lastH[s])-([1,3].includes(c[1].indexOf(d%7))?.8:0)+worn(d),d]);
   tgt.push(...L.sort((a,b)=>a[0]-b[0]).slice(0,Math.max(0,2-ds.filter(d=>half(d)===s).length)).map(x=>x[1]));}tgtBar=b;}
@@ -314,7 +316,7 @@ function listen(t=guest||S.take[S.room],from=-1){if(!t)return;const keep=peak,sv
   PK.hint(from>=0?'Your best four bars. Touch any stone to stop.':t===guest?'A solo, sent to you. Touch any stone to stop.':'Your solo, played back. Touch any stone to stop.');ui();paintForm();}
 function finish(){const g=guest,pt=play&&play.t;if(g){pal={ev:g.ev.map(e=>[e[0],e[1],e[2],e[3],1]),v:g.v||0,a:+g.a||0,i:0,on:true};guest=null;history.replaceState(null,'',location.pathname+location.search);}halt();st='done';doneT=now();peak=g||!pt?null:bestOf(pt);if(peak)(pt.l||[]).forEach((v,i)=>{landed[i]=v;});paintForm();PK.hint(g?S.two?'Now it is your turn. Press a lit stone to play your own.':'Your turn. Press a lit stone to play along with them.':along()?hi():'Press a lit stone to play again.');ui();}
 function replay(e,n,at){const t=at+(e[0]-n)*ms(),c=prog[Math.min(BARS,e[3])],k=PK.keyOf(e[1]),id=sess,len=e[2]*ms();sing(e[1],pitch(e[1],c),e[0],{len:e[2],pal:e[4],s:{at:t,dur:Math.min(8,len/1000)}});
-  setTimeout(()=>{if(id!==sess)return;if(!play){PK.hit(k,[255,250,235],{strike:false,glow:.55});return;}PK.hit(k,rm.hue[k>>2],{strike:len<320,vel:.5});if(len>=320){const o={k,d:e[1],p:0};ghost.add(o);setTimeout(()=>ghost.delete(o),len);}},Math.max(0,t-now()));}
+  setTimeout(()=>{if(id!==sess)return;if(!play){PK.hit(k,[255,250,235],{strike:false,glow:.55});return;}PK.hit(k,rm.hue[k>>2],{strike:len<320,vel:.5});if(len>=320){const o={k,d:e[1],p:0,t:now()};ghost.add(o);setTimeout(()=>ghost.delete(o),len);}},Math.max(0,t-now()));}
 const ghost=new Set();
 // ───── 贈る: ソロはリンクの # のうしろだけに入り、どこにも送らない。**形式を変えると、贈ったリンクが開けなくなる** (変えるなら先頭の版番号を上げる)
 //   版2 = 音の数が2バイト (版1に入らない250音超の時だけ使う)。段のバイトの 32 = 重ねて弾いた相手の音 (古い版で開くと同じ音色で鳴るだけ)
@@ -409,7 +411,8 @@ function access(){$('hint').setAttribute('role','status');$('board').setAttribut
 // 弾いていない間は、灯った石を1本ずつ順に2秒浮かせて誘い、1分で休む (4本を上げたままだと、待つだけで熱がたまる)。lift は本体を動かせる間しか呼ばれないので、3秒空いたら「つなぎ直した・戻ってきた」とみて数え直す
 let waitT=0,liftT=-1e9;const pressP=[0,0];      // pressP = 最後に押した時 (何歩目か)。2人用は側ごと
 function lift(k){const d=PK.degOf(k),t=now();if(st==='run'||st==='play'||t-liftT>3000)waitT=t;liftT=t;
-  if(play){for(const g of ghost)if(g.k===k)return 1;return 0;}
+  if(spent[k])return 0;
+  if(play){for(const g of ghost)if(g.k===k)return t-g.t<9000?1:0;return 0;}
   if(st==='done'&&now()-doneT<700)return 0;
   if(st==='run'){const p=pos();for(const h of on.values())if(h.k===k)return h.out&&now()<buzz||(p-h.at)*ms()<9000&&(keeps(h,bar(p))||h.b>bar(p))?2:0;}      // 押しっぱなしは9秒で押し返しを休む (音は続く)
   const i=tgt.indexOf(d);if(i<0||t-freed[k]<220)return 0;
