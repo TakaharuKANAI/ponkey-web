@@ -286,7 +286,11 @@ function band(n,at,w){const v1=va&1,v2=va&2,v4=va&4;
 }
 // 聴き直しの温かさ。記録は小節の頭の値だけなので、そのままだとバンドの応えが1小節遅れる。頭で少し冷め (run と同じ)、灯りに着いた音のところで次の小節の値になる、と読み直す (リンクの形は同じ)。65 = 時計が先に予約する分
 function landAt(q){if(!play.at){play.at=[];for(const e of play.ev){const b=e[3]===undefined?bar(e[0]):e[3];if(!e[4]&&play.at[b]===undefined&&b<BARS&&isTone(e[1],prog[b]))play.at[b]=e[0];}}return play.at[q];}
-function warmAt(n){const q=n>>4,w=play.w,a=w[q],z=w[q+1];if(!a||!(n&15)||z===undefined)return a;const L=play.l[q]>=1?landAt(q):undefined,pre=Math.max(0,a-(q?play.l[q-1]?.06:.12:0));
+// 初めての1曲だけ、弾き続けている人には最後の8小節でバンドが戻り、外しても薄くならない (最初の1曲が尻すぼみで終わらないように)。8/15 = リンクの15段階でも同じ値で残る
+const KEEP=8/15,kept=b=>{if(b>=24&&b<=BARS&&!songs()&&!nest()&&!along()&&pos()-ev0()<40)warm=Math.max(warm,KEEP);};
+const ev0=()=>{let t=-99;for(const h of on.values())t=Math.max(t,pos());return ev.length?Math.max(t,ev[ev.length-1][0]):t;};
+const keptW=()=>{if(play.k===undefined){const k=v=>Math.abs(v-KEEP)<.01;play.k=0;for(let q=24;q<BARS;q++)if(!play.l[q]&&k(play.w[q])&&k(play.w[q+1]))play.k=KEEP;}return play.k;};      // 外したのに冷めなかった小節がある = この下限が効いていた
+function warmAt(n){const q=n>>4,w=play.w,a=w[q],z=w[q+1];if(!a||!(n&15)||z===undefined)return a;const L=play.l[q]>=1?landAt(q):undefined,pre=Math.max(q>=24?keptW():0,a-(q?play.l[q-1]?.06:.12:0));
   return L===undefined?z&&z<a?z:pre:n>L+65/ms()?z||a:pre;}
 const clk=PK.clock(ms,(n,at)=>{
   n+=play?play.off:base;
@@ -294,7 +298,7 @@ const clk=PK.clock(ms,(n,at)=>{
   marks.push({n,at});if(marks.length>200)marks.splice(0,80);
   if(play){if(n>>4<play.w.length)play.cur=warmAt(n);for(;play.i<play.ev.length&&play.ev[play.i][0]<n+1;play.i++)replay(play.ev[play.i],n,at);
     for(;play.j<play.r.length&&play.r[play.j][0]<n+1;play.j++){const [q,d]=play.r[play.j],t=at+(q-n)*ms(),x=pitch(d,prog[bar(q)]);PK.note(PK.keyOf(d),'glass',x+12,{at:t,vel:.5,color:[255,250,235]});PK.sound('mallet',x,{at:t,vel:.3});}}
-  else{if(n%16===0&&n>>4<=BARS){const q=n>>4;wlog[q]=hush0(q)?0:q===won&&q?1:+(wlog[q-1]===0&&q%16===8?Math.min(.93,warm):warm).toFixed(2);}if(along())for(;pal.i<pal.ev.length&&pal.ev[pal.i][0]<n+1;pal.i++)replay(pal.ev[pal.i],n,at);}
+  else{if(n%16===0&&n>>4<=BARS){const q=n>>4;kept(q);wlog[q]=hush0(q)?0:q===won&&q?1:+(wlog[q-1]===0&&q%16===8?Math.min(.93,warm):warm).toFixed(2);}if(along())for(;pal.i<pal.ev.length&&pal.ev[pal.i][0]<n+1;pal.i++)replay(pal.ev[pal.i],n,at);}
   band(n,at,play?play.cur:hush0(n>>4)?0:warm);
   if(n>=BARS*16+14){clk.stop();const id=sess,end=Math.max(0,at-now())+400;
     if(play){let z=end;for(;play.i<play.ev.length;play.i++)replay(play.ev[play.i],n,at);for(const e of play.ev)if(e[0]+e[2]>n-8)z=Math.max(z,at-now()+(e[0]+e[2]-n)*ms()+300);setTimeout(()=>{if(id===sess)finish();},Math.min(z,8000));return;}
@@ -410,7 +414,7 @@ function tick(){                              // 50ms ごと: 変わり目を見
   if(play){const v=b;if(tgtBar!==v){tgt=[];tgtBar=v;}warm=play.cur;if(b!==lastBar){lastBar=b;landed[b]=play.l[b]||0;paintForm();}return;}
   link(p);const v=view(p);if(v!==tgtBar||nest()&&calling(v)!==calls)pick(v,null);
   if(b!==lastBar){if(nest()&&both[lastBar]!==3)seen.clear();      // 和音が変わった
-    if(lastBar>=0){warm=Math.max(0,warm-(nest()&&landed[lastBar]===1&&warm>HOUSE?.16:landed[lastBar]?.06:talk[lastBar]?.02:.12));
+    if(lastBar>=0){warm=Math.max(0,warm-(nest()&&landed[lastBar]===1&&warm>HOUSE?.16:landed[lastBar]?.06:talk[lastBar]?.02:.12));kept(b);
       for(const h of on.values()){if(h.b===b)continue;const c=prog[b];if(isTone(h.d,c)&&pitch(h.d,c)===h.p){if(prog[b]===prog[lastBar]&&landed[lastBar]>=1&&!landed[b]&&b-h.b0<2){landed[b]=1;open(.08);}
         else if(!late[b]&&b-h.b0<3){late[b]=1;open(.05);flash=.5;}h.b=b;}else tens=Math.min(1,tens+.5);}}
     lastBar=b;paintForm();if(brk&&b>brk){brk=0;if(near0)PK.hint('So close, just a breath late. The next one is yours.');else{S[BK()]=Math.max(0,nailed()-1);PK.hint(S.two?'The band came back by itself. Next time, land together as the chord turns.':'The band came back by itself. Next time, land right as the chord turns.');}near0=false;told=b;}else if(!brk)arm(b);if(!brk&&told!==b)coach(b,p);}
