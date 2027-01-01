@@ -132,9 +132,11 @@ const nest=()=>S.two&&S.nest&&!play,hs=()=>S.swap?1:0,atHome=d=>half(d)===hs(),s
 const calling=b=>!!(both[b]&1)&&!(both[b]&2)&&[...on.values()].some(h=>atHome(h.d)&&h.b===b&&isTone(h.d,prog[b]));
 function pickNest(b){const c=prog[b],ds=[...on.values()].map(h=>h.d),near1=(s,n)=>{const L=[];for(let d=s*8;d<s*8+8;d++)if(isTone(d,c)&&!ds.includes(d))L.push([Math.abs(d-lastH[s])+(d===lastH[s]?3:0)+worn(d),d]);return L.sort((x,y)=>x[0]-y[0]).slice(0,n).map(x=>x[1]);};
   tgt=both[b]&1?[]:near1(hs(),2);calls=calling(b);if(calls){if(!path||path.b!==b)path={b,d:near1(1-hs(),1)[0]};if(path.d!==undefined)tgt.push(path.d);}tgtBar=b;}
+// 旅人が家の人より少し先に着いても (0.09秒まで・まだ押さえている和音の音だけ)、2人で着いたと数える。息を合わせて同時に弾くほど損をしないように
+const AHEAD2=90,arrive2=(d,b,c)=>{both[b]|=2;landed[b]=2;const way=Math.max(.3,roamed);flash=1.2+1.2*way;open(.16,way);roamed=0;wend+=seen.size;seen.clear();bloom(d,c,2);voic(c).forEach((p,i)=>PK.sound('soft',p,{at:now()+i*45,vel:.14+.2*way,dur:1.8}));paintForm();};
 function judgeNest(d,b,lit,c){if(b>BARS)return;
-  if(atHome(d)){if(!lit||both[b]&1)return;both[b]|=1;landed[b]=Math.max(landed[b],1);flash=.7;open(.12);bloom(d,c,1);paintForm();return;}
-  if(lit&&calling(b)){both[b]|=2;landed[b]=2;const way=Math.max(.3,roamed);flash=1.2+1.2*way;open(.16,way);roamed=0;wend+=seen.size;seen.clear();bloom(d,c,2);voic(c).forEach((p,i)=>PK.sound('soft',p,{at:now()+i*45,vel:.14+.2*way,dur:1.8}));paintForm();return;}
+  if(atHome(d)){if(!lit||both[b]&1)return;both[b]|=1;landed[b]=Math.max(landed[b],1);flash=.7;open(.12);bloom(d,c,1);paintForm();const e=presses.length<5&&[...on.values()].find(h=>!atHome(h.d)&&h.b===b&&isTone(h.d,c)&&(pos()-h.at)*ms()<AHEAD2);if(e){seen.delete(e.d);arrive2(e.d,b,c);}return;}
+  if(lit&&calling(b)){arrive2(d,b,c);return;}
   if(presses.length<=5)seen.add(d),roamed=Math.min(1,roamed+.1+.03*Math.min(5,Math.abs(d-lastH[1-hs()])));}
 // 2人用の途中の案内を繰り返しすぎない。1曲に two 回まで (12小節あける)、通算4回聞いた後は late 回まで
 let nags={};const nag=(k,b,two,late)=>{const q=S.seen=S.seen||{},a=nags[k]||(nags[k]={n:(q[k]||0)>=4?late:two,b:-99});if(!a.n||b-a.b<12)return false;a.n--;a.b=b;q[k]=Math.min(9,(q[k]||0)+1);db.set(S);return true;};      // 上限はその曲で最初に聞かれた時に決まる
@@ -142,7 +144,7 @@ function coachNest(b){const was=b-1,say=t=>{PK.hint(t);told=b;};
   if(both[was]===3){miss=0;homes++;slow[1]=0;}else if(both[was]===1){slow[1]++;miss=0;}else{miss++;slow[1]=0;}
   if(b===24&&rise()&&teach('rise')){say('You carried it. Here comes the last chorus.');return;}
   if(b-told<2)return;
-  if(miss>=2){miss=0;if(nag('hs',b,2,1)){say('Home side: press and hold a lit stone. It calls the wanderer back.');return;}}
+  if(miss>=2){miss=0;if(tgt.length&&nag('hs',b,2,1)){say('Home side: press and hold a lit stone. It calls the wanderer back.');return;}}
   if(slow[1]>=2){slow[1]=0;const w=calls||tells++;if(nag(w?'wl':'hk',b,w?2:1,w?1:0)){say(w?`Wanderer: while home is held, one stone lights up ${side(0).toLowerCase()}. Land on it.`:'Home side: keep holding until the wanderer lands.');return;}}
   if(homes>=2&&!hinted){hinted=1;if(teach('wander'))say('Welcome home. Wander longer, and the homecoming gets bigger.');return;}}
 const one=()=>{if(tgt.length>1)tgt=[tgt.find(d=>![...on.values()].some(h=>h.d===d))??tgt[0]];};      // 手本の間、灯りは1つだけ。ほかの石を押しても動かない
@@ -420,7 +422,7 @@ function show(p){one();
   PK.note(PK.keyOf(d),'glass',pitch(d,prog[bar(n)])+12,{at:t,vel:.55,color:[255,255,250]});said.push([n,d]);}
 // 弾いている途中で本体が切れたら、次にすることを出しておく (知らせは3秒で消えるので)。画面で弾き始めるか、つなぎ直すまで、ほかの案内は出さない
 const gaps=new Set();      // 本体が切れていた小節。本人のせいではないので、終わりの一言の数に入れない
-function link(p){const v=PK.live();if(lost!==null)gaps.add(bar(p));if(had&&!v){lost=p;gaps.add(bar(p));if(brk){const b=bar(p);if(wlog[b]===0&&p-b*16<8)wlog[b]=+warm.toFixed(2);brk=0;near0=false;}PK.hint('Connect again to keep going, or play on the screen.');}else if(lost!==null&&v){lost=null;miss=0;told=bar(p);PK.hint(dark(bar(p))?'Back together. Listen for the way home.':'Back together. Press a lit stone.');}else if(lost!==null&&lastP>lost){lost=null;miss=0;told=bar(p);PK.hint('When the light moves, move with it.');}had=v;}
+function link(p){const v=PK.live();if(lost!==null)gaps.add(bar(p));if(had&&!v){lost=p;gaps.add(bar(p));if(brk){const b=bar(p);if(wlog[b]===0&&p-b*16<8)wlog[b]=+warm.toFixed(2);brk=0;near0=false;}PK.hint('Connect again to keep going, or play on the screen.');}else if(lost!==null&&v){lost=null;miss=0;told=bar(p);PK.hint(dark(bar(p))?'Back together. Listen for the way home.':tgt.length?'Back together. Press a lit stone.':'Back together. Wait for the next light.');}else if(lost!==null&&lastP>lost){lost=null;miss=0;told=bar(p);PK.hint('When the light moves, move with it.');}had=v;}
 function tick(){                              // 50ms ごと: 変わり目を見はる
   if(st!=='run'&&st!=='play')return;const p=pos(),b=bar(p),f=p-(b<<4);
   if(play){const v=b;if(tgtBar!==v){tgt=[];tgtBar=v;}warm=play.cur;if(b!==lastBar){lastBar=b;landed[b]=play.l[b]||0;paintForm();}return;}
