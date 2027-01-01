@@ -291,8 +291,8 @@ function arrive(){const k=location.hash.slice(1),g=dec(k);if(!g){if(/^A[Qg]/.tes
   halt();pal=null;guest=g.t;S.room=g.room;deal();landed.fill(0);talk=[];paintForm();ink();paintRoom(g.room);PK.hint(hi());ui();}
 let lastBar=-1;
 // 案内: 一度に1つだけ。2小節つづけて着けない時に、弾き方に合った一言を出す。うまくいったら次のこと (間をあけると鐘が返す) を教える。最後まで弾いたことのある人には、つまずいた時だけ
-let miss=0,homes=0,told=-9,step=0,trail=[],lastP=0,tells=0,shown=0,demo=null;const calm=()=>{slow=[0,0];tapBar=-1;waited=0;miss=homes=step=tells=shown=0;demo=null;told=-9;trail=[];lastP=0;};
-function coach(b,p){const was=b-1;if(was<0||b>=BARS)return;const novice=!(S.best[S.room+(S.two?'2':'')]>=12);
+let had=false,lost=null,miss=0,homes=0,told=-9,step=0,trail=[],lastP=0,tells=0,shown=0,demo=null;const calm=()=>{lost=null;had=PK.live();slow=[0,0];tapBar=-1;waited=0;miss=homes=step=tells=shown=0;demo=null;told=-9;trail=[];lastP=0;};
+function coach(b,p){if(lost!==null)return;const was=b-1;if(was<0||b>=BARS)return;const novice=!(S.best[S.room+(S.two?'2':'')]>=12);
   if(landed[was]>=1){miss=0;if(++homes>1)tells=0;}else if(!talk[was]){miss++;homes=0;}
   const say=t=>{PK.hint(t);told=b;};
   if(ear&&(b===7||b===23)){miss=0;say('Lights out next. Same chords as the start: listen, and land.');return;}
@@ -317,10 +317,12 @@ function show(p){one();
   const n=(demo.b+demo.i)*16+(demo.i?0:4);if(demo.i>1||p<n-.9)return;demo.i++;      // 灯りは1拍前に次へ移っているので、鳴らす直前に選ぶ
   const d=tgt.find(d=>![...on.values()].some(h=>h.d===d));if(d===undefined)return;const t=now()+Math.max(0,n-p)*ms();
   PK.note(PK.keyOf(d),'glass',pitch(d,prog[bar(n)])+12,{at:t,vel:.55,color:[255,255,250]});said.push([n,d]);}
+// 弾いている途中で本体が切れたら、次にすることを出しておく (知らせは3秒で消えるので)。画面で弾き始めるか、つなぎ直すまで、ほかの案内は出さない
+function link(p){const v=PK.live();if(had&&!v){lost=p;PK.hint('Connect again to keep going, or play on the screen.');}else if(lost!==null&&v){lost=null;miss=0;told=bar(p);PK.hint('Back together. Press a lit stone.');}else if(lost!==null&&lastP>lost){lost=null;miss=0;told=bar(p);PK.hint('When the light moves, move with it.');}had=v;}
 function tick(){                              // 50ms ごと: 変わり目を見はる
   if(st!=='run'&&st!=='play')return;const p=pos(),b=bar(p),f=p-(b<<4);
   if(play){const v=b;if(tgtBar!==v){tgt=[];tgtBar=v;}warm=play.cur;if(b!==lastBar){lastBar=b;landed[b]=play.l[b]||0;paintForm();}return;}
-  const v=view(p);if(v!==tgtBar)pick(v,null);
+  link(p);const v=view(p);if(v!==tgtBar)pick(v,null);
   if(b!==lastBar){                            // 和音が変わった
     if(lastBar>=0){warm=Math.max(0,warm-(landed[lastBar]?.06:talk[lastBar]?.02:.12));
       for(const h of on.values()){if(h.b===b)continue;const c=prog[b];if(isTone(h.d,c)&&pitch(h.d,c)===h.p){if(prog[b]===prog[lastBar]&&landed[lastBar]>=1&&!landed[b]&&b-h.b0<2){landed[b]=1;warm=Math.min(1,warm+.08);}
