@@ -133,13 +133,14 @@ const nest=()=>S.two&&S.nest&&!play,hs=()=>S.swap?1:0,atHome=d=>half(d)===hs(),s
 const calling=b=>!!(both[b]&1)&&!(both[b]&2)&&[...on.values()].some(h=>atHome(h.d)&&h.b===b&&isTone(h.d,prog[b]));
 function pickNest(b){const c=prog[b],ds=[...on.values()].map(h=>h.d),near1=(s,n)=>{const L=[];for(let d=s*8;d<s*8+8;d++)if(isTone(d,c)&&!ds.includes(d))L.push([Math.abs(d-lastH[s])+(d===lastH[s]?3:0)+worn(d),d]);return L.sort((x,y)=>x[0]-y[0]).slice(0,n).map(x=>x[1]);};
   tgt=both[b]&1?[]:near1(hs(),2);calls=calling(b);if(calls){if(!path||path.b!==b)path={b,d:near1(1-hs(),1)[0]};if(path.d!==undefined)tgt.push(path.d);}tgtBar=b;}
+// 寄り道は、まだ寄っていない石だけ数える (同じ石の連打で広がらないように)。帰りそこねた小節でも roamed は減らさない (2小節かけて旅する人が損をする)
 // 帰りの広がり way は、まっすぐ帰って .3、寄り道1つ目から足す (大きい方を取ると、2つまでの寄り道が埋もれて音が変わらない)
 // 旅人が家の人より少し先に着いても (0.09秒まで・まだ押さえている和音の音だけ)、2人で着いたと数える。息を合わせて同時に弾くほど損をしないように
 const AHEAD2=90,arrive2=(d,b,c)=>{both[b]|=2;landed[b]=2;const way=Math.min(1,.3+.7*roamed);flash=1.2+1.2*way;open(.16,way);roamed=0;wend+=seen.size;seen.clear();bloom(d,c,2);voic(c).forEach((p,i)=>PK.sound('soft',p,{at:now()+i*45,vel:.14+.2*way,dur:1.8}));paintForm();};
 function judgeNest(d,b,lit,c){if(b>BARS)return;
   if(atHome(d)){if(!lit||both[b]&1)return;both[b]|=1;landed[b]=Math.max(landed[b],1);flash=.7;open(.12);bloom(d,c,1);paintForm();const e=presses.length<5&&[...on.values()].find(h=>!atHome(h.d)&&h.b===b&&isTone(h.d,c)&&(pos()-h.at)*ms()<AHEAD2);if(e){seen.delete(e.d);arrive2(e.d,b,c);}return;}
   if(lit&&calling(b)){arrive2(d,b,c);return;}
-  if(presses.length<=5)seen.add(d),roamed=Math.min(1,roamed+.1+.03*Math.min(5,Math.abs(d-lastH[1-hs()])));}
+  if(presses.length<=5&&!seen.has(d))seen.add(d),roamed=Math.min(1,roamed+.1+.03*Math.min(5,Math.abs(d-lastH[1-hs()])));}
 // 2人用の途中の案内を繰り返しすぎない。1曲に two 回まで (12小節あける)、通算4回聞いた後は late 回まで
 let nags={};const nag=(k,b,two,late)=>{const q=S.seen=S.seen||{},a=nags[k]||(nags[k]={n:(q[k]||0)>=4?late:two,b:-99});if(!a.n||b-a.b<12)return false;a.n--;a.b=b;q[k]=Math.min(9,(q[k]||0)+1);db.set(S);return true;};      // 上限はその曲で最初に聞かれた時に決まる
 function coachNest(b){const was=b-1,say=t=>{PK.hint(t);told=b;};
