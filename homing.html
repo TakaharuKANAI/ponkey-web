@@ -26,7 +26,7 @@
 #form{position:relative}#form.can{cursor:pointer}#form.can::after{content:'';position:absolute;inset:-11px 0}#form.top::before{content:'';position:absolute;bottom:-6px;left:var(--l);width:var(--w);height:2px;border-radius:1px;background:currentColor}
 #form i{flex:1;height:5px;border-radius:3px;background:currentColor;opacity:.2;transition:height .25s,opacity .25s}
 #form i:nth-child(8n+9){margin-left:5px}
-#form i.now{opacity:.55}#form i.ht{height:8px;opacity:.45}#form i.h1{height:11px;opacity:.75}#form i.h2{height:20px;opacity:1}
+#form.up i:nth-child(n+25):not(.h1):not(.h2):not(.ht){height:11px;opacity:.6;background:none;box-shadow:inset 0 0 0 1.5px currentColor}#form i.now{opacity:.55}#form i.ht{height:8px;opacity:.45}#form i.h1{height:11px;opacity:.75}#form i.h2{height:20px;opacity:1}
 #board.two::after{content:'';position:absolute;left:3%;right:3%;top:50%;border-top:2px dotted var(--ink);opacity:.45;pointer-events:none}
 </style>
 <script>
@@ -173,7 +173,8 @@ const fifth=c=>near(rm.R+STEPS[c[1][2]]+((c[2]&&c[2][c[1][2]])||0),33);      // 
 // 伴奏の型 0〜7: 刻み (1)・太鼓 (2)・飾り (4) が2通りずつ。弾くたびに変わり (前回と同じものは続けない)、ソロと一緒に記録する。0 = はじめの型。**型の中身を変えると、贈ったソロの伴奏が変わる**
 let va=0;const nextVa=()=>S.va===undefined?0:(S.va+1+Math.floor(Math.random()*7))%8;
 // 静かな B (17〜24小節) で6つ以上着いたら、最後の8小節がもう一段高まる。着いた小節は記録とリンクに入るので、聴き直しても同じ
-const rise=()=>{const l=play?play.l:landed;let n=0;for(let i=16;i<24;i++)if(l[i]>=1)n++;return n>=6;};
+const rise=(l=play?play.l:landed)=>{let n=0;for(let i=16;i<24;i++)if(l[i]>=1)n++;return n>=6;};
+const aloft=p=>(st==='run'||st==='play')&&p>=384&&p<BARS*16+8&&rise();      // いま高まっているか。画面の光と鍵の光が使う
 function band(n,at,w){const v1=va&1,v2=va&2,v4=va&4;
   const b=n>>4,s=n&15,c=prog[Math.min(b,BARS)],nx=prog[Math.min(b+1,BARS)],sp=ms(),x=at+(s%2?rm.sw*sp:0),sec=b>>3,air=sec===2&&b<20,P=(t,p,v,o)=>air&&(t==='kick'||t==='snare')?0:PK.sound(t,p,{at:x,vel:v,...o}),vo=voic(c),last4=b%8===7&&s>=12;
   if(b>=BARS){if(n===BARS*16){vo.forEach((p,i)=>PK.sound('soft',p,{at:x+i*40,vel:.5,dur:3.2}));P('bass',bn(c),.6);if(w>.5)PK.sound('glass',vo[3]+12,{at:x+260,vel:.3});}return;}
@@ -310,6 +311,7 @@ function tick(){                              // 50ms ごと: 変わり目を見
   if(ans)sayReply(p);else if(!on.size&&phr.length>=3&&p-quiet>=5&&!along())reply(p);
   if(f>16-ahead()&&b<BARS)for(const h of on.values())if(!keeps(h,b+1))PK.shiver(140,62);
 }
+const glow=()=>{if(st!=='run'&&st!=='play')return 0;const p=pos();return !aloft(p)?0:still.matches?.05:.11*Math.exp(-(p%4)*.9);};      // 高まりの間、灯っていない鍵も拍に合わせて淡く光る (灯り .42 とは見分けがつく暗さ)
 const keeps=(h,b)=>{const c=prog[Math.min(b,BARS)];return isTone(h.d,c)&&pitch(h.d,c)===h.p;};
 setInterval(tick,50);
 addEventListener('resize',()=>paintForm());
@@ -339,9 +341,9 @@ PK.mount({title:'HOMING',palette:rm.p,hint:hi(),
   foot:`<div class="row" style="height:44px"><div class="seg" id="left"><div class="seg" id="two" role="group" aria-label="Players"><button data-v="false">Solo</button><button data-v="true">Duet</button></div><div class="seg" id="ear" hidden><button aria-pressed="false">By ear</button></div><div class="seg" id="along" hidden><button aria-pressed="true">Along</button></div></div><button class="txt" id="share" hidden>Share this solo</button></div><div id="form" role="button" aria-label="Hear your best four bars" aria-hidden="true">${'<i></i>'.repeat(BARS)}</div><div class="row"><div class="seg" id="room" role="group" aria-label="Room">${Object.entries(ROOM).map(([k,v])=>`<button data-v="${k}">${v.n}</button>`).join('')}</div><button class="pill" id="go">Listen</button></div>`,
   pony:'<b>Raised keys are home.</b> Hold one and it pushes back. When it shivers, the chord is about to turn: move to the next raised key.',
   down,up,lift,stop(){if(st==='run'||st==='play')halt();},part(n){if(st==='run')return;if(n===0)play?finish():listen();if(n===1)play?finish():best();if(n===2&&!play)pal?alongSet():earSet();},
-  led(k){const d=PK.degOf(k),h=rm.hue[k>>2];if(play)return h.map(v=>v*.05);let a=.05;if(tgt.includes(d))a=.42;for(const q of on.values())if(q.k===k)a=.9;return h.map(v=>v*a);}});
+  led(k){const d=PK.degOf(k),h=rm.hue[k>>2];if(play)return h.map(v=>v*(.05+glow()));let a=.05+glow();if(tgt.includes(d))a=.42;for(const q of on.values())if(q.k===k)a=.9;return h.map(v=>v*a);}});
 const fi=[...$('form').children||[]];
-function paintForm(){const b=st==='run'||st==='play'?Math.max(0,lastBar):-1;fi.forEach((e,i)=>{e.className=(landed[i]===2?'h2':landed[i]>=1?'h1':talk[i]||play&&landed[i]?'ht':'')+(i===b?' now':'');});const f=$('form'),o=!!peak&&st==='done';f.classList.toggle('can',o);const m=!!peak&&(o||!!play);f.classList.toggle('top',m);if(m&&fi[peak.b]&&fi[peak.b+3]){const a=fi[peak.b],z=fi[peak.b+3];f.style.setProperty('--l',a.offsetLeft+'px');f.style.setProperty('--w',z.offsetLeft+z.offsetWidth-a.offsetLeft+'px');}f.tabIndex=o?0:-1;f.setAttribute('aria-hidden',!o);}
+function paintForm(){const b=st==='run'||st==='play'?Math.max(0,lastBar):-1;fi.forEach((e,i)=>{e.className=(landed[i]===2?'h2':landed[i]>=1?'h1':talk[i]||play&&landed[i]?'ht':'')+(i===b?' now':'');});const f=$('form'),o=!!peak&&st==='done';f.classList.toggle('up',b>=16&&rise(landed));f.classList.toggle('can',o);const m=!!peak&&(o||!!play);f.classList.toggle('top',m);if(m&&fi[peak.b]&&fi[peak.b+3]){const a=fi[peak.b],z=fi[peak.b+3];f.style.setProperty('--l',a.offsetLeft+'px');f.style.setProperty('--w',z.offsetLeft+z.offsetWidth-a.offsetLeft+'px');}f.tabIndex=o?0:-1;f.setAttribute('aria-hidden',!o);}
 function ui(){$('left').style.visibility=st==='run'||st==='play'?'hidden':'';$('ear').hidden=S.two||!opened()||!!pal||!!guest;$('along').hidden=!pal||S.two;$('along').querySelector('button').setAttribute('aria-pressed',along());const mix=(S.take[S.room]||{ev:[]}).ev.some(e=>e[4]);$('share').textContent=mix?'Share together':'Share this solo';$('ear').querySelector('button').setAttribute('aria-pressed',!!S.ear);const g=$('go'),r=st==='run'||st==='play';g.textContent=r?'Stop':'Listen';g.hidden=!r&&!guest&&!S.take[S.room];$('share').hidden=r||!!guest||!S.take[S.room];}
 $('form').onclick=best;$('form').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();best();$('go').focus({preventScroll:true});}};
 $('go').onclick=()=>{PK.audio();st==='run'||st==='play'?halt():listen();};
@@ -358,7 +360,7 @@ PK.ready=()=>{for(const h of on.values())if(!V.has(h.p)&&now()-pressAt(h)>450)PK
 const pressAt=h=>marks.length?marks[marks.length-1].at-(marks[marks.length-1].n-h.at)*ms():0;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(st==='run'||st==='play'))halt();});
 PK.fall=.35;ink();ui();access();arrive();addEventListener('hashchange',arrive);
-const lv=new Float32Array(16),hl=new Float32Array(16);let beat=0,ring=0,wv=0;
+const lv=new Float32Array(16),hl=new Float32Array(16);let beat=0,ring=0,wv=0,hv=0;
 PK.art(`
 // X = (灯り 0-1, 押している 0-1, 変わり目までの残り 0-1, 沈む音) G = (温かさ, 拍, 張り, 帰り着いた光)
 vec3 paint(vec2 uv,vec2 p){
@@ -388,7 +390,7 @@ vec3 paint(vec2 uv,vec2 p){
 }`,(dt,t,nw)=>{
   const p=st==='run'||st==='play'?pos():0,b=bar(p),f=p-(b<<4);beat=st==='run'||st==='play'?Math.exp(-(p%4)*.9):.5+.5*Math.sin(t*1.6);
   if(still.matches)beat=.5;flash*=Math.exp(-dt/.35);wv=PK.ease(wv,st==='idle'?.35:warm,dt,.5);
-  PK.g[0]=wv;PK.g[1]=beat;PK.g[2]=PK.ease(PK.g[2],tens,dt,.15);PK.g[3]=still.matches?flash*.4:flash;
+  hv=PK.ease(hv,aloft(p)?1:0,dt,.7);PK.g[0]=wv+hv*(.22+.12*beat);PK.g[1]=beat;PK.g[2]=PK.ease(PK.g[2],tens,dt,.15);PK.g[3]=Math.max(still.matches?flash*.4:flash,hv*(.35+.5*beat));
   const left=st==='run'?1-((p+ahead())%16)/16:0;
   for(let k=0;k<16;k++){const d=PK.degOf(k);let h=0,s=0;for(const q of on.values())if(q.k===k){h=1;if(!keeps(q,bar(p+ahead()*.9))&&q.b<=b)s=1;}for(const q of ghost)if(q.k===k)h=1;
     const L=h||(tgt.includes(d)&&!play)?1:0;if(PK.env[k]<.05)PK.col[k]=rm.hue[k>>2];
