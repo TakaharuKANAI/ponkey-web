@@ -180,7 +180,7 @@ const open=(g,w=0,cap=HOUSE+(1-HOUSE)*Math.min(1,w/.7))=>{warm=Math.max(warm,Mat
 const HIT=170,EARLY=110,shout=(b,W)=>{const q=b&24;return(q===8||q===24)&&W[q-1]===0&&W[q]===1;};let brk=0,brkN=1,nails=0,won=0;      // won = 決まった小節。少し早く着いた時も、変わり目までは黙ったまま
 const hush0=b=>{const q=brk||won;return st==='run'&&q>0&&b<q&&b>=q-brkN;};
 function arm(b){const n=(S.brk||0)>=3?2:1;if((b!==7-n&&b!==23-n)||S.two||ear||along()||lost!==null||demo||trail2||warm<.85||trips<2)return;brkN=n;won=0;brk=b+1+n;
-  PK.hint(n>1?'Two bars alone this time. Bring the band back on the change.':'The band drops out next. Count on, and land right on the change to bring them back.');told=b;}
+  PK.hint(n>1?'Two bars alone this time. Bring the band back on the change.':'The band stops next. Land right on the change.');told=b;}
 // S.off = その人・その機材のいつもの遅れ (無線のスピーカーや鍵の通信で、全部が同じだけ遅れて届く)。ブレイクに着くたびに半分ずつ覚え、判定の真ん中をずらす。160 まで: それより先は、和音を聞いてから押すだけの人と区別がつかない
 let near0=false;
 function nail(f){if(!brk)return;const o=S.off||0,e=f*ms()-o,hit=e>=-EARLY&&e<=HIT-60*o/160;if(f*ms()>-150&&f*ms()<300)S.off=Math.round(Math.max(0,Math.min(160,o+.5*e)));near0=!hit&&e>0&&e<HIT+130;db.set(S);if(!hit)return;won=brk;wlog[brk]=1;warm=1;nails++;S.brk=Math.min(6,(S.brk||0)+1);flash=2.4;const c=prog[brk];voic(c).forEach((x,i)=>PK.sound('soft',x+12,{at:now()+i*30,vel:.3,dur:2}));PK.sound('open',0,{vel:.4});PK.hint('Right on the change. The band is all yours.');told=brk;brk=0;}
@@ -340,30 +340,34 @@ function arrive(){const k=location.hash.slice(1),g=dec(k);if(!g){if(/^A[Qg]/.tes
   halt();pal=null;guest=g.t;S.room=g.room;deal();landed.fill(0);talk=[];paintForm();ink();paintRoom(g.room);PK.hint(hi());ui();}
 let lastBar=-1;
 // 案内: 一度に1つだけ。2小節つづけて着けない時に、弾き方に合った一言を出す。うまくいったら次のこと (間をあけると鐘が返す) を教える。最後まで弾いたことのある人には、つまずいた時だけ
-let had=false,lost=null,miss=0,homes=0,told=-9,step=0,trail=[],lastP=0,tells=0,shown=0,demo=null;const calm=()=>{lost=null;had=PK.live();slow=[0,0];tapBar=-1;waited=0;miss=homes=step=tells=shown=0;far=trips=hinted=outs=roamed=tour=brk=nails=won=0;trail2=null;path=null;calls=false;home=6;demo=null;told=-9;trail=[];lastP=0;};
+let had=false,lost=null,miss=0,homes=0,told=-9,step=0,trail=[],lastP=0,tells=0,shown=0,demo=null;
+let readT=0;      // いまの案内を読み終える頃。それまで次の案内は出さない (1語 0.33 秒)
+// 教える案内は、覚えるまでの2回だけ (この端末に残す)
+const teach=k=>{const q=S.seen=S.seen||{};if((q[k]||0)>=2)return false;q[k]=(q[k]||0)+1;db.set(S);return true;},steady=()=>{let n=0;for(let i=1;i<7;i++)n+=landed[lastBar-i]>=1;return n>=Math.min(5,lastBar-1);};
+const calm=()=>{readT=0;lost=null;had=PK.live();slow=[0,0];tapBar=-1;waited=0;miss=homes=step=tells=shown=0;far=trips=hinted=outs=roamed=tour=brk=nails=won=0;trail2=null;path=null;calls=false;home=6;demo=null;told=-9;trail=[];lastP=0;};
 function coach(b,p){if(lost!==null)return;const was=b-1;if(was<0||b>=BARS)return;if(nest()){coachNest(b);return;}const novice=!(S.best[S.room+(S.two?'2':'')]>=12);
   if(landed[was]>=1){miss=0;if(++homes>1)tells=0;}else if(!talk[was]){miss++;homes=0;}
-  const say=t=>{PK.hint(t);told=b;};
+  const say=t=>{PK.hint(t);told=b;readT=now()+700+t.split(' ').length*330;};
   if(ear&&(b===7||b===23)){miss=0;say('Lights out next. Same chords as the start: listen, and land.');return;}
   if(ear&&b===16){miss=0;say('Lights on. New chords for eight bars.');return;}
   if(dark(b)){miss=0;return;}
   // 言葉で2回伝わらなければ、バンドが手本を見せる: いまの灯りを1つ鳴らし、変わり目ちょうどに次の灯りへ移る。1曲に3回まで
   if(demo&&b>=demo.b+2){demo=null;tells=miss=0;say('Now you. When the light moves, press it.');return;}
-  if(demo)return;
+  if(demo||now()<readT&&!(miss>=2&&b-told>=2))return;      // つまずいている人は待たせない
   if(!waited&&Math.max(...slow)>=2){waited=1;miss=0;say('Take your time. The band will wait for you.');return;}
   if(waited===1&&miss>=2&&rm.bpm>=100&&!along()){waited=2;miss=0;say('This one is quick. Ember moves at a slower pace.');return;}
   if(miss>=2&&tells>=2&&shown<3&&novice&&!S.two&&!along()&&b<BARS-3){shown++;demo={b,i:0};say('Watch the lit stone. It moves when the chord does.');return;}
   if(miss>=2&&b-told>=2){miss=0;tells++;step=Math.max(step,1);const h=[...on.values()][0],same=trail.length>3&&trail.every(x=>x.d===trail[0].d);
     say(h&&b-h.b0>=2?'The chord moved on. Let go, and press a lit stone.':!on.size&&p-lastP>20?'The band is waiting. Press a lit stone.':same?'Same stone, new chord. Follow the light to the next one.':'Any stone sings, but the lit ones wake the band.');return;}
-  if(b===16&&b-told>=2&&homes>1){say('A quiet stretch. Stay with the changes, and the last chorus will lift.');return;}
+  if(b===16&&b-told>=2&&homes>1&&teach('quiet')){say('A quiet stretch. Stay with the changes, and the last chorus will lift.');return;}
   if(b===24&&rise()){say('You carried it. Here comes the last chorus.');return;}
   if(b===24&&quietHomes(landed)>=4){say(quietHomes(landed)===5?'So close. One more landing would have lifted this chorus.':'Close. Two more landings would have lifted this chorus.');return;}
   if(S.two&&b-told>=4&&b>5&&[1,2,3].every(i=>both[b-i]===1||both[b-i]===2)){say('Listen for each other, and land on the same change.');return;}
-  if(!miss&&step<2&&homes>=2&&(novice||step===1)){step=2;homes=0;say('Yes, like that. Each landing adds a player to the band.');return;}
-  if(!miss&&!hinted&&!trips&&!S.two&&homes>=(step===2?3:4)){hinted=1;say('Safe at home. Now step off the lights, hold it, then come back. The band opens up.');return;}
+  if(!miss&&step<2&&homes>=2&&(novice||step===1)){step=2;homes=0;if(teach('yes'))say('Yes, like that. Each landing adds a player to the band.');return;}
+  if(!miss&&!hinted&&!trips&&!S.two&&homes>=(step===2?3:4)&&steady()){hinted=1;say('Safe at home. Now step off the lights, hold it, then come back. The band opens up.');return;}
   if(hinted===1&&!trips&&!ans&&tour<2&&!S.two&&!along()&&!miss&&landed[was]>=1&&b-told>=4&&b<BARS-3&&!dark(b+1)&&!((S.far||{})[S.room+(ear?'e':'')]>0)){tour++;trail2={b,i:0};say('Like this: off the lights, then home.');return;}
   if(!miss&&hinted===1&&trips){hinted=2;say('That is the way home. The farther you go, the wider it opens.');return;}
-  if(!miss&&step===2&&(trips||tour>1||along())&&b-told>=3&&novice&&homes>=3&&!chats&&!S.two&&!along()){step=3;say('Now leave a gap after a few notes. The bells will answer.');return;}
+  if(!miss&&step===2&&(trips||tour>1||along())&&b-told>=3&&novice&&homes>=3&&!chats&&!S.two&&!along()&&(b&15)!==5){step=3;say('Now leave a gap after a few notes. The bells will answer.');return;}
   if(step===3&&chats){step=4;say('The bells sang your phrase back. Answer them.');}}
 // 遠出の手本: 案内を出して4小節たっても遠出しない (読まない・読めない) 人に、鐘が「外れた石 → 変わり目に次の灯り」を弾いて見せる。1曲に2回まで、遠出したことのある人には出さない
 let tour=0,trail2=null;
