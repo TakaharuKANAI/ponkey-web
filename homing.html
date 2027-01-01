@@ -187,13 +187,16 @@ const open=(g,w=0,cap=HOUSE+(1-HOUSE)*Math.min(1,w/.7))=>{warm=Math.max(warm,Mat
 //   黙った小節は温かさ 0、決まった小節は 1 として記録する (リンクの形は同じ。ふつうに弾いて 0 の次が 1 になることは無い)。S.brk = 決めた数 (外すと減る)。2つで、黙るのが2小節になる。一度決めた人には、温かさ .7 から出す (初めての時は .85。全部の楽器が鳴っていないと、黙ったことが伝わらない)。6つで、後半のブレイクだけ3小節 (外すと2小節に戻る。判定の幅は狭めない)
 const HIT=170,EARLY=110,shout=(b,W)=>{const q=b&24;return(q===8||q===24)&&W[q-1]===0&&W[q]===1;};let brk=0,brkN=1,nails=0,won=0;      // won = 決まった小節。少し早く着いた時も、変わり目までは黙ったまま
 const hush0=b=>{const q=brk||won;return st==='run'&&q>0&&b<q&&b>=q-brkN;};
+// Duet のブレイクは、2人とも変わり目に着いた時だけ決まる (lone = 先に着いた人の歩数)。腕は S.brk2 に別に数え、2つ決めるまでは後半の1回だけ
+const BK=()=>S.two?'brk2':'brk',nailed=()=>S[BK()]||0;let lone=0;
 // まだ決めたことのない人にも、3曲に1回 (4・7・10曲目) は後半で一度やってもらう。.45 あれば低音と刻みが鳴っていて、黙ったことは伝わる
-const treat=b=>!S.brk&&b>8&&songs()%3===0;
-function arm(b){const n=(S.brk||0)>=6&&b>8?3:(S.brk||0)>=2?2:1;if((b!==7-n&&b!==23-n)||S.two||ear||along()||lost!==null||demo||trail2||(treat(b)?warm<.45:warm<(S.brk?.7:.85)||trips<2)||songs()<2)return;brkN=n;won=0;brk=b+1+n;
-  PK.hint(n>1?`${n>2?'Three':'Two'} bars alone this time. Bring the band back on the change.`:'The band stops next. Land right on the change.');told=b;}
+const treat=b=>!nailed()&&b>8&&songs()%3===0;
+function arm(b){const n=nailed()>=6&&b>8?3:nailed()>=2?2:1;if((b!==7-n&&b!==23-n)||nest()||S.two&&b<8&&nailed()<2||ear||along()||lost!==null||demo||trail2||(treat(b)?warm<.45:warm<(nailed()?.7:.85)||!S.two&&trips<2)||songs()<2)return;brkN=n;won=0;brk=b+1+n;
+  PK.hint(n>1?`${n>2?'Three':'Two'} bars alone this time. Bring the band back on the change.`:S.two?'The band stops next. Land on the change, both at once.':'The band stops next. Land right on the change.');told=b;}
 // S.off = その人・その機材のいつもの遅れ (無線のスピーカーや鍵の通信で、全部が同じだけ遅れて届く)。ブレイクに着くたびに半分ずつ覚え、判定の真ん中をずらす。160 まで: それより先は、和音を聞いてから押すだけの人と区別がつかない
 let near0=false;
-function nail(f){if(!brk)return;const o=S.off||0,e=f*ms()-o,hit=e>=-EARLY&&e<=HIT-60*o/160;if(f*ms()>-150&&f*ms()<300)S.off=Math.round(Math.max(0,Math.min(160,o+.5*e)));near0=!hit&&e>0&&e<HIT+130;db.set(S);if(!hit)return;won=brk;wlog[brk]=1;warm=1;nails++;S.brk=Math.min(6,(S.brk||0)+1);flash=2.4;const c=prog[brk];voic(c).forEach((x,i)=>PK.sound('soft',x+12,{at:now()+i*30,vel:.3,dur:2}));PK.sound('open',0,{vel:.4});PK.hint('Right on the change. The band is all yours.');told=brk;brk=0;}
+const onTime=(f,o)=>{const e=f*ms()-o,x=S.two?50:0;return e>=-EARLY-x&&e<=HIT+x-60*o/160;};      // 2人とも合わせるのは一人より難しいので、Duet は前後 50 ずつ広い
+function nail(f){if(!brk)return;const o=S.two?0:S.off||0,e=f*ms()-o,hit=onTime(f,o);if(!S.two&&f*ms()>-150&&f*ms()<300)S.off=Math.round(Math.max(0,Math.min(160,o+.5*e)));near0=!hit&&e>0&&e<HIT+(S.two?180:130);db.set(S);if(!hit)return;won=brk;wlog[brk]=1;warm=1;nails++;S[BK()]=Math.min(6,nailed()+1);flash=2.4;const c=prog[brk];voic(c).forEach((x,i)=>PK.sound('soft',x+12,{at:now()+i*30,vel:.3,dur:2}));PK.sound('open',0,{vel:.4});PK.hint(S.two?'Right on the change, both of you. The band is all yours.':'Right on the change. The band is all yours.');told=brk;brk=0;}
 // 出かけられるのは家にいた人だけ: 直前の3小節に着いていた割合 (の2乗) を掛ける
 const rooted=b=>{let n=0;for(let i=1;i<4;i++)n+=b-i<0||landed[b-i]>=1;return n*n/9;};
 // 外れた音にも2種類ある: 和音の音の半音上 = きつい (全体の3割ほど)、ほか = 柔らかい。きつい音は細かくざらつく震えで、遠出も半分しかたまらない。指で濁りを感じ分けられるように
@@ -216,7 +219,7 @@ function judge(d,b,f,lit){                    // f = その和音になってか
 function judgeTwo(d,b,f,lit,c){tens*=.3;
   const s=1<<half(d),stay=b>0&&prog[b]===prog[b-1];if(both[b]&s||b>BARS||presses.length>6||!lit)return;
   if(!(f<win()||stay)){if(taps[half(d)]===1)slow[half(d)]++;if(!patient(half(d)))return;}
-  const t=!!both[b];both[b]|=s;landed[b]=t?2:1;flash=t?2:.7;warm=Math.min(1,warm+(t?.15:.07));bloom(d,c,t?2:1);paintForm();}
+  const t=!!both[b];both[b]|=s;landed[b]=t?2:1;flash=t?2:.7;warm=Math.min(1,warm+(t?.15:.07));bloom(d,c,t?2:1);if(b===brk){if(t)nail(onTime(lone,0)?f:lone);else lone=f;}paintForm();}
 function bloom(d,c,g){                        // 帰り着いた音に、下から和音の音がそっと重なる
   let e=d-1;while(e>=0&&!isTone(e,c))e--;if(e>=0)PK.sound('glass',pitch(e,c),{vel:.16+.1*g});
   if(g===2){let u=d+1;while(!isTone(u,c))u++;PK.sound('glass',pitch(u,c)+12,{at:now()+ms()*2,vel:.2});}}
@@ -407,13 +410,13 @@ function tick(){                              // 50ms ごと: 変わり目を見
     if(lastBar>=0){warm=Math.max(0,warm-(nest()&&landed[lastBar]===1&&warm>HOUSE?.16:landed[lastBar]?.06:talk[lastBar]?.02:.12));
       for(const h of on.values()){if(h.b===b)continue;const c=prog[b];if(isTone(h.d,c)&&pitch(h.d,c)===h.p){if(prog[b]===prog[lastBar]&&landed[lastBar]>=1&&!landed[b]&&b-h.b0<2){landed[b]=1;open(.08);}
         else if(!late[b]&&b-h.b0<3){late[b]=1;open(.05);flash=.5;}h.b=b;}else tens=Math.min(1,tens+.5);}}
-    lastBar=b;paintForm();if(brk&&b>brk){brk=0;if(near0)PK.hint('So close, just a breath late. The next one is yours.');else{S.brk=Math.max(0,(S.brk||0)-1);PK.hint('The band came back by itself. Next time, land right as the chord turns.');}near0=false;told=b;}else if(!brk)arm(b);if(!brk&&told!==b)coach(b,p);}
+    lastBar=b;paintForm();if(brk&&b>brk){brk=0;if(near0)PK.hint('So close, just a breath late. The next one is yours.');else{S[BK()]=Math.max(0,nailed()-1);PK.hint(S.two?'The band came back by itself. Next time, land together as the chord turns.':'The band came back by itself. Next time, land right as the chord turns.');}near0=false;told=b;}else if(!brk)arm(b);if(!brk&&told!==b)coach(b,p);}
   if(demo&&st==='run')show(p);if(trail2)guide(p);
   roam();tens*=.985;
   if(ans)sayReply(p);else if(!on.size&&phr.length>=3&&p-quiet>=5&&!along())reply(p);
   if(f>16-Math.min(6,ahead())&&b<BARS)for(const h of on.values())if(!keeps(h,b+1))PK.shiver(140,62);
 }
-const glow=()=>{if(st!=='run'&&st!=='play')return 0;const p=pos();if(hush0(bar(p))&&!S.brk)return .11*Math.exp(-(p%4)*.9);return !aloft(p)?0:still.matches?.05:.11*Math.exp(-(p%4)*.9);};      // 高まりの間、灯っていない鍵も拍に合わせて淡く光る (灯り .42 とは見分けがつく暗さ)
+const glow=()=>{if(st!=='run'&&st!=='play')return 0;const p=pos();if(hush0(bar(p))&&!nailed())return .11*Math.exp(-(p%4)*.9);return !aloft(p)?0:still.matches?.05:.11*Math.exp(-(p%4)*.9);};      // 高まりの間、灯っていない鍵も拍に合わせて淡く光る (灯り .42 とは見分けがつく暗さ)
 const keeps=(h,b)=>{const c=prog[Math.min(b,BARS)];return isTone(h.d,c)&&pitch(h.d,c)===h.p;};
 setInterval(tick,50);
 addEventListener('resize',()=>paintForm());
