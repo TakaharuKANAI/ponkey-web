@@ -183,10 +183,10 @@ let talk=[],said=[],chats=0;
 const HOUSE=.58;let far=0,farT=0,buzz=0,home=6,trips=0,hinted=0,outs=0;      // outs = 帰らずに外れた音を続けて弾いた数。3つ続けば迷子で、遠出には数えない (でたらめに弾いても開かないように)
 const open=(g,w=0,cap=HOUSE+(1-HOUSE)*Math.min(1,w/.7))=>{warm=Math.max(warm,Math.min(cap,warm+g+.3*w));};
 // ブレイク: 伴奏が温まりきった人には、8小節の区切りの手前でバンドが黙る。一人で拍を数え、変わり目ちょうど (EARLY 早い〜HIT 遅いミリ秒。灯りを見てすぐ押すだけでは早すぎる) に灯りへ着くと、その8小節はもう一段厚くなる (shout)。外しても罰は無く、バンドはふつうに戻る
-//   黙った小節は温かさ 0、決まった小節は 1 として記録する (リンクの形は同じ。ふつうに弾いて 0 の次が 1 になることは無い)。S.brk = 決めた数 (外すと減る)。3つで、黙るのが2小節になる。6つで、後半のブレイクだけ3小節 (外すと2小節に戻る。判定の幅は狭めない)
+//   黙った小節は温かさ 0、決まった小節は 1 として記録する (リンクの形は同じ。ふつうに弾いて 0 の次が 1 になることは無い)。S.brk = 決めた数 (外すと減る)。2つで、黙るのが2小節になる。一度決めた人には、温かさ .7 から出す (初めての時は .85。全部の楽器が鳴っていないと、黙ったことが伝わらない)。6つで、後半のブレイクだけ3小節 (外すと2小節に戻る。判定の幅は狭めない)
 const HIT=170,EARLY=110,shout=(b,W)=>{const q=b&24;return(q===8||q===24)&&W[q-1]===0&&W[q]===1;};let brk=0,brkN=1,nails=0,won=0;      // won = 決まった小節。少し早く着いた時も、変わり目までは黙ったまま
 const hush0=b=>{const q=brk||won;return st==='run'&&q>0&&b<q&&b>=q-brkN;};
-function arm(b){const n=(S.brk||0)>=6&&b>8?3:(S.brk||0)>=3?2:1;if((b!==7-n&&b!==23-n)||S.two||ear||along()||lost!==null||demo||trail2||warm<.85||trips<2||songs()<2)return;brkN=n;won=0;brk=b+1+n;
+function arm(b){const n=(S.brk||0)>=6&&b>8?3:(S.brk||0)>=2?2:1;if((b!==7-n&&b!==23-n)||S.two||ear||along()||lost!==null||demo||trail2||warm<(S.brk?.7:.85)||trips<2||songs()<2)return;brkN=n;won=0;brk=b+1+n;
   PK.hint(n>1?`${n>2?'Three':'Two'} bars alone this time. Bring the band back on the change.`:'The band stops next. Land right on the change.');told=b;}
 // S.off = その人・その機材のいつもの遅れ (無線のスピーカーや鍵の通信で、全部が同じだけ遅れて届く)。ブレイクに着くたびに半分ずつ覚え、判定の真ん中をずらす。160 まで: それより先は、和音を聞いてから押すだけの人と区別がつかない
 let near0=false;
