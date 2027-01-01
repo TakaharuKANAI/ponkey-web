@@ -34,7 +34,7 @@
 // HOMING — 指先で和声を感じて、ソロを弾く。
 //   伴奏は32小節。1小節ごとに和音が変わる。鍵 = 音のはしご (左下が低い)。どの鍵を弾いてもよく、いつも調の中の音か、その和音の音になる。
 //   「帰れる音」(いまの和音の音で、手の近くの3つ) の石が灯る。和音が変わる1拍前に、次の和音の灯りへ移る。
-//   変わり目に帰れる音へ着く = Home。外した音や消えた音から、となりへ1〜2段で帰る = Sweet (2倍うれしい)。帰るほど伴奏に楽器が増え、放っておくと静かになる。
+//   変わり目に帰れる音へ着く = Home。外した音で粘ってから、となりの灯りへ帰る = 遠出 (the long way、印は 2)。帰るほど伴奏に楽器が増え、放っておくと静かになる。
 //   本体: 帰れる音の鍵が浮く。押さえると指を押し返す = いまの和音に合っている。変わり目の前に震えたら「この音は次で外れる」、変わると指の下で落ちる → 近くの浮いた鍵へ移る。
 //   3音以上弾いて間をあけると、鐘がその節を歌い返す (本体では鍵が自分で打つ)。返事のあいだは静かでも温かさが減らない。2つの灯りを両手で押さえて着くと和音が厚くなる。
 //   終わると、弾いたソロを伴奏ごと聴き直せる (Listen)。ソロは端末の中だけに残る。
@@ -166,11 +166,11 @@ function judge(d,b,f,lit){                    // f = その和音になってか
   if(!isTone(d,c)){tens=Math.min(1,tens+.34);if(!S.two&&!mash){far=++outs>2?far*.4:Math.min(1,far+.06+.05*Math.min(5,Math.abs(d-home)));for(const h of on.values())if(h.d===d)h.out=1;}return;}
   if(S.two){judgeTwo(d,b,f,lit,c);return;}
   const step=Math.abs(d-last),sweet=tens>.2&&step>0&&step<=2;
-  if(landed[b]||mash||b>BARS){if(sweet&&lit&&!mash){const way=far*rooted(b);open(.03,way);if(way>=.3){trips++;flash=Math.max(flash,way);}}if(!mash){far=outs=0;home=d;}tens*=.3;return;}
+  if(landed[b]||mash||b>BARS){if(sweet&&lit&&!mash){const way=far*rooted(b);open(.03,way);if(way>=.3){trips++;flash=Math.max(flash,way);if(landed[b]===1){landed[b]=2;paintForm();}}}if(!mash){far=outs=0;home=d;}tens*=.3;return;}
   const stay=b>0&&prog[b]===prog[b-1];      // 和音が続く小節には変わり目の合図が無いので、小節のどこで灯りに着いてもよい
   if(lit&&!stay&&f>=w&&taps[0]===1)slow[0]++;
-  const g=lit&&(f<w||stay||patient(0))?(sweet?2:1):.5;if(g===.5&&late[b])return;      // 灯りに着けば Home。ほかの和音の音は少しだけ温まり、まだ灯りへ帰れる
-  if(g===.5)late[b]=1;else landed[b]=g;const way=sweet&&g>=1?far*rooted(b):0;if(g>=1&&way>=.3)trips++;open(g===2?.16:g===1?.14:.04,way,dark(b)?1:undefined);far=outs=0;home=d;tens=0;flash=g===2?1.2+1.2*way:g;
+  const on1=lit&&(f<w||stay||patient(0)),way=on1&&sweet?far*rooted(b):0,g=on1?(way>=.3?2:1):.5;if(g===.5&&late[b])return;      // 灯りに着けば Home。ほかの和音の音は少しだけ温まり、まだ灯りへ帰れる
+  if(g===.5)late[b]=1;else landed[b]=g;if(g===2)trips++;open(g===2?.16:g===1?.14:.04,way,dark(b)?1:undefined);far=outs=0;home=d;tens=0;flash=g===2?1.2+1.2*way:g;
   if(g>=1){bloom(d,c,g);const two=[...on.values()].some(h=>h.d!==d&&isTone(h.d,c)&&pitch(h.d,c)===h.p);if(way>.5)voic(c).forEach((p,i)=>PK.sound('soft',p,{at:now()+i*45,vel:.16+.2*way,dur:1.8}));if(two){open(.06);PK.sound('soft',near(rm.R+c[0],rm.R-3),{vel:.3,dur:1.6});}}paintForm();}
 function judgeTwo(d,b,f,lit,c){tens*=.3;
   const s=1<<half(d),stay=b>0&&prog[b]===prog[b-1];if(both[b]&s||b>BARS||presses.length>6||!lit)return;
@@ -263,11 +263,11 @@ function park(){const p=pos(),b=bar(p),q=b*16;if(st!=='run'||b<4||b>=BARS){halt(
   halt();parked=o;alt=o.alt;build();landed=[...o.l];talk=[...o.k];demo=null;pick(b,null);if(!tgt.length)for(let d=4;d<13&&tgt.length<4;d++)if(isTone(d,prog[b]))tgt.push(d);tgtBar=-9;PK.hint(`The band is holding your place. Press a lit stone to go on from bar ${b+1}.`);paintForm();}
 function resume(){const o=parked,sv=S.va;start(o.alt);S.va=sv;va=S.va=o.va;({warm,chorus,chats,ev}=o);wlog=o.w;landed=o.l;talk=o.k;said=o.r;base=o.q;marks=[{n:base,at:now()}];if(along()){pal.i=pal.ev.findIndex(e=>e[0]>=base);if(pal.i<0)pal.i=pal.ev.length;}PK.hint('Right where you left off.');paintForm();}
 const count=()=>landed.slice(0,BARS).filter(x=>x>=1).length;
-function done(){letAll();tail=0;st='done';doneT=now();PK.listen(false);const h=count(),sw=landed.slice(0,BARS).filter(x=>x===2).length,bk=S.room+(S.two?'2':ear?'e':''),b=S.best[bk]||0,he=landed.filter((x,i)=>x>=1&&i<BARS&&(i>>3)%2===1).length;
+function done(){letAll();tail=0;st='done';doneT=now();PK.listen(false);const h=count(),sw=landed.slice(0,BARS).filter(x=>x===2).length,bk=S.room+(S.two?'2':ear?'e':''),b=S.best[bk]||0,fb=(S.far=S.far||{})[bk]||0,he=landed.filter((x,i)=>x>=1&&i<BARS&&(i>>3)%2===1).length;
   if(ev.length){if(along()){ev=fit(ev,600-Math.min(300,pal.ev.length));ev.push(...fit(pal.ev,600-ev.length));}      // 自分がたくさん弾いても、相手の音を半分 (300) までは残す
   ev.sort((a,b)=>a[0]-b[0]);S.take[S.room]={ev,w:wlog,l:landed.map((x,i)=>x||(talk[i]?.5:0)),r:said,two:S.two,v:va,a:alt};}
   hot=h>=16?{t:now(),w:warm,n:chorus,s:0,up:rise(landed)}:null;cold=h<16&&!along()?{t:now(),h}:null;const hm=chorus>1?`Chorus ${chorus}: home`:'Home';
-  peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>b)S.best[bk]=h;db.set(S);last=6;deal();const nw=opened()&&!S.told&&!S.two&&!pal&&!ear;if(nw){S.told=1;db.set(S);}PK.hint(along()?`${hm} in ${h} of ${BARS} bars, together. Listen to you both, or send it back.`:nw?`${hm} in ${h} of ${BARS} bars. By ear is open: half the song without lights.`:`${hm} in ${h} of ${BARS} bars${ear?`, ${he} of 16 by ear`:sw?`, ${sw} ${S.two?'together':'sweetly'}`:''}. ${chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${h>b&&b?'Your warmest yet.':peak?'':'Listen, or play again.'}${peak?(h>b&&b?' ':'')+'Touch the line to hear your best four.':''}`);paintForm();ui();}
+  peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>b)S.best[bk]=h;if(!S.two&&sw>fb)S.far[bk]=sw;db.set(S);last=6;deal();const nw=opened()&&!S.told&&!S.two&&!pal&&!ear;if(nw){S.told=1;db.set(S);}PK.hint(along()?`${hm} in ${h} of ${BARS} bars, together. Listen to you both, or send it back.`:nw?`${hm} in ${h} of ${BARS} bars. By ear is open: half the song without lights.`:`${hm} in ${h} of ${BARS} bars${ear?`, ${he} of 16 by ear`:sw?`, ${sw} ${S.two?'together':'the long way'}`:''}. ${chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${h>b&&b?'Your warmest yet. ':!S.two&&sw>fb&&fb?'Your farthest yet. ':''}${!S.two&&!ear&&!sw&&h>=24?'Next time, step off the lights and come back: the band opens wider.':peak?'Touch the line to hear your best four.':h>b&&b?'':'Listen, or play again.'}`);paintForm();ui();}
 // いちばん良かった4小節: 着いた小節 (Sweet・Together は2倍) と、その間の伴奏の温かさで選ぶ。弾き終わったあとに帯へ印を付け、触るとそこだけ鳴る
 let peak=null;
 function bestOf(t){let m=null;for(let b=0;b+4<=BARS;b++){let v=0,n=0;for(let i=b;i<b+4;i++){v+=(t.l[i]||0)+(t.w[i]||0);n+=t.l[i]>=1;}if(n>=3&&(!m||v>=m.v))m={v,b,t};}return m;}
