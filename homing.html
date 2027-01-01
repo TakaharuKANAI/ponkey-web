@@ -103,7 +103,7 @@ const win=()=>Math.max(5,900/ms());      // 和音が変わってから着いて
 // ゆっくり押す人を待つ: 1つの和音に1回だけ灯った石を押し、それが遅れた、が2回あったら、次の灯りに移るまで着いてよい (あちこち弾く人には効かない)。Duet は左右別
 let slow=[0,0],taps=[0,0],tapBar=-1,waited=0;const patient=i=>slow[i]>=2&&taps[i]===1;
 const tap=(b,i)=>{if(b!==tapBar){tapBar=b;taps=[0,0];}taps[i]++;};
-const ahead=()=>Math.min(6,Math.max(4,650/ms()));
+const ahead=()=>brk&&hush0(brk-1)&&bar(pos())===brk-1?8:Math.min(6,Math.max(4,650/ms()));      // ブレイクの最後の小節だけは半分で帰り先が灯る。灯りに反応するだけでは早すぎて、自分で数えないと決まらない
 const view=p=>bar(p+ahead());
 // Duet: 下2段 (段0-7) が低い声、上2段が高い声。それぞれに2つずつ灯る (押さえている人は残り1つ。浮く鍵は合わせて4本まで)
 const half=d=>d>>3,lastH=[4,11];
@@ -175,6 +175,13 @@ let talk=[],said=[],chats=0;
 //   灯りに着くだけでは HOUSE まで (太鼓まで)。全部の楽器は、遠くへ行って帰った人のもの。暗い間 (By ear) は、着くだけで開く
 const HOUSE=.58;let far=0,farT=0,buzz=0,home=6,trips=0,hinted=0,outs=0;      // outs = 帰らずに外れた音を続けて弾いた数。3つ続けば迷子で、遠出には数えない (でたらめに弾いても開かないように)
 const open=(g,w=0,cap=HOUSE+(1-HOUSE)*Math.min(1,w/.7))=>{warm=Math.max(warm,Math.min(cap,warm+g+.3*w));};
+// ブレイク: 伴奏が温まりきった人には、8小節の区切りの手前でバンドが黙る。一人で拍を数え、変わり目ちょうど (EARLY 早い〜HIT 遅いミリ秒。灯りを見てすぐ押すだけでは早すぎる) に灯りへ着くと、その8小節はもう一段厚くなる (shout)。外しても罰は無く、バンドはふつうに戻る
+//   黙った小節は温かさ 0、決まった小節は 1 として記録する (リンクの形は同じ。ふつうに弾いて 0 の次が 1 になることは無い)。S.brk = 決めた数 (外すと減る)。3つで、黙るのが2小節になる
+const HIT=170,EARLY=110,shout=(b,W)=>{const q=b&24;return(q===8||q===24)&&W[q-1]===0&&W[q]===1;};let brk=0,brkN=1,nails=0,won=0;      // won = 決まった小節。少し早く着いた時も、変わり目までは黙ったまま
+const hush0=b=>{const q=brk||won;return st==='run'&&q>0&&b<q&&b>=q-brkN;};
+function arm(b){const n=(S.brk||0)>=3?2:1;if((b!==7-n&&b!==23-n)||S.two||ear||along()||lost!==null||demo||trail2||warm<.85||trips<2)return;brkN=n;won=0;brk=b+1+n;
+  PK.hint(n>1?'Two bars alone this time. Bring the band back on the change.':'The band drops out next. Count on, and land right on the change to bring them back.');told=b;}
+function nail(f){const e=f*ms();if(!brk||e>HIT||e<-EARLY)return;won=brk;wlog[brk]=1;warm=1;nails++;S.brk=Math.min(6,(S.brk||0)+1);flash=2.4;const c=prog[brk];voic(c).forEach((x,i)=>PK.sound('soft',x+12,{at:now()+i*30,vel:.3,dur:2}));PK.sound('open',0,{vel:.4});PK.hint('Right on the change. The band is all yours.');told=brk;brk=0;}
 // 出かけられるのは家にいた人だけ: 直前の3小節に着いていた割合 (の2乗) を掛ける
 const rooted=b=>{let n=0;for(let i=1;i<4;i++)n+=b-i<0||landed[b-i]>=1;return n*n/9;};
 // 外れた音にも2種類ある: 和音の音の半音上 = きつい (全体の3割ほど)、ほか = 柔らかい。きつい音は細かくざらつく震えで、遠出も半分しかたまらない。指で濁りを感じ分けられるように
@@ -192,7 +199,7 @@ function judge(d,b,f,lit){                    // f = その和音になってか
   const stay=b>0&&prog[b]===prog[b-1];      // 和音が続く小節には変わり目の合図が無いので、小節のどこで灯りに着いてもよい
   if(lit&&!stay&&f>=w&&taps[0]===1)slow[0]++;
   const on1=lit&&(f<w||stay||patient(0)),way=on1&&sweet?far*rooted(b):0,g=on1?(way>=.3?2:1):.5;if(g===.5&&late[b])return;      // 灯りに着けば Home。ほかの和音の音は少しだけ温まり、まだ灯りへ帰れる
-  if(g===.5)late[b]=1;else landed[b]=g;if(g===2)trips++;open(g===2?.16:g===1?.14:.04,way,dark(b)?1:undefined);far=outs=0;home=d;tens=0;flash=g===2?1.2+1.2*way:g;
+  if(g===.5)late[b]=1;else landed[b]=g;if(g>=1&&b===brk)nail(f);if(g===2)trips++;open(g===2?.16:g===1?.14:.04,way,dark(b)?1:undefined);far=outs=0;home=d;tens=0;flash=g===2?1.2+1.2*way:g;
   if(g>=1){bloom(d,c,g);const two=[...on.values()].some(h=>h.d!==d&&isTone(h.d,c)&&pitch(h.d,c)===h.p);if(way>.5)voic(c).forEach((p,i)=>PK.sound('soft',p,{at:now()+i*45,vel:.16+.2*way,dur:1.8}));if(two){open(.06);PK.sound('soft',near(rm.R+c[0],rm.R-3),{vel:.3,dur:1.6});}}paintForm();}
 function judgeTwo(d,b,f,lit,c){tens*=.3;
   const s=1<<half(d),stay=b>0&&prog[b]===prog[b-1];if(both[b]&s||b>BARS||presses.length>6||!lit)return;
@@ -227,6 +234,9 @@ function band(n,at,w){const v1=va&1,v2=va&2,v4=va&4;
     if(s===14)voic(nx).slice(1).forEach(p=>P('soft',p,.22,{dur:sp*2/1000}));                            // 次の和音を先に
     if(s===6||s===11&&rm.feel!=='blues')P('bass',bn(c)+12,.3);if(s%8===6)P('open',0,.2);
     if(b%2&&s>=8&&s<14)P('pluck',vo[s&3]+12,.1+.02*(s-8));}                                             // 2小節ごとに駆け上がる
+  if(w>.5&&shout(b,play?play.w:wlog)&&n-(b&24)*16>=4){      // ブレイクを決めた8小節: 和音が上で短く合いの手を入れ、低音が1オクターブ上でも弾む
+    if(s===4||s===10)vo.slice(1).forEach((p,i)=>PK.sound('soft',p+12,{at:x+i*8,vel:.2,dur:sp*(rm.feel==='slow'?4:2)/1000}));
+    if(s===8)P('bass',bn(c)+12,.34);if(s===14&&b%2)voic(nx).slice(2).forEach(p=>P('glass',p+12,.16));}
   if(rm.feel==='lofi'){
     if(s===0)vo.forEach((p,i)=>PK.sound('soft',p,{at:x+i*14,vel:.34+.1*w,dur:sp*13/1000}));
     if(w>.16&&(s===0||s===10))P('bass',s?fifth(c):bn(c),s?.42:.6);if(w>.16&&s===14&&b%2)P('bass',bn(nx)-1,.34);
@@ -263,8 +273,8 @@ const clk=PK.clock(ms,(n,at)=>{
   marks.push({n,at});if(marks.length>200)marks.splice(0,80);
   if(play){if(n%16===0&&n>>4<play.w.length)play.cur=play.w[n>>4];for(;play.i<play.ev.length&&play.ev[play.i][0]<n+1;play.i++)replay(play.ev[play.i],n,at);
     for(;play.j<play.r.length&&play.r[play.j][0]<n+1;play.j++){const [q,d]=play.r[play.j],t=at+(q-n)*ms(),x=pitch(d,prog[bar(q)]);PK.note(PK.keyOf(d),'glass',x+12,{at:t,vel:.5,color:[255,250,235]});PK.sound('mallet',x,{at:t,vel:.3});}}
-  else{if(n%16===0&&n>>4<=BARS)wlog[n>>4]=+warm.toFixed(2);if(along())for(;pal.i<pal.ev.length&&pal.ev[pal.i][0]<n+1;pal.i++)replay(pal.ev[pal.i],n,at);}
-  band(n,at,play?play.cur:warm);
+  else{if(n%16===0&&n>>4<=BARS){const q=n>>4;wlog[q]=hush0(q)?0:q===won&&q?1:+(wlog[q-1]===0&&q%16===8?Math.min(.93,warm):warm).toFixed(2);}if(along())for(;pal.i<pal.ev.length&&pal.ev[pal.i][0]<n+1;pal.i++)replay(pal.ev[pal.i],n,at);}
+  band(n,at,play?play.cur:hush0(n>>4)?0:warm);
   if(n>=BARS*16+14){clk.stop();const id=sess,end=Math.max(0,at-now())+400;
     if(play){let z=end;for(;play.i<play.ev.length;play.i++)replay(play.ev[play.i],n,at);for(const e of play.ev)if(e[0]+e[2]>n-8)z=Math.max(z,at-now()+(e[0]+e[2]-n)*ms()+300);setTimeout(()=>{if(id===sess)finish();},Math.min(z,8000));return;}
     if(along())for(;pal.i<pal.ev.length;pal.i++)replay(pal.ev[pal.i],n,at);tail=at;const wait=()=>{if(id!==sess)return;if(on.size&&now()-tail<4000)setTimeout(wait,60);else done();};setTimeout(wait,end);}
@@ -284,7 +294,7 @@ function start(al){base=0;parked=null;const again=warmStill()?hot:null;hot=cold=
 function halt(){hot=null;parked=null;sess++;clk.stop();letAll();PK.cut();V.clear();play=null;st='idle';last=6;deal();PK.listen(false);PK.hint(hi());paintForm();ui();}
 // 弾いている途中で画面が隠れたら (電話・通知・別のタブ)、その小節の頭で待つ。戻って石を押すと続きから始まり、ソロも着いた小節も残る。10分で手放す
 function park(){const p=pos(),b=bar(p),q=b*16;if(st!=='run'||b<4||b>=BARS){halt();return;}
-  for(const k of [...on.keys()])up(0,k);const o={b,q,t:now(),warm:wlog[b]??warm,alt,va,chorus,chats,ev:ev.filter(e=>e[0]<q).map(e=>[e[0],e[1],Math.max(.5,Math.min(e[2],q-e[0])),e[3]]),w:wlog.slice(0,b),l:landed.map((v,i)=>i<b?v:0),k:talk.slice(0,b),r:said.filter(e=>e[0]<q)};
+  for(const k of [...on.keys()])up(0,k);const o={b,q,t:now(),warm:wlog[b]||warm,alt,va,chorus,chats,ev:ev.filter(e=>e[0]<q).map(e=>[e[0],e[1],Math.max(.5,Math.min(e[2],q-e[0])),e[3]]),w:wlog.slice(0,b),l:landed.map((v,i)=>i<b?v:0),k:talk.slice(0,b),r:said.filter(e=>e[0]<q)};
   halt();parked=o;alt=o.alt;build();landed=[...o.l];talk=[...o.k];demo=null;pick(b,null);if(!tgt.length)for(let d=4;d<13&&tgt.length<4;d++)if(isTone(d,prog[b]))tgt.push(d);tgtBar=-9;PK.hint(`The band is holding your place. Press a lit stone to go on from bar ${b+1}.`);paintForm();}
 function resume(){const o=parked,sv=S.va;start(o.alt);S.va=sv;va=S.va=o.va;({warm,chorus,chats,ev}=o);wlog=o.w;landed=o.l;talk=o.k;said=o.r;base=o.q;marks=[{n:base,at:now()}];if(along()){pal.i=pal.ev.findIndex(e=>e[0]>=base);if(pal.i<0)pal.i=pal.ev.length;}PK.hint('Right where you left off.');paintForm();}
 const count=()=>landed.slice(0,BARS).filter(x=>x>=1).length;
@@ -292,10 +302,10 @@ function done(){letAll();tail=0;st='done';doneT=now();PK.listen(false);const h=c
   if(ev.length){if(along()){ev=fit(ev,600-Math.min(300,pal.ev.length));ev.push(...fit(pal.ev,600-ev.length));}      // 自分がたくさん弾いても、相手の音を半分 (300) までは残す
   ev.sort((a,b)=>a[0]-b[0]);said.sort((a,b)=>a[0]-b[0]);S.take[S.room]={ev,w:wlog,l:landed.map((x,i)=>x||(talk[i]?.5:0)),r:said,two:S.two,v:va,a:alt};}
   hot=h>=16?{t:now(),w:warm,n:chorus,s:0,up:rise(landed)}:null;cold=h<16&&!along()?{t:now(),h}:null;const hm=chorus>1?`Chorus ${chorus}: home`:'Home';
-  peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>b)S.best[bk]=h;if(!along()&&h>0)(S.form=S.form||{})[S.room]=(alt+1)%4;been.add(S.room);if(!S.two&&sw>fb)S.far[bk]=sw;db.set(S);last=6;deal();const nw=opened()&&!S.told&&!S.two&&!pal&&!ear;if(nw){S.told=1;db.set(S);}PK.hint(along()?`${hm} in ${h} of ${BARS} bars, together. Listen to you both, or send it back.`:nw?`${hm} in ${h} of ${BARS} bars. By ear is open: half the song without lights.`:`${hm} in ${h} of ${BARS} bars${ear?`, ${he} of 16 by ear`:sw?`, ${sw} ${S.two?'together':'the long way'}`:''}. ${chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${h>b&&b?'Your warmest yet. ':!S.two&&sw>fb&&fb?'Your farthest yet. ':''}${!S.two&&!ear&&!sw&&h>=24?'Next time, step off the lights and come back: the band opens wider.':peak?'Touch the line to hear your best four.':h>b&&b?'':'Listen, or play again.'}`);paintForm();ui();}
+  peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>b)S.best[bk]=h;if(!along()&&h>0)(S.form=S.form||{})[S.room]=(alt+1)%4;been.add(S.room);if(!S.two&&sw>fb)S.far[bk]=sw;db.set(S);last=6;deal();const nw=opened()&&!S.told&&!S.two&&!pal&&!ear;if(nw){S.told=1;db.set(S);}PK.hint(along()?`${hm} in ${h} of ${BARS} bars, together. Listen to you both, or send it back.`:nw?`${hm} in ${h} of ${BARS} bars. By ear is open: half the song without lights.`:`${hm} in ${h} of ${BARS} bars${ear?`, ${he} of 16 by ear`:sw&&!nails?`, ${sw} ${S.two?'together':'the long way'}`:''}. ${nails?`You brought the band back${nails>1?' twice':''}. `:chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${nails?'':h>b&&b?'Your warmest yet. ':!S.two&&sw>fb&&fb?'Your farthest yet. ':''}${!S.two&&!ear&&!sw&&h>=24?'Next time, step off the lights and come back: the band opens wider.':peak?'Touch the line to hear your best four.':h>b&&b?'':'Listen, or play again.'}`);paintForm();ui();}
 // いちばん良かった4小節: 着いた小節 (Sweet・Together は2倍) と、その間の伴奏の温かさで選ぶ。弾き終わったあとに帯へ印を付け、触るとそこだけ鳴る
 let peak=null;
-function bestOf(t){let m=null;for(let b=0;b+4<=BARS;b++){let v=0,n=0;for(let i=b;i<b+4;i++){v+=(t.l[i]||0)+(t.w[i]||0);n+=t.l[i]>=1;}if(n>=3&&(!m||v>=m.v))m={v,b,t};}return m;}
+function bestOf(t){let m=null;for(let b=0;b+4<=BARS;b++){let v=0,n=0;for(let i=b;i<b+4;i++){v+=(t.l[i]||0)+(t.w[i]||0)+(i%16===8&&shout(i,t.w)?3:0);n+=t.l[i]>=1;}if(n>=3&&(!m||v>=m.v))m={v,b,t};}return m;}
 function best(){if(peak&&st==='done'){PK.audio();listen(peak.t,peak.b);}}
 function listen(t=guest||S.take[S.room],from=-1){if(!t)return;const keep=peak,sv=S.va;start(+t.a||0);S.va=sv;ear=false;st='play';play={ev:t.ev,w:t.w,l:t.l||[],r:t.r||[],two:!!t.two,v:va=t.v||0,off:0,end:BARS*16,t,i:0,j:0,cur:t.w[0]||0};if(from>=0){peak=keep;play.off=from*16;play.end=play.off+64;marks=[{n:play.off,at:now()}];play.i=play.ev.findIndex(e=>e[0]>=play.off);if(play.i<0)play.i=play.ev.length;play.j=play.r.findIndex(e=>e[0]>=play.off);if(play.j<0)play.j=play.r.length;play.cur=t.w[from]||0;play.l.forEach((v,i)=>{landed[i]=v;});}
   PK.hint(from>=0?'Your best four bars. Touch any stone to stop.':t===guest?'A solo, sent to you. Touch any stone to stop.':'Your solo, played back. Touch any stone to stop.');ui();paintForm();}
@@ -328,7 +338,7 @@ function arrive(){const k=location.hash.slice(1),g=dec(k);if(!g){if(/^A[Qg]/.tes
   halt();pal=null;guest=g.t;S.room=g.room;deal();landed.fill(0);talk=[];paintForm();ink();paintRoom(g.room);PK.hint(hi());ui();}
 let lastBar=-1;
 // 案内: 一度に1つだけ。2小節つづけて着けない時に、弾き方に合った一言を出す。うまくいったら次のこと (間をあけると鐘が返す) を教える。最後まで弾いたことのある人には、つまずいた時だけ
-let had=false,lost=null,miss=0,homes=0,told=-9,step=0,trail=[],lastP=0,tells=0,shown=0,demo=null;const calm=()=>{lost=null;had=PK.live();slow=[0,0];tapBar=-1;waited=0;miss=homes=step=tells=shown=0;far=trips=hinted=outs=roamed=tour=0;trail2=null;path=null;calls=false;home=6;demo=null;told=-9;trail=[];lastP=0;};
+let had=false,lost=null,miss=0,homes=0,told=-9,step=0,trail=[],lastP=0,tells=0,shown=0,demo=null;const calm=()=>{lost=null;had=PK.live();slow=[0,0];tapBar=-1;waited=0;miss=homes=step=tells=shown=0;far=trips=hinted=outs=roamed=tour=brk=nails=won=0;trail2=null;path=null;calls=false;home=6;demo=null;told=-9;trail=[];lastP=0;};
 function coach(b,p){if(lost!==null)return;const was=b-1;if(was<0||b>=BARS)return;if(nest()){coachNest(b);return;}const novice=!(S.best[S.room+(S.two?'2':'')]>=12);
   if(landed[was]>=1){miss=0;if(++homes>1)tells=0;}else if(!talk[was]){miss++;homes=0;}
   const say=t=>{PK.hint(t);told=b;};
@@ -373,13 +383,13 @@ function tick(){                              // 50ms ごと: 変わり目を見
     if(lastBar>=0){warm=Math.max(0,warm-(nest()&&landed[lastBar]===1&&warm>HOUSE?.16:landed[lastBar]?.06:talk[lastBar]?.02:.12));
       for(const h of on.values()){if(h.b===b)continue;const c=prog[b];if(isTone(h.d,c)&&pitch(h.d,c)===h.p){if(prog[b]===prog[lastBar]&&landed[lastBar]>=1&&!landed[b]&&b-h.b0<2){landed[b]=1;open(.08);}
         else if(!late[b]&&b-h.b0<3){late[b]=1;open(.05);flash=.5;}h.b=b;}else tens=Math.min(1,tens+.5);}}
-    lastBar=b;paintForm();coach(b,p);}
+    lastBar=b;paintForm();if(brk&&b>brk){brk=0;S.brk=Math.max(0,(S.brk||0)-1);PK.hint('The band came back by itself. Next time, land right as the chord turns.');told=b;}else if(!brk)arm(b);if(!brk&&told!==b)coach(b,p);}
   if(demo&&st==='run')show(p);if(trail2)guide(p);
   roam();tens*=.985;
   if(ans)sayReply(p);else if(!on.size&&phr.length>=3&&p-quiet>=5&&!along())reply(p);
-  if(f>16-ahead()&&b<BARS)for(const h of on.values())if(!keeps(h,b+1))PK.shiver(140,62);
+  if(f>16-Math.min(6,ahead())&&b<BARS)for(const h of on.values())if(!keeps(h,b+1))PK.shiver(140,62);
 }
-const glow=()=>{if(st!=='run'&&st!=='play')return 0;const p=pos();return !aloft(p)?0:still.matches?.05:.11*Math.exp(-(p%4)*.9);};      // 高まりの間、灯っていない鍵も拍に合わせて淡く光る (灯り .42 とは見分けがつく暗さ)
+const glow=()=>{if(st!=='run'&&st!=='play')return 0;const p=pos();if(hush0(bar(p))&&!S.brk)return .11*Math.exp(-(p%4)*.9);return !aloft(p)?0:still.matches?.05:.11*Math.exp(-(p%4)*.9);};      // 高まりの間、灯っていない鍵も拍に合わせて淡く光る (灯り .42 とは見分けがつく暗さ)
 const keeps=(h,b)=>{const c=prog[Math.min(b,BARS)];return isTone(h.d,c)&&pitch(h.d,c)===h.p;};
 setInterval(tick,50);
 addEventListener('resize',()=>paintForm());
@@ -459,7 +469,7 @@ vec3 paint(vec2 uv,vec2 p){
  return col;
 }`,(dt,t,nw)=>{
   const p=st==='run'||st==='play'?pos():0,b=bar(p),f=p-(b<<4);beat=st==='run'||st==='play'?Math.exp(-(p%4)*.9):.5+.5*Math.sin(t*1.6);
-  if(still.matches)beat=.5;flash*=Math.exp(-dt/.35);wv=PK.ease(wv,st==='idle'?.35:warm,dt,.5);
+  if(still.matches)beat=.5;flash*=Math.exp(-dt/.35);wv=PK.ease(wv,st==='idle'?.35:hush0(b)?.1:warm,dt,hush0(b)?.15:.5);
   hv=PK.ease(hv,aloft(p)?1:0,dt,.7);PK.g[0]=wv+hv*(.22+.12*beat);PK.g[1]=beat;PK.g[2]=PK.ease(PK.g[2],tens,dt,.15);PK.g[3]=Math.max(still.matches?flash*.4:flash,hv*(.35+.5*beat));
   const left=st==='run'?1-((p+ahead())%16)/16:0;
   for(let k=0;k<16;k++){const d=PK.degOf(k);let h=0,s=0;for(const q of on.values())if(q.k===k){h=1;if(!keeps(q,bar(p+ahead()*.9))&&q.b<=b)s=1;}for(const q of ghost)if(q.k===k)h=1;
