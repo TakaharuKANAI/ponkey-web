@@ -65,21 +65,24 @@ const TIM={reed:{w:['triangle','sawtooth'],m:.22,f:3.2,a:.03,v:5.1},flute:{w:['s
 let slide=0;const before=[null,null,null];        // before = 声ごとの前の音 {at, d, p, end (押している間は Infinity)}
 const r8=x=>Math.round((+x.toFixed(2))*8)/8,lenOf=x=>Math.round((+Math.max(.5,x).toFixed(2))*4)/4;      // 記録・リンクと同じ丸め (境目の音が反対側へ落ちないように)
 function shape(a,at,d,p){if(!a||at-a.end>5)return{v:.7,from:0};const g=at-a.at,v=(g<1.6?.62:g<3.2?.72:.84)+(d-a.d>=3?.07:0);return{v,from:at-a.end<.25&&p!==a.p&&Math.abs(p-a.p)<=5?a.p:0};}
-function sing(d,p,at,o){at=r8(at);const i=o.pal?2:(play?play.two:S.two)?half(d):0,x=shape(before[i],at,d,p);before[i]={at,d,p,end:at+lenOf(o.len)};slide=x.from;PK.sound(o.pal?'pal':voice(d),p,{...o.s,vel:x.v});slide=0;}
+function sing(d,p,at,o){at=r8(at);const i=o.pal?2:(play?play.two:S.two)?half(d):0,x=shape(before[i],at,d,p);before[i]={at,d,p,end:at+lenOf(o.len)};slide=x.from;PK.sound(o.pal?'pal':voice(d),p,{...o.s,vel:x.v*(at>=384&&rise()?1.28:1)});slide=0;}
 // Along: 贈られたソロ (pal) に重ねて弾く。相手の音は少し小さく、別の音色で。e[4] = 1 が相手の音
 // 何人も重ねてリンクの上限 (600音) を越える時は、相手の短い音から抜く。うしろが切れるより形が残る
 const fit=(a,n)=>{if(a.length<=n)return a;const d=new Set([...a].sort((x,y)=>x[2]-y[2]).slice(0,a.length-Math.max(0,n)));return a.filter(e=>!d.has(e));};
 let pal=null;const along=()=>!!pal&&pal.on&&!S.two;
+// 最後の高まりでは伴奏が増えるので、ソロの声も約2dB上げて埋もれないようにする (sing の 1.28。384 = 25小節目の頭)
 const voice=d=>(play?play.two:S.two)&&d<8?'low':'lead';
 PK.TONES.low=(c,t,p,d,v,o)=>PK.TONES.lead(c,t,p,d,v*1.05,o,TIM[rm.lead==='cello'?'reed':'cello']);
 PK.TONES.pal=(c,t,p,d,v,o)=>PK.TONES.lead(c,t,p,d,v*.72,o,TIM[rm.lead==='cello'?'reed':'cello']);
-PK.TONES.lead=function(c,t,p,d,v,o,q=TIM[rm.lead]){const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),lp=c.createBiquadFilter(),vb=c.createOscillator(),vg=c.createGain(),open=d>=9;
+// 手のひらで何鍵も押すと音が割れるので、もう鳴っている自分の音が多いほど、あとの音を控えめにする (聴き直しでも同じになるよう、ここで数える)
+let ringing=[];const crowd=(c,t)=>{ringing=ringing.filter(r=>r.c===c&&r.e>t-1);return [1,.88,.5,.34,.25][ringing.filter(r=>r.s<=t+.002&&r.e>t+.002).length]||.2;};
+PK.TONES.lead=function(c,t,p,d,v,o,q=TIM[rm.lead]){v*=crowd(c,t);const me={c,s:t,e:t+12};ringing.push(me);const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),lp=c.createBiquadFilter(),vb=c.createOscillator(),vg=c.createGain(),open=d>=9;
   const s0=slide&&440*Math.pow(2,(slide-69)/12);lp.type='lowpass';lp.Q.value=.5;lp.frequency.setValueAtTime(f*q.f*.6,t);lp.frequency.linearRampToValueAtTime(Math.min(9000,f*q.f*(.62+.5*v)),t+.12);lp.frequency.setTargetAtTime(Math.min(9000,f*q.f*1.15),t+.7,.6);
   g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.48*v,t+q.a);g.gain.setTargetAtTime(.35*v,t+q.a,.25);if(d>.9)g.gain.setTargetAtTime(.35*Math.min(.92,v+.14),t+.9,.5);      // 長く押すと、ゆっくりふくらむ
  
   vb.frequency.value=q.v;vg.gain.setValueAtTime(0,t);vg.gain.setValueAtTime(0,t+.28);vg.gain.linearRampToValueAtTime(f*.006,t+.8);vb.connect(vg);
   const os=q.w.map((w,i)=>{const s=c.createOscillator(),sg=c.createGain();s.type=w;{const k=i?1.002:1;if(s0){s.frequency.setValueAtTime(s0*k,t);s.frequency.exponentialRampToValueAtTime(f*k,t+.055);}else s.frequency.value=f*k;}vg.connect(s.frequency);sg.gain.value=i?q.m:q.b||.75;s.connect(sg);sg.connect(lp);s.start(t);return s;});vb.start(t);lp.connect(g);o(g,.5);
-  const end=x=>{x=Math.max(x,t+q.a+.02);g.gain.cancelScheduledValues(x);g.gain.setTargetAtTime(.0001,x,.07);for(const s of [...os,vb])s.stop(x+.6);};
+  const end=x=>{x=Math.max(x,t+q.a+.02);me.e=x;g.gain.cancelScheduledValues(x);g.gain.setTargetAtTime(.0001,x,.07);for(const s of [...os,vb])s.stop(x+.6);};
   if(!open){end(t+d);return;}
   const safe=t+12;for(const s of [...os,vb])s.stop(safe);
   const fin=()=>{try{end(Math.max(c.currentTime,t+ms()/2000));}catch(_){}};      // 短く叩いても、鳴り始めを最後まで鳴らしてから消す (聴き直しと同じ、最短 0.5 歩)。**いまの音量を読んで当てはめない**: 鳴る前に読むと 1 で、大きな雑音になる
