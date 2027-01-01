@@ -1,0 +1,8 @@
+// 押すタイミングを変わり目からずらした時に、帰れた数・2人で着いた数。部屋 solo|ear|duet|nest 種。押す人はいつも次の和音の音を選ぶ (灯りが移っていれば灯った石、まだなら近い和音の音)。±25ms ゆれる
+const F=require('./rev8/fake2.js');const [,,room,mode,sd='1']=process.argv;let r=+sd*7919+11;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;const two=mode==='duet'||mode==='nest',ear=mode==='ear';const out=[];
+for(const off of (process.env.OFF||"-500,-350,-250,-150,-80,0,100,250,400,600,800").split(",").map(Number)){const H=F('homing',{seed:+sd,ls:{ponkey_homing_v01:JSON.stringify({room,two,nest:mode==='nest',ear,told:1,n:ear?9:3,best:{[room]:30}})}});H.run(.5);H.touch();H.run(.3);
+ const h=[null,null],L=[4,11];const pr=(s,d)=>{if(h[s]!=null)H.dev('keyup',{key:h[s]});h[s]=H.e(`PK.keyOf(${d})`);H.dev('keydown',{key:h[s]});L[s]=d;};pr(H.e('tgt[0]')>>3&&two?1:0,H.e('tgt[0]'));const done=new Set();const jit=Array.from({length:80},()=>rnd()*50-25);
+ H.run(200,()=>{if(H.e('st')!=='run')return false;const p=H.e('pos()'),ms=H.e('ms()');for(const s of two?[0,1]:[0])for(const b of [Math.floor(p/16),Math.floor(p/16)+1]){if(b<1||b>31||done.has(b*2+s))continue;if((p-b*16)*ms<off+(s?+(process.env.GAP||0):0)+jit[b*2+s])continue;done.add(b*2+s);
+   const lit=H.e(`tgtBar===${b}?tgt.slice():[]`).filter(d=>!two||d>>3===s),tone=H.e(`[...Array(16).keys()].filter(d=>isTone(d,prog[${b}]))`).filter(d=>!two||d>>3===s),pick=(lit.length?lit:tone).sort((x,y)=>Math.abs(x-L[s])-Math.abs(y-L[s]))[0];if(pick!==undefined)pr(s,pick);}});
+ const o=H.e('({h:count(),t:both.slice(0,32).filter(x=>x===3).length})');out.push(`${off}:${o.h}${two?'/'+o.t:''}`);if(H.errs.length)out.push('err '+H.errs[0]);}
+console.log(room,mode,out.join('  '));

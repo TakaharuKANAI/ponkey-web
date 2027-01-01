@@ -1,0 +1,7 @@
+// 鍵の光: 高まりの間の、灯っていない鍵の明るさ最大 / 灯った鍵の明るさ最小 / 1秒に送る光の回数 (高まる前・高まり中) / 帯の枠
+const F=require('./rev8/fake.js');const room=process.argv[2],H=F('homing',{seed:4,ls:{ponkey_homing_v01:JSON.stringify({room,best:{[room]:30}})}});H.run(.3);H.touch();H.run(.3);
+let x=77,h=null,n=0;const R=m=>(x=(x*1103515245+12345)&0x7fffffff)%9973%m,mx=c=>Math.max(...c);let un=[[],[]],li=[[],[]],key='',since=0,fr=[0,0],T=[0,0],prev='',last=H.now,cls=new Set();
+H.run(150,()=>{const s=H.e('st');if(s==='done')return false;(()=>{if(H.now<n)return;if(h!=null)H.dev('keyup',{key:h});const u=H.e('tgt.map(d=>PK.keyOf(d))');h=u.length?u[R(u.length)]:R(16);H.dev('keydown',{key:h});n=H.now+400+R(700);})();const b=H.e('bar(pos())'),z=b>=24?1:b>=12&&b<22?0:-1,dt=H.now-last;last=H.now;if(s==='run'&&z>=0){T[z]+=dt;const f=(H.led||[]).join();if(f!==prev){fr[z]++;prev=f;}
+  const kk=H.e("tgt.join()+'|'+[...on.values()].map(q=>q.k).join()");if(kk!==key){key=kk;since=H.now;}if(H.now-since<200)return;const t=H.e('tgt.map(d=>PK.keyOf(d))'),o=H.e('[...on.values()].map(q=>q.k)');for(let k=0;k<16;k++){const v=mx(H.e(`PK._A?0:0`)||[0]),c=mx(H.led?H.led[k]:[0]);if(H.e(`PK.env[${k}]`)>.12)continue;if(t.includes(k)&&!o.includes(k))li[z].push(c);else if(!o.includes(k)&&!t.includes(k))un[z].push(c);}}
+});
+console.log(room,'灯っていない鍵の最大',un.map(a=>Math.max(...a)).join(' → '),'| 灯った鍵の最小 (移って0.2秒後から)',li.map(a=>Math.min(...a)).join(' → '),'| 光の送信/秒',fr.map((f,i)=>(f/T[i]*1000).toFixed(1)).join(' → '),'| err',H.errs.length);

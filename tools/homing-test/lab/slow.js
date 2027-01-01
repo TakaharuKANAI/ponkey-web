@@ -1,0 +1,7 @@
+// 反応の遅い人: 灯りが移ってから rt ミリ秒 (±20%) で灯った石を押す。着いた小節・高まり・外れ方
+const F=require('./rev8/fake.js');const room=process.argv[2],rt=+process.argv[3],two=process.argv[4]==='2',N=6;let tot=0,up=0,bad=0,sw=0;const hints={};
+for(let seed=1;seed<=N;seed++){let x=seed*977+rt;const R=()=>{x=(x*1103515245+12345)&0x7fffffff;return x/0x80000000;};const H=F('homing',{seed,ls:{ponkey_homing_v01:JSON.stringify({room,two,best:{}})}});H.run(.5);H.touch();H.run(.3);let h=null,seen=null,due=0,last='';
+ H.run(150,()=>{const s=H.e('st');if(s==='done')return false;const tb=H.e('tgtBar');if(tb!==seen){seen=tb;due=H.now+rt*(.8+.4*R());}const t=H.hint();if(t&&t!==last){last=t;hints[t.slice(0,46)]=(hints[t.slice(0,46)]||0)+1;}
+  if(due&&H.now>=due){due=0;if(two){for(const i of [0,1]){const u=H.e('tgt.filter(d=>half(d)==='+i+').map(d=>PK.keyOf(d))');if(!u.length)continue;h=h||[];if(h[i]!=null)H.dev('keyup',{key:h[i]});h[i]=u[Math.floor(R()*u.length)];H.dev('keydown',{key:h[i]});}return;}const u=H.e('tgt.map(d=>PK.keyOf(d))');if(!u.length)return;if(h!=null)H.dev('keyup',{key:h});h=u[Math.floor(R()*u.length)];H.dev('keydown',{key:h});}});
+ const l=H.e('landed.slice(0,32)');tot+=l.filter(v=>v>=1).length;up+=H.e('rise()')?1:0;bad+=H.errs.length;}
+console.log(room,two?'2人':'1人',rt+'ms','着いた',(tot/N).toFixed(1),'高まり',up+'/'+N,'err',bad,'|',Object.entries(hints).sort((a,b)=>b[1]-a[1]).slice(0,5).map(e=>e[1]+'× '+e[0]).join(' / '));

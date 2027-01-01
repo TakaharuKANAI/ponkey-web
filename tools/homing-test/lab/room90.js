@@ -1,0 +1,7 @@
+// まだ弾いていない部屋への誘い。弾いた部屋(,区切り) 腕(上|下) 遊び方 いままでの曲数 期待する部屋名(-=誘わない)
+const F=require('./rev8/fake2.js');const [,,done,sk,mode,n,want]=process.argv;const D=done.split(','),room=D[0];let r=777;const rnd=()=>(r=(r*16807)%2147483647)/2147483647;
+const two=mode==='duet'||mode==='nest',sf=mode==='nest'?'n':two?'2':mode==='ear'?'e':'',best={};for(const q of D)best[q+sf]=32;
+const H=F('homing',{seed:3,ls:{ponkey_homing_v01:JSON.stringify({room,two,nest:mode==='nest',ear:mode==='ear',n:+n,told:1,best,seen:{bass:2,bell:2,best:2,eq:2,eyes:2,out:2,pair:2,pairn:2,rise:2,roam:2,tip:2,wander:2,way:2,wd:2,yes:2}})}});H.run(.5);H.touch();H.run(.3);
+const h=[null,null],last=[4,11],done2=new Set();const pr=(s,d)=>{if(h[s]!=null)H.dev('keyup',{key:h[s]});h[s]=H.e(`PK.keyOf(${d})`);H.dev('keydown',{key:h[s]});last[s]=d;};{const d=H.e('tgt[0]');pr(two&&d>7?1:0,d);}
+H.run(220,()=>{if(H.e('st')!=='run')return false;const p=H.e('pos()'),b=Math.floor(p/16);if(b<0||b>31||(p-b*16)*H.e('ms()')<150)return;for(const s of two?[0,1]:[0]){const k=b+'_'+s;if(done2.has(k))continue;const c=H.e(`dark(${b})?[...Array(16).keys()].filter(d=>isTone(d,prog[${b}])):tgt.slice()`).filter(d=>!two||(d>7)===!!s).sort((x,y)=>Math.abs(x-last[s])-Math.abs(y-last[s]));if(!c.length)continue;done2.add(k);if(sk==='下'&&b%5<2)continue;pr(s,c[0]);}});
+for(const s of [0,1])if(h[s]!=null)H.dev('keyup',{key:h[s]});H.run(.6);const t=H.hint(),g=(t.match(/Try (\w+) next: new chords/)||[])[1]||'-';console.log(g===want&&!H.errs.length?'○':'✗',done,sk,mode,(+n+1)+'曲目の終わり','誘い',g,'「'+t+'」 err',H.errs.length);
