@@ -75,6 +75,7 @@ const ms=()=>15000/rm.bpm;
 function pos(t=now()){let m=null;for(let i=marks.length-1;i>=0;i--)if(marks[i].at<=t){m=marks[i];break;}return m?m.n+Math.min(4,(t-m.at)/ms()):0;}
 const bar=p=>Math.min(BARS,p>>4);
 // 変わり目の1拍前からは、次の和音のほうを見せる
+const win=()=>Math.max(5,900/ms());      // 和音が変わってから着いてもよい歩数。速い曲でも 0.9 秒は待つ
 const ahead=()=>Math.min(6,Math.max(4,650/ms()));
 const view=p=>bar(p+ahead());
 // Duet: 下2段 (段0-7) が低い声、上2段が高い声。それぞれに2つずつ灯る (押さえている人は残り1つ。浮く鍵は合わせて4本まで)
@@ -123,11 +124,11 @@ function judge(d,b,f,lit){                    // f = その和音になってか
   const step=Math.abs(d-last),sweet=tens>.2&&step>0&&step<=2;
   if(landed[b]||mash||b>BARS){if(sweet&&!mash){warm=Math.min(1,warm+.03);}tens*=.3;return;}
   const stay=b>0&&prog[b]===prog[b-1];      // 和音が続く小節には変わり目の合図が無いので、小節のどこで灯りに着いてもよい
-  const g=lit&&(f<5||stay)?(sweet?2:1):.5;if(g===.5&&late[b])return;      // 灯りに着けば Home。ほかの和音の音は少しだけ温まり、まだ灯りへ帰れる
+  const g=lit&&(f<win()||stay)?(sweet?2:1):.5;if(g===.5&&late[b])return;      // 灯りに着けば Home。ほかの和音の音は少しだけ温まり、まだ灯りへ帰れる
   if(g===.5)late[b]=1;else landed[b]=g;warm=Math.min(1,warm+(g===2?.2:g===1?.14:.04));tens=0;flash=g;
   if(g>=1){bloom(d,c,g);const two=[...on.values()].some(h=>h.d!==d&&isTone(h.d,c)&&pitch(h.d,c)===h.p);if(two){warm=Math.min(1,warm+.06);PK.sound('soft',near(rm.R+c[0],rm.R-3),{vel:.3,dur:1.6});}}paintForm();}
 function judgeTwo(d,b,f,lit,c){tens*=.3;
-  const s=1<<half(d),stay=b>0&&prog[b]===prog[b-1];if(both[b]&s||b>BARS||presses.length>6||!lit||!(f<5||stay))return;
+  const s=1<<half(d),stay=b>0&&prog[b]===prog[b-1];if(both[b]&s||b>BARS||presses.length>6||!lit||!(f<win()||stay))return;
   const t=!!both[b];both[b]|=s;landed[b]=t?2:1;flash=t?2:.7;warm=Math.min(1,warm+(t?.15:.07));bloom(d,c,t?2:1);paintForm();}
 function bloom(d,c,g){                        // 帰り着いた音に、下から和音の音がそっと重なる
   let e=d-1;while(e>=0&&!isTone(e,c))e--;if(e>=0)PK.sound('glass',pitch(e,c),{vel:.16+.1*g});
