@@ -110,7 +110,8 @@ function judge(d,b,f,lit){                    // f = その和音になってか
   if(!isTone(d,c)){tens=Math.min(1,tens+.34);return;}
   const step=Math.abs(d-last),sweet=tens>.2&&step>0&&step<=2;
   if(landed[b]||mash||b>BARS){if(sweet&&!mash){warm=Math.min(1,warm+.03);}tens*=.3;return;}
-  const g=lit&&f<5?(sweet?2:1):.5;if(g===.5&&late[b])return;      // 灯りに着けば Home。ほかの和音の音は少しだけ温まり、まだ灯りへ帰れる
+  const stay=b>0&&prog[b]===prog[b-1];      // 和音が続く小節には変わり目の合図が無いので、小節のどこで灯りに着いてもよい
+  const g=lit&&(f<5||stay)?(sweet?2:1):.5;if(g===.5&&late[b])return;      // 灯りに着けば Home。ほかの和音の音は少しだけ温まり、まだ灯りへ帰れる
   if(g===.5)late[b]=1;else landed[b]=g;warm=Math.min(1,warm+(g===2?.2:g===1?.14:.04));tens=0;flash=g;
   if(g>=1){bloom(d,c,g);const two=[...on.values()].some(h=>h.d!==d&&isTone(h.d,c)&&pitch(h.d,c)===h.p);if(two){warm=Math.min(1,warm+.06);PK.sound('soft',near(rm.R+c[0],rm.R-3),{vel:.3,dur:1.6});}}paintForm();}
 function bloom(d,c,g){                        // 帰り着いた音に、下から和音の音がそっと重なる
@@ -192,7 +193,8 @@ function tick(){                              // 50ms ごと: 変わり目を見
   const v=view(p);if(v!==tgtBar)pick(v,null);
   if(b!==lastBar){                            // 和音が変わった
     if(lastBar>=0){warm=Math.max(0,warm-(landed[lastBar]?.06:talk[lastBar]?.02:.12));
-      for(const h of on.values()){if(h.b===b)continue;const c=prog[b];if(isTone(h.d,c)&&pitch(h.d,c)===h.p){if(!late[b]&&b-h.b0<3){late[b]=1;warm=Math.min(1,warm+.05);flash=.5;}h.b=b;}else tens=Math.min(1,tens+.5);}}
+      for(const h of on.values()){if(h.b===b)continue;const c=prog[b];if(isTone(h.d,c)&&pitch(h.d,c)===h.p){if(prog[b]===prog[lastBar]&&landed[lastBar]>=1&&!landed[b]&&b-h.b0<2){landed[b]=1;warm=Math.min(1,warm+.08);}
+        else if(!late[b]&&b-h.b0<3){late[b]=1;warm=Math.min(1,warm+.05);flash=.5;}h.b=b;}else tens=Math.min(1,tens+.5);}}
     lastBar=b;paintForm();}
   tens*=.985;
   if(ans)sayReply(p);else if(!on.size&&phr.length>=3&&p-quiet>=5)reply(p);
