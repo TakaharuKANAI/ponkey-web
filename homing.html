@@ -55,13 +55,19 @@ const isTone=(d,c)=>c[1].includes(d%7);
 // ───── 伸ばす声。押している間だけ鳴る (V に止め方を残す。高さで引く)
 const V=new Map(),gone=new Set();
 const TIM={reed:{w:['triangle','sawtooth'],m:.22,f:3.2,a:.03,v:5.1},flute:{w:['sine','triangle'],m:.3,f:5,a:.045,v:5.4},cello:{w:['sawtooth','triangle'],m:.55,f:2.6,a:.07,v:4.8}};
+// 表情: 強さと音程のすべりを、前の音との間 (歩) と高さだけから決める。記録から同じものを計算できるので、聴き直し・贈ったソロでも同じになる (**変えると、贈ったソロの表情が変わる**)
+let slide=0;const before=[null,null];        // before = 声ごとの前の音 {at, d, p, end (押している間は Infinity)}
+const r8=x=>Math.round((+x.toFixed(2))*8)/8,lenOf=x=>Math.round((+Math.max(.5,x).toFixed(2))*4)/4;      // 記録・リンクと同じ丸め (境目の音が反対側へ落ちないように)
+function shape(a,at,d,p){if(!a||at-a.end>5)return{v:.7,from:0};const g=at-a.at,v=(g<1.6?.62:g<3.2?.72:.84)+(d-a.d>=3?.07:0);return{v,from:at-a.end<.25&&p!==a.p&&Math.abs(p-a.p)<=5?a.p:0};}
+function sing(d,p,at,o){at=r8(at);const i=(play?play.two:S.two)?half(d):0,x=shape(before[i],at,d,p);before[i]={at,d,p,end:at+lenOf(o.len)};slide=x.from;PK.sound(voice(d),p,{...o.s,vel:x.v});slide=0;}
 const voice=d=>(play?play.two:S.two)&&d<8?'low':'lead';
 PK.TONES.low=(c,t,p,d,v,o)=>PK.TONES.lead(c,t,p,d,v*1.05,o,TIM[rm.lead==='cello'?'reed':'cello']);
 PK.TONES.lead=function(c,t,p,d,v,o,q=TIM[rm.lead]){const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),lp=c.createBiquadFilter(),vb=c.createOscillator(),vg=c.createGain(),open=d>=9;
-  lp.type='lowpass';lp.Q.value=.5;lp.frequency.setValueAtTime(f*q.f*.6,t);lp.frequency.linearRampToValueAtTime(Math.min(9000,f*q.f),t+.12);
-  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.48*v,t+q.a);g.gain.setTargetAtTime(.35*v,t+q.a,.25);
+  const s0=slide&&440*Math.pow(2,(slide-69)/12);lp.type='lowpass';lp.Q.value=.5;lp.frequency.setValueAtTime(f*q.f*.6,t);lp.frequency.linearRampToValueAtTime(Math.min(9000,f*q.f*(.62+.5*v)),t+.12);lp.frequency.setTargetAtTime(Math.min(9000,f*q.f*1.15),t+.7,.6);
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.48*v,t+q.a);g.gain.setTargetAtTime(.35*v,t+q.a,.25);if(d>.9)g.gain.setTargetAtTime(.35*Math.min(.92,v+.14),t+.9,.5);      // 長く押すと、ゆっくりふくらむ
+ 
   vb.frequency.value=q.v;vg.gain.setValueAtTime(0,t);vg.gain.setValueAtTime(0,t+.28);vg.gain.linearRampToValueAtTime(f*.006,t+.8);vb.connect(vg);
-  const os=q.w.map((w,i)=>{const s=c.createOscillator(),sg=c.createGain();s.type=w;s.frequency.value=f*(i?1.002:1);vg.connect(s.frequency);sg.gain.value=i?q.m:.75;s.connect(sg);sg.connect(lp);s.start(t);return s;});vb.start(t);lp.connect(g);o(g,.5);
+  const os=q.w.map((w,i)=>{const s=c.createOscillator(),sg=c.createGain();s.type=w;{const k=i?1.002:1;if(s0){s.frequency.setValueAtTime(s0*k,t);s.frequency.exponentialRampToValueAtTime(f*k,t+.055);}else s.frequency.value=f*k;}vg.connect(s.frequency);sg.gain.value=i?q.m:.75;s.connect(sg);sg.connect(lp);s.start(t);return s;});vb.start(t);lp.connect(g);o(g,.5);
   const end=x=>{g.gain.cancelScheduledValues(x);g.gain.setTargetAtTime(.0001,x,.07);for(const s of [...os,vb])s.stop(x+.6);};
   if(!open){end(t+d);return;}
   const safe=t+12;for(const s of [...os,vb])s.stop(safe);
@@ -99,7 +105,7 @@ function down(k,src){
   const t=now(),p=pos(t),b=bar(p),f=p-(b<<4),nb=Math.min(BARS,b+1),soon=f>=16-ahead()-.3;        // 灯りが移ったあとに次の音を弾いた = 先取り
   const ok=soon&&isTone(d,prog[nb]),cb=ok?nb:b,c=prog[cb],n=pitch(d,c);
   presses=presses.filter(x=>t-x<500);presses.push(t);trail.push({d});if(trail.length>6)trail.shift();lastP=p;
-  on.set(src,{k,d,p:n,b:cb,b0:cb,at:p});PK.sound(voice(d),n,{dur:12,vel:.8});
+  on.set(src,{k,d,p:n,b:cb,b0:cb,at:p});sing(d,n,p,{len:Infinity,s:{dur:12}});
   const col=rm.hue[k>>2];PK.hit(k,col,{strike:false,glow:1});
   judge(d,cb,cb===b?f:f-16,tgt.includes(d)&&tgtBar===cb);
   if(ans){if(ans.end-p<4)warm=Math.min(1,warm+.08);ans=null;phr=[];}else if(p-quiet>10)phr=[];      // 返事のすぐあとに続けて弾くと、会話がつながる
@@ -134,7 +140,7 @@ function judgeTwo(d,b,f,lit,c){tens*=.3;
 function bloom(d,c,g){                        // 帰り着いた音に、下から和音の音がそっと重なる
   let e=d-1;while(e>=0&&!isTone(e,c))e--;if(e>=0)PK.sound('glass',pitch(e,c),{vel:.16+.1*g});
   if(g===2){let u=d+1;while(!isTone(u,c))u++;PK.sound('glass',pitch(u,c)+12,{at:now()+ms()*2,vel:.2});}}
-function up(k,src){const h=on.get(src);if(!h)return;on.delete(src);hush(h.p);const p=pos();quiet=p;if(st==='run')ev.push([+h.at.toFixed(2),h.d,+Math.max(.5,p-h.at).toFixed(2),h.b]);}
+function up(k,src){const h=on.get(src);if(!h)return;on.delete(src);hush(h.p);const p=pos(),bf=before[S.two?half(h.d):0];if(bf&&bf.end===Infinity&&bf.d===h.d)bf.end=bf.at+lenOf(p-h.at);quiet=p;if(st==='run')ev.push([+h.at.toFixed(2),h.d,+Math.max(.5,p-h.at).toFixed(2),h.b]);}
 function letAll(){for(const s of [...on.keys()])up(on.get(s).k,s);}
 
 // ───── 伴奏。warm (0〜1) が上がるほど楽器が増える
@@ -184,7 +190,7 @@ const clk=PK.clock(ms,(n,at)=>{
   if(n>=BARS*16+14){clk.stop();const id=sess;setTimeout(()=>{if(id===sess)play?finish():done();},Math.max(0,at-now())+400);}
 });
 let sess=0,wlog=[];
-function start(){peak=null;sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;calm();clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);va=S.va=nextVa();PK.hint(S.two?'When the light moves, move with it. Land together and the band swells.':'When the light moves, move with it.');ui();paintForm();}
+function start(){peak=null;before[0]=before[1]=null;sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;calm();clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);va=S.va=nextVa();PK.hint(S.two?'When the light moves, move with it. Land together and the band swells.':'When the light moves, move with it.');ui();paintForm();}
 function halt(){sess++;clk.stop();letAll();PK.cut();V.clear();play=null;st='idle';last=6;idleTargets();PK.listen(false);PK.hint(hi());paintForm();ui();}
 const count=()=>landed.slice(0,BARS).filter(x=>x>=1).length;
 function done(){letAll();st='done';doneT=now();PK.listen(false);const h=count(),sw=landed.slice(0,BARS).filter(x=>x===2).length,bk=S.room+(S.two?'2':''),b=S.best[bk]||0;
@@ -197,7 +203,7 @@ function best(){if(peak&&st==='done'){PK.audio();listen(peak.t,peak.b);}}
 function listen(t=S.take[S.room],from=-1){if(!t)return;const keep=peak;start();st='play';play={ev:t.ev,w:t.w,l:t.l||[],r:t.r||[],two:!!t.two,v:va=t.v||0,off:0,end:BARS*16,t,i:0,j:0,cur:t.w[0]||0};if(from>=0){peak=keep;play.off=from*16;play.end=play.off+64;marks=[{n:play.off,at:now()}];play.i=play.ev.findIndex(e=>e[0]>=play.off);if(play.i<0)play.i=play.ev.length;play.j=play.r.findIndex(e=>e[0]>=play.off);if(play.j<0)play.j=play.r.length;play.cur=t.w[from]||0;play.l.forEach((v,i)=>{landed[i]=v;});}
   PK.hint(from>=0?'Your best four bars. Touch any stone to stop.':t===guest?'A solo, sent to you. Touch any stone to stop.':'Your solo, played back. Touch any stone to stop.');ui();paintForm();}
 function finish(){const g=guest,pt=play&&play.t;if(g){guest=null;history.replaceState(null,'',location.pathname+location.search);}halt();st='done';doneT=now();peak=g||!pt?null:bestOf(pt);if(peak)(pt.l||[]).forEach((v,i)=>{landed[i]=v;});paintForm();PK.hint(g?'Now it is your turn. Press a lit stone to play your own.':'Press a lit stone to play again.');ui();}
-function replay(e,n,at){const t=at+(e[0]-n)*ms(),c=prog[Math.min(BARS,e[3])],k=PK.keyOf(e[1]),id=sess,len=e[2]*ms();PK.sound(voice(e[1]),pitch(e[1],c),{at:t,dur:Math.min(8,len/1000),vel:.8});
+function replay(e,n,at){const t=at+(e[0]-n)*ms(),c=prog[Math.min(BARS,e[3])],k=PK.keyOf(e[1]),id=sess,len=e[2]*ms();sing(e[1],pitch(e[1],c),e[0],{len:e[2],s:{at:t,dur:Math.min(8,len/1000)}});
   setTimeout(()=>{if(id!==sess||!play)return;PK.hit(k,rm.hue[k>>2],{strike:len<320,vel:.5});if(len>=320){const o={k,d:e[1],p:0};ghost.add(o);setTimeout(()=>ghost.delete(o),len);}},Math.max(0,t-now()));}
 const ghost=new Set();
 // ───── 贈る: ソロはリンクの # のうしろだけに入り、どこにも送らない。**形式を変えると、贈ったリンクが開けなくなる** (変えるなら先頭の版番号を上げる)
