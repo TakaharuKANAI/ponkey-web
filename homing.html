@@ -73,10 +73,10 @@ let pal=null;const along=()=>!!pal&&pal.on&&!S.two;
 // 最後の高まりでは伴奏が増えるので、ソロの声も約2dB上げて埋もれないようにする (sing の 1.28。384 = 25小節目の頭)
 const voice=d=>(play?play.two:S.two)&&d<8?'low':'lead';
 PK.TONES.low=(c,t,p,d,v,o)=>PK.TONES.lead(c,t,p,d,v*1.05,o,TIM[rm.lead==='cello'?'reed':'cello']);
-PK.TONES.pal=(c,t,p,d,v,o)=>PK.TONES.lead(c,t,p,d,v*.72,o,TIM[rm.lead==='cello'?'reed':'cello']);
-// 手のひらで何鍵も押すと音が割れるので、もう鳴っている自分の音が多いほど、あとの音を控えめにする (聴き直しでも同じになるよう、ここで数える)
-let ringing=[];const crowd=(c,t)=>{ringing=ringing.filter(r=>r.c===c&&r.e>t-1);return [1,.88,.5,.34,.25][ringing.filter(r=>r.s<=t+.002&&r.e>t+.002).length]||.2;};
-PK.TONES.lead=function(c,t,p,d,v,o,q=TIM[rm.lead]){v*=crowd(c,t);const me={c,s:t,e:t+12};ringing.push(me);const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),lp=c.createBiquadFilter(),vb=c.createOscillator(),vg=c.createGain(),open=d>=9;
+PK.TONES.pal=(c,t,p,d,v,o)=>PK.TONES.lead(c,t,p,d,v*.72,o,TIM[rm.lead==='cello'?'reed':'cello'],1);
+// 手のひらで何鍵も押すと音が割れるので、もう鳴っている自分の音が多いほど、あとの音を控えめにする (聴き直しでも同じになるよう、ここで数える)。重ねて弾く相手 (who = 1) の音は別に数える。一緒に数えると自分の音が埋もれる
+let ringing=[];const crowd=(c,t,who)=>{ringing=ringing.filter(r=>r.c===c&&r.e>t-1);return [1,.88,.5,.34,.25][ringing.filter(r=>r.who===who&&r.s<=t+.002&&r.e>t+.002).length]||.2;};
+PK.TONES.lead=function(c,t,p,d,v,o,q=TIM[rm.lead],who=0){v*=crowd(c,t,who);const me={who,c,s:t,e:t+12};ringing.push(me);const f=440*Math.pow(2,(p-69)/12),g=c.createGain(),lp=c.createBiquadFilter(),vb=c.createOscillator(),vg=c.createGain(),open=d>=9;
   const s0=slide&&440*Math.pow(2,(slide-69)/12);lp.type='lowpass';lp.Q.value=.5;lp.frequency.setValueAtTime(f*q.f*.6,t);lp.frequency.linearRampToValueAtTime(Math.min(9000,f*q.f*(.62+.5*v)),t+.12);lp.frequency.setTargetAtTime(Math.min(9000,f*q.f*1.15),t+.7,.6);
   g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.48*v,t+q.a);g.gain.setTargetAtTime(.35*v,t+q.a,.25);if(d>.9)g.gain.setTargetAtTime(.35*Math.min(.92,v+.14),t+.9,.5);      // 長く押すと、ゆっくりふくらむ
  
@@ -251,7 +251,8 @@ function start(al){const again=warmStill()?hot:null;hot=cold=null;chorus=again?a
 function halt(){hot=null;sess++;clk.stop();letAll();PK.cut();V.clear();play=null;st='idle';last=6;deal();PK.listen(false);PK.hint(hi());paintForm();ui();}
 const count=()=>landed.slice(0,BARS).filter(x=>x>=1).length;
 function done(){letAll();tail=0;st='done';doneT=now();PK.listen(false);const h=count(),sw=landed.slice(0,BARS).filter(x=>x===2).length,bk=S.room+(S.two?'2':ear?'e':''),b=S.best[bk]||0,he=landed.filter((x,i)=>x>=1&&i<BARS&&(i>>3)%2===1).length;
-  if(ev.length){if(along())ev.push(...fit(pal.ev,600-ev.length));ev.sort((a,b)=>a[0]-b[0]);S.take[S.room]={ev,w:wlog,l:landed.map((x,i)=>x||(talk[i]?.5:0)),r:said,two:S.two,v:va,a:alt};}
+  if(ev.length){if(along()){ev=fit(ev,600-Math.min(200,pal.ev.length));ev.push(...fit(pal.ev,600-ev.length));}      // 自分がたくさん弾いても、相手の音を最低200は残す
+  ev.sort((a,b)=>a[0]-b[0]);S.take[S.room]={ev,w:wlog,l:landed.map((x,i)=>x||(talk[i]?.5:0)),r:said,two:S.two,v:va,a:alt};}
   hot=h>=16?{t:now(),w:warm,n:chorus,s:0,up:rise(landed)}:null;cold=h<16&&!along()?{t:now(),h}:null;const hm=chorus>1?`Chorus ${chorus}: home`:'Home';
   peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>b)S.best[bk]=h;db.set(S);last=6;deal();const nw=opened()&&!S.told&&!S.two&&!pal&&!ear;if(nw){S.told=1;db.set(S);}PK.hint(along()?`${hm} in ${h} of ${BARS} bars, together. Listen to you both, or send it back.`:nw?`${hm} in ${h} of ${BARS} bars. By ear is open: half the song without lights.`:`${hm} in ${h} of ${BARS} bars${ear?`, ${he} of 16 by ear`:sw?`, ${sw} ${S.two?'together':'sweetly'}`:''}. ${chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${h>b&&b?'Your warmest yet.':peak?'':'Listen, or play again.'}${peak?(h>b&&b?' ':'')+'Touch the line to hear your best four.':''}`);paintForm();ui();}
 // いちばん良かった4小節: 着いた小節 (Sweet・Together は2倍) と、その間の伴奏の温かさで選ぶ。弾き終わったあとに帯へ印を付け、触るとそこだけ鳴る
