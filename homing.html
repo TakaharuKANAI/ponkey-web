@@ -393,7 +393,7 @@ const teach=k=>{const q=S.seen=S.seen||{};if((q[k]||0)>=2)return false;q[k]=(q[k
 const calm=()=>{readT=0;lost=null;had=PK.live();slow=[0,0];tapBar=-1;waited=0;miss=homes=step=tells=shown=0;far=trips=hinted=outs=roamed=wend=tour=brk=nails=won=0;trail2=null;path=null;seen.clear();calls=false;home=6;demo=null;told=-9;trail=[];lastP=0;};
 // 遠出を覚えた人 = 1曲に3回以上、遠くから帰ったことがある (Duet の数は別の意味なので見ない)。もう教えない
 const roved=()=>Object.keys(S.far||{}).some(k=>!/[2n]$/.test(k.replace('noon','x'))&&S.far[k]>=3);
-function coach(b,p){if(lost!==null)return;const was=b-1;if(was<0||b>=BARS)return;if(nest()){coachNest(b);return;}const novice=!(S.best[S.room+(S.two?'2':'')]>=12);
+function coach(b,p){if(lost!==null)return;const was=b-1;if(was<0||b>=BARS)return;if(nest()){coachNest(b);return;}const novice=!(S.best[S.room+(S.two?'2':'')]>=12)||b>=6&&p-lastP<32&&landed.slice(0,b).filter(x=>x>=1).length*3<b;      // 記録は前に弾いた人のものかもしれない。この曲で3小節に1つも帰れていなければ、手本を見せる (席を外した人には鳴らさない)
   if(landed[was]>=1){miss=0;if(++homes>1)tells=0;}else if(!talk[was]){miss++;homes=0;}
   const say=t=>{PK.hint(t);told=b;readT=now()+700+t.split(' ').length*330;};
   const brief=(k,t,u)=>{miss=0;say(teach(k)?t:u);};      // 合図は毎回要るので消さず、2回読んだ人には短くする
