@@ -172,6 +172,8 @@ const bn=c=>near(rm.R+c[0],33),voic=c=>c[1].map(i=>near(rm.R+STEPS[i]+((c[2]&&c[
 const fifth=c=>near(rm.R+STEPS[c[1][2]]+((c[2]&&c[2][c[1][2]])||0),33);      // 和音の5番目の音 (半音低い和音もあるので、根音+7 と決めつけない)
 // 伴奏の型 0〜7: 刻み (1)・太鼓 (2)・飾り (4) が2通りずつ。弾くたびに変わり (前回と同じものは続けない)、ソロと一緒に記録する。0 = はじめの型。**型の中身を変えると、贈ったソロの伴奏が変わる**
 let va=0;const nextVa=()=>S.va===undefined?0:(S.va+1+Math.floor(Math.random()*7))%8;
+// 静かな B (17〜24小節) で6つ以上着いたら、最後の8小節がもう一段高まる。着いた小節は記録とリンクに入るので、聴き直しても同じ
+const rise=()=>{const l=play?play.l:landed;let n=0;for(let i=16;i<24;i++)if(l[i]>=1)n++;return n>=6;};
 function band(n,at,w){const v1=va&1,v2=va&2,v4=va&4;
   const b=n>>4,s=n&15,c=prog[Math.min(b,BARS)],nx=prog[Math.min(b+1,BARS)],sp=ms(),x=at+(s%2?rm.sw*sp:0),sec=b>>3,air=sec===2&&b<20,P=(t,p,v,o)=>air&&(t==='kick'||t==='snare')?0:PK.sound(t,p,{at:x,vel:v,...o}),vo=voic(c),last4=b%8===7&&s>=12;
   if(b>=BARS){if(n===BARS*16){vo.forEach((p,i)=>PK.sound('soft',p,{at:x+i*40,vel:.5,dur:3.2}));P('bass',bn(c),.6);if(w>.5)PK.sound('glass',vo[3]+12,{at:x+260,vel:.3});}return;}
@@ -180,6 +182,11 @@ function band(n,at,w){const v1=va&1,v2=va&2,v4=va&4;
   if(air&&w>.3&&s===8)PK.sound('glass',line[b]+12,{at:x,vel:.16});
   if(b===23&&w>.4&&s>=8)P('snare',0,.08+.03*(s-8));
   if(sec===3&&w>.5){if(b===24&&s===0)P('open',0,.5);if(s===0)PK.sound('soft',line[b]+12,{at:x,vel:.3,dur:sp*12/1000});if(s===12&&w>.75)PK.sound('glass',line[b]+12,{at:x,vel:.14});}
+  if(sec===3&&w>.5&&rise()){
+    if(s===0)vo.slice(2).forEach((p,i)=>PK.sound('soft',p+12,{at:x+i*12,vel:.2,dur:sp*13/1000}));      // 上のオクターブ
+    if(s===14)voic(nx).slice(1).forEach(p=>P('soft',p,.22,{dur:sp*2/1000}));                            // 次の和音を先に
+    if(s===6||s===11&&rm.feel!=='blues')P('bass',bn(c)+12,.3);if(s%8===6)P('open',0,.2);
+    if(b%2&&s>=8&&s<14)P('pluck',vo[s&3]+12,.1+.02*(s-8));}                                             // 2小節ごとに駆け上がる
   if(rm.feel==='lofi'){
     if(s===0)vo.forEach((p,i)=>PK.sound('soft',p,{at:x+i*14,vel:.34+.1*w,dur:sp*13/1000}));
     if(w>.16&&(s===0||s===10))P('bass',s?fifth(c):bn(c),s?.42:.6);if(w>.16&&s===14&&b%2)P('bass',bn(nx)-1,.34);
@@ -279,6 +286,8 @@ function coach(b,p){const was=b-1;if(was<0||b>=BARS)return;const novice=!(S.best
   if(miss>=2&&tells>=2&&shown<3&&novice&&!S.two&&!along()&&b<BARS-3){shown++;demo={b,i:0};say('Watch the lit stone. It moves when the chord does.');return;}
   if(miss>=2&&b-told>=2){miss=0;tells++;step=Math.max(step,1);const h=[...on.values()][0],same=trail.length>3&&trail.every(x=>x.d===trail[0].d);
     say(h&&b-h.b0>=2?'The chord moved on. Let go, and press a lit stone.':!on.size&&p-lastP>20?'The band is waiting. Press a lit stone.':same?'Same stone, new chord. Follow the light to the next one.':'Any stone sings, but the lit ones wake the band.');return;}
+  if(b===16&&b-told>=2&&homes>1){say('A quiet stretch. Stay with the changes, and the last chorus will lift.');return;}
+  if(b===24&&rise()){say('You carried it. Here comes the last chorus.');return;}
   if(S.two&&b-told>=4&&b>5&&[1,2,3].every(i=>both[b-i]===1||both[b-i]===2)){say('Listen for each other, and land on the same change.');return;}
   if(!miss&&step<2&&homes>=2&&(novice||step===1)){step=2;homes=0;say('Yes, like that. Each landing adds a player to the band.');return;}
   if(!miss&&step===2&&novice&&homes>=3&&!chats&&!S.two&&!along()){step=3;say('Now leave a gap after a few notes. The bells will answer.');return;}
