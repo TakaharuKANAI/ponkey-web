@@ -79,10 +79,10 @@ PK.TONES.lead=function(c,t,p,d,v,o,q=TIM[rm.lead]){const f=440*Math.pow(2,(p-69)
  
   vb.frequency.value=q.v;vg.gain.setValueAtTime(0,t);vg.gain.setValueAtTime(0,t+.28);vg.gain.linearRampToValueAtTime(f*.006,t+.8);vb.connect(vg);
   const os=q.w.map((w,i)=>{const s=c.createOscillator(),sg=c.createGain();s.type=w;{const k=i?1.002:1;if(s0){s.frequency.setValueAtTime(s0*k,t);s.frequency.exponentialRampToValueAtTime(f*k,t+.055);}else s.frequency.value=f*k;}vg.connect(s.frequency);sg.gain.value=i?q.m:q.b||.75;s.connect(sg);sg.connect(lp);s.start(t);return s;});vb.start(t);lp.connect(g);o(g,.5);
-  const end=x=>{g.gain.cancelScheduledValues(x);g.gain.setTargetAtTime(.0001,x,.07);for(const s of [...os,vb])s.stop(x+.6);};
+  const end=x=>{x=Math.max(x,t+q.a+.02);g.gain.cancelScheduledValues(x);g.gain.setTargetAtTime(.0001,x,.07);for(const s of [...os,vb])s.stop(x+.6);};
   if(!open){end(t+d);return;}
   const safe=t+12;for(const s of [...os,vb])s.stop(safe);
-  const fin=()=>{const x=Math.max(c.currentTime,t+.06);g.gain.cancelScheduledValues(x);g.gain.setValueAtTime(Math.max(.0001,g.gain.value),x);g.gain.setTargetAtTime(.0001,x,.07);for(const s of [...os,vb])try{s.stop(x+.6);}catch(_){}};
+  const fin=()=>{try{end(Math.max(c.currentTime,t+ms()/2000));}catch(_){}};      // 短く叩いても、鳴り始めを最後まで鳴らしてから消す (聴き直しと同じ、最短 0.5 歩)。**いまの音量を読んで当てはめない**: 鳴る前に読むと 1 で、大きな雑音になる
   if(gone.delete(p)){setTimeout(fin,90);return;}V.set(p,fin);};
 const hush=p=>{const f=V.get(p);if(f){V.delete(p);f();}else gone.add(p);};
 
