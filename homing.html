@@ -110,7 +110,9 @@ const view=p=>bar(p+ahead());
 // Duet: 下2段 (段0-7) が低い声、上2段が高い声。それぞれに2つずつ灯る (押さえている人は残り1つ。浮く鍵は合わせて4本まで)
 const half=d=>d>>3,lastH=[4,11];
 // By ear: どこかの部屋で24小節帰れたら開く。2回目と最後の A (8小節ずつ) は灯りも浮きも消え、同じ和音を耳で追う。変わり目の最初の1音が和音の音なら Home (やり直しなし)。本体では、合っていれば押した鍵が押し返す
-const OPEN=24,opened=()=>Object.keys(ROOM).some(k=>S.best[k]>=OPEN);
+// 一度に全部を見せない。S.n = 8小節以上帰れた曲の数。1曲目は着くことと遠出だけ、2曲目に鐘、3曲目からブレイク、3曲弾いたら By ear。数える前から遊んでいる人 (記録だけある) には全部開いておく
+const songs=()=>S.n??(Object.keys(S.best||{}).length?9:0);
+const OPEN=24,opened=()=>songs()>=3&&Object.keys(ROOM).some(k=>S.best[k]>=OPEN);
 let ear=false,tried=[],early=[];      // early = 変わる前に外した音。そのあとは、となりへ1〜2段で解決した時だけ認める (当てずっぽうの2回目を数えない)
 // 鍵の疲れ: この1分くらいに浮いていた割合 (本体をつないだ時だけ)。よく浮いた鍵は灯りに選ばれにくくして、熱を16本に散らす
 const load=new Array(16).fill(0),worn=d=>12*Math.max(0,load[PK.keyOf(d)]-.15);let loadT=0;
@@ -184,7 +186,7 @@ const open=(g,w=0,cap=HOUSE+(1-HOUSE)*Math.min(1,w/.7))=>{warm=Math.max(warm,Mat
 //   黙った小節は温かさ 0、決まった小節は 1 として記録する (リンクの形は同じ。ふつうに弾いて 0 の次が 1 になることは無い)。S.brk = 決めた数 (外すと減る)。3つで、黙るのが2小節になる。6つで、後半のブレイクだけ3小節 (外すと2小節に戻る。判定の幅は狭めない)
 const HIT=170,EARLY=110,shout=(b,W)=>{const q=b&24;return(q===8||q===24)&&W[q-1]===0&&W[q]===1;};let brk=0,brkN=1,nails=0,won=0;      // won = 決まった小節。少し早く着いた時も、変わり目までは黙ったまま
 const hush0=b=>{const q=brk||won;return st==='run'&&q>0&&b<q&&b>=q-brkN;};
-function arm(b){const n=(S.brk||0)>=6&&b>8?3:(S.brk||0)>=3?2:1;if((b!==7-n&&b!==23-n)||S.two||ear||along()||lost!==null||demo||trail2||warm<.85||trips<2)return;brkN=n;won=0;brk=b+1+n;
+function arm(b){const n=(S.brk||0)>=6&&b>8?3:(S.brk||0)>=3?2:1;if((b!==7-n&&b!==23-n)||S.two||ear||along()||lost!==null||demo||trail2||warm<.85||trips<2||songs()<2)return;brkN=n;won=0;brk=b+1+n;
   PK.hint(n>1?`${n>2?'Three':'Two'} bars alone this time. Bring the band back on the change.`:'The band stops next. Land right on the change.');told=b;}
 // S.off = その人・その機材のいつもの遅れ (無線のスピーカーや鍵の通信で、全部が同じだけ遅れて届く)。ブレイクに着くたびに半分ずつ覚え、判定の真ん中をずらす。160 まで: それより先は、和音を聞いてから押すだけの人と区別がつかない
 let near0=false;
@@ -313,7 +315,7 @@ function done(){letAll();tail=0;st='done';doneT=now();PK.listen(false);const h=c
   if(ev.length){if(along()){ev=fit(ev,600-Math.min(300,pal.ev.length));ev.push(...fit(pal.ev,600-ev.length));}      // 自分がたくさん弾いても、相手の音を半分 (300) までは残す
   ev.sort((a,b)=>a[0]-b[0]);said.sort((a,b)=>a[0]-b[0]);S.take[S.room]={ev,w:wlog,l:landed.map((x,i)=>x||(talk[i]?.5:0)),r:said,two:S.two,v:va,a:alt};if(pal)pal.done=true;}
   hot=h>=16?{t:now(),w:warm,n:chorus,s:0}:null;cold=h<16&&!along()?{t:now(),h}:null;const hm=chorus>1?`Chorus ${chorus}: home`:'Home';
-  peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>b)S.best[bk]=h;if(!along()&&h>0)(S.form=S.form||{})[S.room]=(alt+1)%4;been.add(S.room);if(!S.two&&sw>fb)S.far[bk]=sw;if(S.two&&S.nest&&h>=8)S.swap=!S.swap;db.set(S);last=6;deal();const nw=opened()&&!S.told&&!S.two&&!pal&&!ear;if(nw){S.told=1;db.set(S);}PK.hint(along()?`${hm} in ${h} of ${BARS} bars, together. Listen to you both, or send it back.`:nw?`${hm} in ${h} of ${BARS} bars. By ear is open: half the song without lights.`:`${hm} in ${h} of ${BARS} bars${ear?`, ${he} of 16 by ear`:sw&&!nails?`, ${sw} ${S.two?'together':'the long way'}`:''}. ${nails?`You brought the band back${nails>1?' twice':''}. `:chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${nails?'':h>b&&b?'Your warmest yet. ':!S.two&&sw>fb&&fb?'Your farthest yet. ':''}${!S.two&&!ear&&!sw&&h>=24?'Next time, step off the lights and come back: the band opens wider.':peak?teach('best')?'Touch the line to hear your best four.':'':h>b&&b?'':'Listen, or play again.'}`);paintForm();ui();}
+  peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>=8)S.n=songs()+1;else S.n=songs();if(h>b)S.best[bk]=h;if(!along()&&h>0)(S.form=S.form||{})[S.room]=(alt+1)%4;been.add(S.room);if(!S.two&&sw>fb)S.far[bk]=sw;if(S.two&&S.nest&&h>=8)S.swap=!S.swap;db.set(S);last=6;deal();const nw=opened()&&!S.told&&!S.two&&!pal&&!ear;if(nw){S.told=1;db.set(S);}PK.hint(along()?`${hm} in ${h} of ${BARS} bars, together. Listen to you both, or send it back.`:nw?`${hm} in ${h} of ${BARS} bars. By ear is open: half the song without lights.`:`${hm} in ${h} of ${BARS} bars${ear?`, ${he} of 16 by ear`:sw&&!nails?`, ${sw} ${S.two?'together':'the long way'}`:''}. ${nails?`You brought the band back${nails>1?' twice':''}. `:chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${nails?'':h>b&&b?'Your warmest yet. ':!S.two&&sw>fb&&fb?'Your farthest yet. ':''}${!S.two&&!ear&&!sw&&h>=24?'Next time, step off the lights and come back: the band opens wider.':peak?teach('best')?'Touch the line to hear your best four.':'':h>b&&b?'':'Listen, or play again.'}`);paintForm();ui();}
 // いちばん良かった4小節: 着いた小節 (Sweet・Together は2倍) と、その間の伴奏の温かさで選ぶ。弾き終わったあとに帯へ印を付け、触るとそこだけ鳴る
 let peak=null;
 function bestOf(t){let m=null;for(let b=0;b+4<=BARS;b++){let v=0,n=0;for(let i=b;i<b+4;i++){v+=(t.l[i]||0)+(t.w[i]||0)+(i%16===8&&shout(i,t.w)?3:0);n+=t.l[i]>=1;}if(n>=3&&(!m||v>=m.v))m={v,b,t};}return m;}
@@ -380,7 +382,7 @@ function coach(b,p){if(lost!==null)return;const was=b-1;if(was<0||b>=BARS)return
   if(!miss&&!hinted&&!trips&&!S.two&&!roved()&&homes>=(step===2?3:4)&&steady()){hinted=1;say('Safe at home. Now step off the lights, hold it, then come back. The band opens up.');return;}
   if(hinted===1&&!trips&&!ans&&tour<2&&!S.two&&!along()&&!miss&&landed[was]>=1&&b-told>=4&&b<BARS-3&&!dark(b+1)&&!((S.far||{})[S.room+(ear?'e':'')]>0)){tour++;trail2={b,i:0};say('Like this: off the lights, then home.');return;}
   if(!miss&&hinted===1&&trips){hinted=2;if(teach('way'))say('That is the way home. The farther you go, the wider it opens.');return;}
-  if(!miss&&step===2&&(trips||tour>1||along())&&b-told>=3&&novice&&homes>=3&&!chats&&!S.two&&!along()&&(b&15)!==5){step=3;say('Now leave a gap after a few notes. The bells will answer.');return;}
+  if(!miss&&(step===2||!novice&&step<3)&&(trips||tour>1)&&b-told>=3&&songs()>=1&&homes>=3&&!chats&&!S.two&&!along()&&b<24&&(b&15)!==5&&!brk&&teach('bell')){step=3;say('Now leave a gap after a few notes. The bells will answer.');return;}
   if(step===3&&chats){step=4;say('The bells sang your phrase back. Answer them.');}}
 // 遠出の手本: 案内を出して4小節たっても遠出しない (読まない・読めない) 人に、鐘が「外れた石 → 変わり目に次の灯り」を弾いて見せる。1曲に2回まで、遠出したことのある人には出さない
 let tour=0,trail2=null;
