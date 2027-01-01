@@ -140,7 +140,9 @@ function letAll(){for(const s of [...on.keys()])up(on.get(s).k,s);}
 const near=(x,lo)=>{while(x<lo)x+=12;while(x>=lo+12)x-=12;return x;};
 const bn=c=>near(rm.R+c[0],33),voic=c=>c[1].map(i=>near(rm.R+STEPS[i]+((c[2]&&c[2][i])||0),rm.R-9)).sort((a,b)=>a-b);
 const fifth=c=>near(rm.R+STEPS[c[1][2]]+((c[2]&&c[2][c[1][2]])||0),33);      // 和音の5番目の音 (半音低い和音もあるので、根音+7 と決めつけない)
-function band(n,at,w){
+// 伴奏の型 0〜7: 刻み (1)・太鼓 (2)・飾り (4) が2通りずつ。弾くたびに変わり (前回と同じものは続けない)、ソロと一緒に記録する。0 = はじめの型。**型の中身を変えると、贈ったソロの伴奏が変わる**
+let va=0;const nextVa=()=>S.va===undefined?0:(S.va+1+Math.floor(Math.random()*7))%8;
+function band(n,at,w){const v1=va&1,v2=va&2,v4=va&4;
   const b=n>>4,s=n&15,c=prog[Math.min(b,BARS)],nx=prog[Math.min(b+1,BARS)],sp=ms(),x=at+(s%2?rm.sw*sp:0),sec=b>>3,air=sec===2&&b<20,P=(t,p,v,o)=>air&&(t==='kick'||t==='snare')?0:PK.sound(t,p,{at:x,vel:v,...o}),vo=voic(c),last4=b%8===7&&s>=12;
   if(b>=BARS){if(n===BARS*16){vo.forEach((p,i)=>PK.sound('soft',p,{at:x+i*40,vel:.5,dur:3.2}));P('bass',bn(c),.6);if(w>.5)PK.sound('glass',vo[3]+12,{at:x+260,vel:.3});}return;}
   // 曲の流れ: A → A (ベースが動く) → B (太鼓が休んで息をつき、後半で戻って盛り上がる) → A (対旋律が入る)
@@ -152,23 +154,23 @@ function band(n,at,w){
     if(s===0)vo.forEach((p,i)=>PK.sound('soft',p,{at:x+i*14,vel:.34+.1*w,dur:sp*13/1000}));
     if(w>.16&&(s===0||s===10))P('bass',s?fifth(c):bn(c),s?.42:.6);if(w>.16&&s===14&&b%2)P('bass',bn(nx)-1,.34);
     if(w>.3&&s%2===0)P(s===14&&w>.7?'open':'hat',0,s%4?.3:.45);
-    if(w>.42&&(s===0||s===7&&w>.6||s===10))P('kick',0,.5);if(w>.42&&(s===4||s===12))P('snare',0,.34);
-    if(w>.66&&(s===3||s===6||s===11))vo.slice(1).forEach(p=>P('pluck',p,.16));
-    if(w>.84&&s%4===2)P('mallet',vo[(s>>2)+b&3]+12,.22);}
+    if(w>.42&&(s===0||s===(v2?3:7)&&w>.6||s===(v2?8:10)))P('kick',0,.5);if(w>.42&&(s===4||s===12))P('snare',0,.34);
+    if(w>.66&&(v1?[2,7,10]:[3,6,11]).includes(s))vo.slice(1).forEach(p=>P('pluck',p,.16));
+    if(w>.84&&s%4===(v4?0:2))P('mallet',vo[v4?3-((s>>2)+b&3):(s>>2)+b&3]+12,.22);}
   else if(rm.feel==='bossa'){
     if(s===0&&b%2===0||s===0&&w<.2)vo.forEach(p=>P('soft',p,.24+.08*w,{dur:sp*14/1000}));
-    const cl=b%2?[4,10]:[0,6,12],gt=[0,3,6,10,13];if(w>.12&&gt.includes(s))vo.slice(1).forEach((p,i)=>PK.sound('pluck',p,{at:x+i*9,vel:.17+.06*w}));
+    const cl=(b+(v2?1:0))%2?[4,10]:[0,6,12],gt=v1?[0,4,7,10,12]:[0,3,6,10,13];if(w>.12&&gt.includes(s))vo.slice(1).forEach((p,i)=>PK.sound('pluck',p,{at:x+i*9,vel:.17+.06*w}));
     if(w>.22&&(s===0||s===6||s===8||s===14))P('bass',s===0?bn(c):s===14?bn(nx):fifth(c),s===0?.58:.4);
     if(w>.36)P('hat',0,s%4===2?.36:.18);if(w>.5&&cl.includes(s))P('wood',82,.3);
     if(w>.62&&(s===0||s===8||s===7))P('kick',0,s===7?.24:.36);
-    if(w>.82&&(s===2||s===5||s===9))P('mallet',vo[(s+b)%4]+12,.2);}
+    if(w>.82&&(v4?[3,8,11]:[2,5,9]).includes(s))P('mallet',vo[(s+b)%4]+12,.2);}
   else{
     if(s===0)vo.forEach((p,i)=>PK.sound('soft',p,{at:x+i*30,vel:.38+.1*w,dur:sp*14/1000}));
     if(w>.12&&s===0)P('bass',bn(c),.6);if(w>.3&&s===8)P('bass',fifth(c),.4);
-    if(w>.24&&s%2===0)P('pluck',[vo[0],vo[1],vo[2],vo[3],vo[2],vo[1],vo[2],vo[3]][s>>1],.2+.08*w);
-    if(w>.46&&(s===0||s===10))P('kick',0,.4);if(w>.46&&s===8)P('snare',0,.24);
-    if(w>.6&&s%4===0)P('hat',0,.25);if(w>.8&&(s===4||s===12))P('glass',vo[s===4?3:2]+12,.18);}
-  if(last4&&w>.5&&b!==23)P('snare',0,.1+.05*(s-11));
+    if(w>.24&&s%2===0)P('pluck',vo[(v1?[0,2,1,3,2,3,1,2]:[0,1,2,3,2,1,2,3])[s>>1]],.2+.08*w);
+    if(w>.46&&(s===0||s===(v2?6:10)))P('kick',0,.4);if(w>.46&&s===8)P('snare',0,.24);
+    if(w>.6&&s%4===0)P('hat',0,.25);if(w>.8&&(v4?s===2||s===10:s===4||s===12))P('glass',vo[s===(v4?2:4)?3:2]+12,.18);}
+  if(last4&&w>.5&&b!==23)P(v2&&s%2===0?'kick':'snare',0,.1+.05*(s-11));
 }
 const clk=PK.clock(ms,(n,at)=>{
   marks.push({n,at});if(marks.length>200)marks.splice(0,80);
@@ -179,30 +181,30 @@ const clk=PK.clock(ms,(n,at)=>{
   if(n>=BARS*16+14){clk.stop();const id=sess;setTimeout(()=>{if(id===sess)play?finish():done();},Math.max(0,at-now())+400);}
 });
 let sess=0,wlog=[];
-function start(){sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;calm();clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);PK.hint(S.two?'When the light moves, move with it. Land together and the band swells.':'When the light moves, move with it.');ui();paintForm();}
+function start(){sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;calm();clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);va=S.va=nextVa();PK.hint(S.two?'When the light moves, move with it. Land together and the band swells.':'When the light moves, move with it.');ui();paintForm();}
 function halt(){sess++;clk.stop();letAll();PK.cut();V.clear();play=null;st='idle';last=6;idleTargets();PK.listen(false);PK.hint(hi());paintForm();ui();}
 const count=()=>landed.slice(0,BARS).filter(x=>x>=1).length;
 function done(){letAll();st='done';doneT=now();PK.listen(false);const h=count(),sw=landed.slice(0,BARS).filter(x=>x===2).length,bk=S.room+(S.two?'2':''),b=S.best[bk]||0;
-  if(ev.length){ev.sort((a,b)=>a[0]-b[0]);S.take[S.room]={ev,w:wlog,l:landed.map((x,i)=>x||(talk[i]?.5:0)),r:said,two:S.two};}
-  if(h>b)S.best[bk]=h;db.set(S);last=6;idleTargets();PK.hint(`Home in ${h} of ${BARS} bars${sw?`, ${sw} ${S.two?'together':'sweetly'}`:''}. ${chats?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${h>b&&b?'Your warmest yet.':'Listen, or play again.'}`);ui();}
-function listen(t=S.take[S.room]){if(!t)return;start();st='play';play={ev:t.ev,w:t.w,l:t.l||[],r:t.r||[],two:!!t.two,i:0,j:0,cur:t.w[0]||0};PK.hint(t===guest?'A solo, sent to you. Touch any stone to stop.':'Your solo, played back. Touch any stone to stop.');ui();paintForm();}
+  if(ev.length){ev.sort((a,b)=>a[0]-b[0]);S.take[S.room]={ev,w:wlog,l:landed.map((x,i)=>x||(talk[i]?.5:0)),r:said,two:S.two,v:va};}
+  S.va=va;if(h>b)S.best[bk]=h;db.set(S);last=6;idleTargets();PK.hint(`Home in ${h} of ${BARS} bars${sw?`, ${sw} ${S.two?'together':'sweetly'}`:''}. ${chats?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${h>b&&b?'Your warmest yet.':'Listen, or play again.'}`);ui();}
+function listen(t=S.take[S.room]){if(!t)return;start();st='play';play={ev:t.ev,w:t.w,l:t.l||[],r:t.r||[],two:!!t.two,v:va=t.v||0,i:0,j:0,cur:t.w[0]||0};PK.hint(t===guest?'A solo, sent to you. Touch any stone to stop.':'Your solo, played back. Touch any stone to stop.');ui();paintForm();}
 function finish(){const g=guest;if(g){guest=null;history.replaceState(null,'',location.pathname+location.search);}halt();st='done';doneT=now();PK.hint(g?'Now it is your turn. Press a lit stone to play your own.':'Press a lit stone to play again.');ui();}
 function replay(e,n,at){const t=at+(e[0]-n)*ms(),c=prog[Math.min(BARS,e[3])],k=PK.keyOf(e[1]),id=sess,len=e[2]*ms();PK.sound(voice(e[1]),pitch(e[1],c),{at:t,dur:Math.min(8,len/1000),vel:.8});
   setTimeout(()=>{if(id!==sess||!play)return;PK.hit(k,rm.hue[k>>2],{strike:len<320,vel:.5});if(len>=320){const o={k,d:e[1],p:0};ghost.add(o);setTimeout(()=>ghost.delete(o),len);}},Math.max(0,t-now()));}
 const ghost=new Set();
 // ───── 贈る: ソロはリンクの # のうしろだけに入り、どこにも送らない。**形式を変えると、贈ったリンクが開けなくなる** (変えるなら先頭の版番号を上げる)
-//   版1: [1, 部屋 (+4 = Duet), 温かさ 33個を4ビット (17), 着いた小節 32個を2ビット (8), 音の数, 音 × 3 (前の音からの間 1/8歩・段+先取り・長さ 1/4歩), 返事 × 2 (前からの間・段)]
+//   版1: [1, 部屋 (+4 = Duet, +8×伴奏の型), 温かさ 33個を4ビット (17), 着いた小節 32個を2ビット (8), 音の数, 音 × 3 (前の音からの間 1/8歩・段+先取り・長さ 1/4歩), 返事 × 2 (前からの間・段)]
 const RK=['dusk','coast','ember'];
-function enc(room,t){const o=[1,RK.indexOf(room)|(t.two?4:0)],E=t.ev.slice(0,250);for(let i=0;i<34;i+=2)o.push(Math.round((t.w[i]||0)*15)<<4|Math.round((t.w[i+1]||0)*15));
+function enc(room,t){const o=[1,RK.indexOf(room)|(t.two?4:0)|(t.v||0)<<3],E=t.ev.slice(0,250);for(let i=0;i<34;i+=2)o.push(Math.round((t.w[i]||0)*15)<<4|Math.round((t.w[i+1]||0)*15));
   for(let i=0;i<32;i+=4){let b=0;for(let j=0;j<4;j++){const x=t.l[i+j]||0;b|=(x===2?3:x===1?2:x?1:0)<<j*2;}o.push(b);}
   o.push(E.length);let q=0;for(const [a,d,l,b] of E){const g=Math.min(255,Math.max(0,Math.round(a*8)-q));q+=g;o.push(g,d|(b>q>>7?16:0),Math.min(255,Math.max(1,Math.round(l*4))));}
   q=0;for(const [n,d] of (t.r||[]).slice(0,120)){const g=Math.min(255,n-q);q+=g;o.push(g,d);}
   return btoa(String.fromCharCode(...o)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
-function dec(h){try{const o=[...atob(h.replace(/-/g,'+').replace(/_/g,'/'))].map(c=>c.charCodeAt(0));if(o[0]!==1||!RK[o[1]&3]||o[1]>7||o.length<28||o.length<28+o[27]*3)return null;
+function dec(h){try{const o=[...atob(h.replace(/-/g,'+').replace(/_/g,'/'))].map(c=>c.charCodeAt(0));if(o[0]!==1||!RK[o[1]&3]||o[1]>63||o.length<28||o.length<28+o[27]*3)return null;
   const w=[],l=[],ev=[],r=[];for(let i=0;i<33;i++)w.push((i&1?o[2+(i>>1)]&15:o[2+(i>>1)]>>4)/15);for(let i=0;i<32;i++)l.push([0,.5,1,2][o[19+(i>>2)]>>(i&3)*2&3]);
   let p=28,q=0;for(let i=0;i<o[27];i++,p+=3){q+=o[p];if(q>=(BARS*16+24)*8)return null;ev.push([q/8,o[p+1]&15,o[p+2]/4,Math.min(BARS,(q>>7)+(o[p+1]>>4&1))]);}
   q=0;for(;p+1<o.length;p+=2){q+=o[p];if(q<BARS*16)r.push([q,o[p+1]&15]);}
-  return ev.length?{room:RK[o[1]&3],t:{ev,w,l,r,two:!!(o[1]&4)}}:null;}catch(_){return null;}}
+  return ev.length?{room:RK[o[1]&3],t:{ev,w,l,r,two:!!(o[1]&4),v:o[1]>>3}}:null;}catch(_){return null;}}
 let guest=null;
 async function share(){const t=S.take[S.room];if(!t)return;const u=location.href.split(/[?#]/)[0]+'#'+enc(S.room,t);
   try{if(navigator.share&&matchMedia('(pointer:coarse)').matches){await navigator.share({title:'HOMING',text:'I played you a solo.',url:u});return;}}catch(e){if(e.name==='AbortError')return;}
