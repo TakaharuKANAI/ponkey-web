@@ -123,8 +123,9 @@ const spent=new Array(16).fill(0);      // 打った時も足す: 1打 = 0.1秒�
 function tire(){const t=now(),q=1-Math.exp(-Math.min(1000,t-loadT)/60000);loadT=t;for(let k=0;k<16;k++){load[k]+=((PK.lifted(k)?1:0)-load[k])*q;const m=st==='play'?.5:.65;if(load[k]>m)spent[k]=1;else if(load[k]<m-.15)spent[k]=0;}}
 // deep: 暗い16小節で13以上帰れた人の次の By ear は、最初の8小節だけ灯り、残り24小節が暗い (当てずっぽうは平均9〜10なので13で線を引く)。24のうち14に届かなければ16に戻る
 let deep=false;const dim=b=>deep?b>7&&b<BARS:b<BARS&&(b>>3)%2===1,DIM=()=>deep?24:16,dark=b=>ear&&st==='run'&&dim(b);
+// まだ着いていない側には、2音以上押さえていても必ず1つ灯す (0 だと行き先が見えず、和音で弾く人だけ着けない)。浮かせる鍵の上限4本は play.js が守る
 function pickTwo(b,ex){const c=prog[b],ds=[...on.values()].map(h=>h.d);tgt=[];for(const s of [0,1]){const L=[];for(let d=s*8;d<s*8+8;d++)if(isTone(d,c)&&d!==ex&&!ds.includes(d))L.push([Math.abs(d-lastH[s])-([1,3].includes(c[1].indexOf(d%7))?.8:0)+worn(d),d]);
-  tgt.push(...L.sort((a,b)=>a[0]-b[0]).slice(0,Math.max(0,2-ds.filter(d=>half(d)===s).length)).map(x=>x[1]));}tgtBar=b;}
+  tgt.push(...L.sort((a,b)=>a[0]-b[0]).slice(0,Math.max(both[b]&1<<s?0:1,2-ds.filter(d=>half(d)===s).length)).map(x=>x[1]));}tgtBar=b;}
 // Nest: 2人で役割が違う。下2段 = 家 (灯った石を押さえて待つ)、上2段 = 旅人 (何を弾いてもよい)。家が押さえている間だけ、旅人の側に帰る石が1つ灯って浮く。
 //   帰るまでに弾いた分 (roamed) だけ、伴奏が大きく開く。離すと帰り道は消える。Solo・Duet の決まりには触らない
 // S.swap = 役の入れ替え。弾き終えるたびに、家を守る人と旅に出る人が交代する (家 = ふつうは下の2段、入れ替えると上の2段)
