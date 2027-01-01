@@ -42,7 +42,10 @@ const ROOM={
 if(!ROOM[S.room])S.room='dusk';
 const STEPS=[0,2,4,5,7,9,11],BARS=32;
 let rm=ROOM[S.room],prog=[];
-const build=()=>{rm=ROOM[S.room];const A=rm.A.split(' '),B=rm.B.split(' ');prog=[...A,...A,...B,...A].map(c=>C[c]);prog.push(C[rm.end]);};build();
+// 対旋律: 和音の色を決める音 (3度か7度) を、前の音に近いほうへつないだ1本の線。最後の8小節で歌う
+let line=[];const drawLine=()=>{let q=rm.R+7;line=prog.map(c=>{const o=[1,3].map(i=>c[1][i]).map(i=>{let p=rm.R+STEPS[i]+((c[2]&&c[2][i])||0);while(p<q-6)p+=12;while(p>q+6)p-=12;return p;});return q=Math.abs(o[0]-q)<=Math.abs(o[1]-q)?o[0]:o[1];});};
+const build=()=>{rm=ROOM[S.room];const A=rm.A.split(' '),B=rm.B.split(' ');prog=[...A,...A,...B,...A].map(c=>C[c]);prog.push(C[rm.end]);drawLine();};
+build();
 const pitch=(d,c)=>{const q=d%7;return rm.R+12*(d/7|0)+STEPS[q]+((c&&c[2]&&c[2][q])||0);};
 const isTone=(d,c)=>c[1].includes(d%7);
 
@@ -123,12 +126,18 @@ function letAll(){for(const s of [...on.keys()])up(on.get(s).k,s);}
 // ───── 伴奏。warm (0〜1) が上がるほど楽器が増える
 const near=(x,lo)=>{while(x<lo)x+=12;while(x>=lo+12)x-=12;return x;};
 const bn=c=>near(rm.R+c[0],33),voic=c=>c[1].map(i=>near(rm.R+STEPS[i]+((c[2]&&c[2][i])||0),rm.R-9)).sort((a,b)=>a-b);
+const fifth=c=>near(rm.R+STEPS[c[1][2]]+((c[2]&&c[2][c[1][2]])||0),33);      // 和音の5番目の音 (半音低い和音もあるので、根音+7 と決めつけない)
 function band(n,at,w){
-  const b=n>>4,s=n&15,c=prog[Math.min(b,BARS)],nx=prog[Math.min(b+1,BARS)],sp=ms(),x=at+(s%2?rm.sw*sp:0),P=(t,p,v,o)=>PK.sound(t,p,{at:x,vel:v,...o}),vo=voic(c),last4=b%8===7&&s>=12;
+  const b=n>>4,s=n&15,c=prog[Math.min(b,BARS)],nx=prog[Math.min(b+1,BARS)],sp=ms(),x=at+(s%2?rm.sw*sp:0),sec=b>>3,air=sec===2&&b<20,P=(t,p,v,o)=>air&&(t==='kick'||t==='snare')?0:PK.sound(t,p,{at:x,vel:v,...o}),vo=voic(c),last4=b%8===7&&s>=12;
   if(b>=BARS){if(n===BARS*16){vo.forEach((p,i)=>PK.sound('soft',p,{at:x+i*40,vel:.5,dur:3.2}));P('bass',bn(c),.6);if(w>.5)PK.sound('glass',vo[3]+12,{at:x+260,vel:.3});}return;}
+  // 曲の流れ: A → A (ベースが動く) → B (太鼓が休んで息をつき、後半で戻って盛り上がる) → A (対旋律が入る)
+  if(sec===1&&w>.3&&s===6)P('bass',near(vo[1],33),.3);
+  if(air&&w>.3&&s===8)PK.sound('glass',line[b]+12,{at:x,vel:.16});
+  if(b===23&&w>.4&&s>=8)P('snare',0,.08+.03*(s-8));
+  if(sec===3&&w>.5){if(b===24&&s===0)P('open',0,.5);if(s===0)PK.sound('soft',line[b]+12,{at:x,vel:.3,dur:sp*12/1000});if(s===12&&w>.75)PK.sound('glass',line[b]+12,{at:x,vel:.14});}
   if(rm.feel==='lofi'){
     if(s===0)vo.forEach((p,i)=>PK.sound('soft',p,{at:x+i*14,vel:.34+.1*w,dur:sp*13/1000}));
-    if(w>.16&&(s===0||s===10))P('bass',s?near(bn(c)+7,33):bn(c),s?.42:.6);if(w>.16&&s===14&&b%2)P('bass',bn(nx)-1,.34);
+    if(w>.16&&(s===0||s===10))P('bass',s?fifth(c):bn(c),s?.42:.6);if(w>.16&&s===14&&b%2)P('bass',bn(nx)-1,.34);
     if(w>.3&&s%2===0)P(s===14&&w>.7?'open':'hat',0,s%4?.3:.45);
     if(w>.42&&(s===0||s===7&&w>.6||s===10))P('kick',0,.5);if(w>.42&&(s===4||s===12))P('snare',0,.34);
     if(w>.66&&(s===3||s===6||s===11))vo.slice(1).forEach(p=>P('pluck',p,.16));
@@ -136,17 +145,17 @@ function band(n,at,w){
   else if(rm.feel==='bossa'){
     if(s===0&&b%2===0||s===0&&w<.2)vo.forEach(p=>P('soft',p,.24+.08*w,{dur:sp*14/1000}));
     const cl=b%2?[4,10]:[0,6,12],gt=[0,3,6,10,13];if(w>.12&&gt.includes(s))vo.slice(1).forEach((p,i)=>PK.sound('pluck',p,{at:x+i*9,vel:.17+.06*w}));
-    if(w>.22&&(s===0||s===6||s===8||s===14))P('bass',s===0?bn(c):s===14?bn(nx):near(bn(c)+7,33),s===0?.58:.4);
+    if(w>.22&&(s===0||s===6||s===8||s===14))P('bass',s===0?bn(c):s===14?bn(nx):fifth(c),s===0?.58:.4);
     if(w>.36)P('hat',0,s%4===2?.36:.18);if(w>.5&&cl.includes(s))P('wood',82,.3);
     if(w>.62&&(s===0||s===8||s===7))P('kick',0,s===7?.24:.36);
     if(w>.82&&(s===2||s===5||s===9))P('mallet',vo[(s+b)%4]+12,.2);}
   else{
     if(s===0)vo.forEach((p,i)=>PK.sound('soft',p,{at:x+i*30,vel:.38+.1*w,dur:sp*14/1000}));
-    if(w>.12&&s===0)P('bass',bn(c),.6);if(w>.3&&s===8)P('bass',near(bn(c)+7,33),.4);
+    if(w>.12&&s===0)P('bass',bn(c),.6);if(w>.3&&s===8)P('bass',fifth(c),.4);
     if(w>.24&&s%2===0)P('pluck',[vo[0],vo[1],vo[2],vo[3],vo[2],vo[1],vo[2],vo[3]][s>>1],.2+.08*w);
     if(w>.46&&(s===0||s===10))P('kick',0,.4);if(w>.46&&s===8)P('snare',0,.24);
     if(w>.6&&s%4===0)P('hat',0,.25);if(w>.8&&(s===4||s===12))P('glass',vo[s===4?3:2]+12,.18);}
-  if(last4&&w>.5)P('snare',0,.1+.05*(s-11));
+  if(last4&&w>.5&&b!==23)P('snare',0,.1+.05*(s-11));
 }
 const clk=PK.clock(ms,(n,at)=>{
   marks.push({n,at});if(marks.length>200)marks.splice(0,80);
