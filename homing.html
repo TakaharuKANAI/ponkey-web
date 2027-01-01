@@ -393,8 +393,9 @@ const roved=()=>Object.keys(S.far||{}).some(k=>!/[2n]$/.test(k.replace('noon','x
 function coach(b,p){if(lost!==null)return;const was=b-1;if(was<0||b>=BARS)return;if(nest()){coachNest(b);return;}const novice=!(S.best[S.room+(S.two?'2':'')]>=12);
   if(landed[was]>=1){miss=0;if(++homes>1)tells=0;}else if(!talk[was]){miss++;homes=0;}
   const say=t=>{PK.hint(t);told=b;readT=now()+700+t.split(' ').length*330;};
-  if(ear&&(b===7||b===23&&!deep)){miss=0;say(deep?'Lights out next, and they stay out. Listen, and land.':'Lights out next. Same chords as the start: listen, and land.');return;}
-  if(ear&&b===16){miss=0;say(deep?'New chords now, still in the dark.':'Lights on. New chords for eight bars.');return;}
+  const brief=(k,t,u)=>{miss=0;say(teach(k)?t:u);};      // 合図は毎回要るので消さず、2回読んだ人には短くする
+  if(ear&&(b===7||b===23&&!deep)){deep?brief('ld','Lights out next, and they stay out. Listen, and land.','Lights out next.'):brief('lo','Lights out next. Same chords as the start: listen, and land.','Lights out next.');return;}
+  if(ear&&b===16){deep?brief('nd','New chords now, still in the dark.','New chords now.'):brief('no','Lights on. New chords for eight bars.','Lights on.');return;}
   if(dark(b)){miss=0;return;}
   // 言葉で2回伝わらなければ、バンドが手本を見せる: いまの灯りを1つ鳴らし、変わり目ちょうどに次の灯りへ移る。1曲に3回まで
   if(demo&&b>=demo.b+2){demo=null;tells=miss=0;say('Now you. When the light moves, press it.');return;}
@@ -407,7 +408,7 @@ function coach(b,p){if(lost!==null)return;const was=b-1;if(was<0||b>=BARS)return
   if(b===24&&rise()&&teach('rise')){say('You carried it. Here comes the last chorus.');return;}
   if(S.two&&b-told>=4&&b>5&&[1,2,3].every(i=>both[b-i]===1||both[b-i]===2)&&nag('le',b,1,0)){say('Listen for each other, and land on the same change.');return;}
   if(!miss&&step<2&&homes>=2&&(novice||step===1)){step=2;homes=0;if(teach('yes'))say('Yes, like that. Each landing adds a player to the band.');return;}
-  if(!miss&&!hinted&&!trips&&!S.two&&!roved()&&homes>=(step===2?3:4)&&steady()){hinted=1;say('Safe at home. Now step off the lights, hold it, then come back. The band opens up.');return;}
+  if(!miss&&!hinted&&!trips&&!S.two&&!roved()&&homes>=(step===2?3:4)&&steady()&&(teach('wd')||songs()%4===0)){hinted=1;say('Safe at home. Now step off the lights, hold it, then come back. The band opens up.');return;}
   if(hinted===1&&!trips&&!ans&&tour<2&&!S.two&&!along()&&!miss&&landed[was]>=1&&b-told>=4&&b<BARS-3&&!dark(b+1)&&!((S.far||{})[S.room+(ear?'e':'')]>0)){tour++;trail2={b,i:0};say('Like this: off the lights, then home.');return;}
   if(!miss&&hinted===1&&trips){hinted=2;if(teach('way'))say('That is the way home. The farther you go, the wider it opens.');return;}
   if(!miss&&(step===2||!novice&&step<3)&&(trips||tour>1)&&b-told>=3&&songs()>=1&&homes>=3&&!chats&&!S.two&&!along()&&b<24&&(b&15)!==5&&!brk&&teach('bell')){step=3;say('Now leave a gap after a few notes. The bells will answer.');return;}
