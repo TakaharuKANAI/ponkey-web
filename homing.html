@@ -172,16 +172,19 @@ function sayReply(p){const a=ans;if(!a)return;
 let talk=[],said=[],chats=0;
 // 遠出: 和音の外の音を自分から弾くと far (0〜1) がたまる。離れるほど・長く押すほど大きい。隣の灯りへ帰ると、その分だけ伴奏が開く。
 //   灯りに着くだけでは HOUSE まで (太鼓まで)。全部の楽器は、遠くへ行って帰った人のもの。暗い間 (By ear) は、着くだけで開く
-const HOUSE=.58;let far=0,farT=0,home=6,trips=0,hinted=0,outs=0;      // outs = 帰らずに外れた音を続けて弾いた数。3つ続けば迷子で、遠出には数えない (でたらめに弾いても開かないように)
+const HOUSE=.58;let far=0,farT=0,buzz=0,home=6,trips=0,hinted=0,outs=0;      // outs = 帰らずに外れた音を続けて弾いた数。3つ続けば迷子で、遠出には数えない (でたらめに弾いても開かないように)
 const open=(g,w=0,cap=HOUSE+(1-HOUSE)*Math.min(1,w/.7))=>{warm=Math.max(warm,Math.min(cap,warm+g+.3*w));};
 // 出かけられるのは家にいた人だけ: 直前の3小節に着いていた割合 (の2乗) を掛ける
 const rooted=b=>{let n=0;for(let i=1;i<4;i++)n+=b-i<0||landed[b-i]>=1;return n*n/9;};
-function roam(){if(S.two||![...on.values()].some(h=>h.out&&!isTone(h.d,prog[h.b])))return;far=Math.min(1,far+(outs>2?0:.025));tens=Math.max(tens,.34);const t=now();if(t-farT>620-420*far){farT=t;PK.shiver(110,50+16*far);}}
+// 外れた音にも2種類ある: 和音の音の半音上 = きつい (全体の3割ほど)、ほか = 柔らかい。きつい音は細かくざらつく震えで、遠出も半分しかたまらない。指で濁りを感じ分けられるように
+const harsh=(d,c)=>{const p=pitch(d,c);return voic(c).some(x=>((p-x)%12+12)%12===1);};
+function roam(){const h=S.two?null:[...on.values()].find(h=>h.out&&!isTone(h.d,prog[h.b]));if(!h)return;const x=harsh(h.d,prog[h.b]);far=Math.min(1,far+(outs>2?0:x?.0125:.025));tens=Math.max(tens,.34);const t=now();if(t-farT>(x?340:680-300*far)){farT=t;buzz=t+(x?130:230);}
+  if(t<buzz&&PK.lifted(h.k))PK.shiver(Math.max(60,buzz-t),x?70:50);}      // 震えるのは通電している鍵だけなので、押している鍵そのものを短く押し返し (buzz)、その間だけ震わせる
 function judge(d,b,f,lit){                    // f = その和音になってから何歩目か (先取りなら負)。lit = 灯っていた石か
   const c=prog[b],mash=presses.length>4,w=win()+(dark(b)?ahead():0);      // 灯りは和音より先に動くが、音は変わってからしか聞こえない。暗い間はその分だけ長く待つ
   if(nest()){judgeNest(d,b,lit,c);return;}
   if(dark(b)){const e=Math.abs(d-last),first=!tried[b]&&(!early[b]||e>0&&e<=2);if(f<w||patient(0))tried[b]=1;lit=first;}
-  if(!isTone(d,c)){tens=Math.min(1,tens+.34);if(!S.two&&!mash){far=++outs>2?far*.4:Math.min(1,far+.06+.05*Math.min(5,Math.abs(d-home)));for(const h of on.values())if(h.d===d)h.out=1;}return;}
+  if(!isTone(d,c)){tens=Math.min(1,tens+.34);if(!S.two&&!mash){far=++outs>2?far*.4:Math.min(1,far+(.06+.05*Math.min(5,Math.abs(d-home)))*(harsh(d,c)?.5:1));for(const h of on.values())if(h.d===d)h.out=1;}return;}
   if(S.two){judgeTwo(d,b,f,lit,c);return;}
   const step=Math.abs(d-last),sweet=tens>.2&&step>0&&step<=2;
   if(landed[b]||mash||b>BARS){if(sweet&&lit&&!mash){const way=far*rooted(b);open(.03,way);if(way>=.3){trips++;flash=Math.max(flash,way);if(landed[b]===1){landed[b]=2;paintForm();}}}if(!mash){far=outs=0;home=d;}tens*=.3;return;}
@@ -382,7 +385,7 @@ let waitT=0,liftT=-1e9;
 function lift(k){const d=PK.degOf(k),t=now();if(st==='run'||st==='play'||t-liftT>3000)waitT=t;liftT=t;
   if(play){for(const g of ghost)if(g.k===k)return 1;return 0;}
   if(st==='done'&&now()-doneT<700)return 0;
-  if(st==='run'){const p=pos();for(const h of on.values())if(h.k===k)return keeps(h,bar(p))||h.b>bar(p)?2:0;}
+  if(st==='run'){const p=pos();for(const h of on.values())if(h.k===k)return keeps(h,bar(p))||h.b>bar(p)||h.out&&now()<buzz?2:0;}
   const i=tgt.indexOf(d);if(i<0||t-freed[k]<220)return 0;
   // もう着いた小節では、次の変わり目の前まで一番近い1本だけを浮かせて休ませる。着くとほかが下り、変わる前にまた上がる。押さえている間は次の石も休ませ、離したら上げる (2つの石を行き来すると、両方がずっと浮いたままになるため)。Duet は着いた側だけ。残す1本は直前に弾いた石 (一番近いのはそれ自身) 以外から選ぶ。そうしないと次の石が見つからない
   if(st==='run'&&nest())return 1;
