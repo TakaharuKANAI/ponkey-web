@@ -417,7 +417,7 @@ function show(p){one();
   PK.note(PK.keyOf(d),'glass',pitch(d,prog[bar(n)])+12,{at:t,vel:.55,color:[255,255,250]});said.push([n,d]);}
 // 弾いている途中で本体が切れたら、次にすることを出しておく (知らせは3秒で消えるので)。画面で弾き始めるか、つなぎ直すまで、ほかの案内は出さない
 const gaps=new Set();      // 本体が切れていた小節。本人のせいではないので、終わりの一言の数に入れない
-function link(p){const v=PK.live();if(lost!==null)gaps.add(bar(p));if(had&&!v){lost=p;gaps.add(bar(p));if(brk){brk=0;near0=false;}PK.hint('Connect again to keep going, or play on the screen.');}else if(lost!==null&&v){lost=null;miss=0;told=bar(p);PK.hint(dark(bar(p))?'Back together. Listen for the way home.':'Back together. Press a lit stone.');}else if(lost!==null&&lastP>lost){lost=null;miss=0;told=bar(p);PK.hint('When the light moves, move with it.');}had=v;}
+function link(p){const v=PK.live();if(lost!==null)gaps.add(bar(p));if(had&&!v){lost=p;gaps.add(bar(p));if(brk){const b=bar(p);if(wlog[b]===0&&p-b*16<8)wlog[b]=+warm.toFixed(2);brk=0;near0=false;}PK.hint('Connect again to keep going, or play on the screen.');}else if(lost!==null&&v){lost=null;miss=0;told=bar(p);PK.hint(dark(bar(p))?'Back together. Listen for the way home.':'Back together. Press a lit stone.');}else if(lost!==null&&lastP>lost){lost=null;miss=0;told=bar(p);PK.hint('When the light moves, move with it.');}had=v;}
 function tick(){                              // 50ms ごと: 変わり目を見はる
   if(st!=='run'&&st!=='play')return;const p=pos(),b=bar(p),f=p-(b<<4);
   if(play){const v=b;if(tgtBar!==v){tgt=[];tgtBar=v;}warm=play.cur;if(b!==lastBar){lastBar=b;landed[b]=play.l[b]||0;paintForm();}return;}
