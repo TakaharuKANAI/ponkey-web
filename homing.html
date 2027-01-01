@@ -102,7 +102,7 @@ const half=d=>d>>3,lastH=[4,11];
 const OPEN=24,opened=()=>Object.keys(ROOM).some(k=>S.best[k]>=OPEN);
 let ear=false,tried=[],early=[];      // early = 変わる前に外した音。そのあとは、となりへ1〜2段で解決した時だけ認める (当てずっぽうの2回目を数えない)
 // 鍵の疲れ: この1分くらいに浮いていた割合 (本体をつないだ時だけ)。よく浮いた鍵は灯りに選ばれにくくして、熱を16本に散らす
-const load=new Array(16).fill(0),worn=d=>6*Math.max(0,load[PK.keyOf(d)]-.2);let loadT=0;
+const load=new Array(16).fill(0),worn=d=>12*Math.max(0,load[PK.keyOf(d)]-.15);let loadT=0;
 function tire(){const t=now(),q=1-Math.exp(-Math.min(1000,t-loadT)/60000);loadT=t;for(let k=0;k<16;k++)load[k]+=((PK.lifted(k)?1:0)-load[k])*q;}
 const dark=b=>ear&&st==='run'&&b<BARS&&(b>>3)%2===1;
 function pickTwo(b,ex){const c=prog[b],ds=[...on.values()].map(h=>h.d);tgt=[];for(const s of [0,1]){const L=[];for(let d=s*8;d<s*8+8;d++)if(isTone(d,c)&&d!==ex&&!ds.includes(d))L.push([Math.abs(d-lastH[s])-([1,3].includes(c[1].indexOf(d%7))?.8:0)+worn(d),d]);
@@ -162,7 +162,8 @@ function judgeTwo(d,b,f,lit,c){tens*=.3;
 function bloom(d,c,g){                        // 帰り着いた音に、下から和音の音がそっと重なる
   let e=d-1;while(e>=0&&!isTone(e,c))e--;if(e>=0)PK.sound('glass',pitch(e,c),{vel:.16+.1*g});
   if(g===2){let u=d+1;while(!isTone(u,c))u++;PK.sound('glass',pitch(u,c)+12,{at:now()+ms()*2,vel:.2});}}
-function up(k,src){const h=on.get(src);if(!h)return;on.delete(src);hush(h.p);const p=pos(),bf=before[S.two?half(h.d):0];if(bf&&bf.end===Infinity&&bf.d===h.d)bf.end=bf.at+lenOf(p-h.at);quiet=p;if(st==='run')ev.push([+h.at.toFixed(2),h.d,+Math.max(.5,p-h.at).toFixed(2),h.b]);}
+const freed=new Array(16).fill(-1e9);      // 離した時刻。離した鍵は一度下げる (土台は、押した鍵を 0 に戻すまで浮かせ直さない。押し返しからすぐ次の灯りになると、灯っているのに沈んだままになる)
+function up(k,src){const h=on.get(src);if(!h)return;on.delete(src);freed[h.k]=now();hush(h.p);const p=pos(),bf=before[S.two?half(h.d):0];if(bf&&bf.end===Infinity&&bf.d===h.d)bf.end=bf.at+lenOf(p-h.at);quiet=p;if(st==='run')ev.push([+h.at.toFixed(2),h.d,+Math.max(.5,p-h.at).toFixed(2),h.b]);}
 function letAll(){for(const s of [...on.keys()])up(on.get(s).k,s);}
 
 // ───── 伴奏。warm (0〜1) が上がるほど楽器が増える
@@ -317,7 +318,7 @@ function lift(k){const d=PK.degOf(k),t=now();if(st==='run'||st==='play'||t-liftT
   if(play){for(const g of ghost)if(g.k===k)return 1;return 0;}
   if(st==='done'&&now()-doneT<700)return 0;
   if(st==='run'){const p=pos();for(const h of on.values())if(h.k===k)return keeps(h,bar(p))||h.b>bar(p)?2:0;}
-  const i=tgt.indexOf(d);if(i<0)return 0;if(st==='run')return 1;
+  const i=tgt.indexOf(d);if(i<0||t-freed[k]<220)return 0;if(st==='run')return 1;
   return t-waitT<60000&&i===Math.floor((t-waitT)/2000)%tgt.length?1:0;}
 
 // ───── 画面
