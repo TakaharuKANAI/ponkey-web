@@ -255,19 +255,27 @@ async function share(){const t=S.take[S.room];if(!t)return;const u=location.href
 function arrive(){const g=dec(location.hash.slice(1));if(!g)return;halt();pal=null;guest=g.t;S.room=g.room;build();landed.fill(0);talk=[];paintForm();idleTargets();ink();paintRoom(g.room);PK.hint('Someone played you a solo. Press a lit stone to hear it.');ui();}
 let lastBar=-1;
 // 案内: 一度に1つだけ。2小節つづけて着けない時に、弾き方に合った一言を出す。うまくいったら次のこと (間をあけると鐘が返す) を教える。最後まで弾いたことのある人には、つまずいた時だけ
-let miss=0,homes=0,told=-9,step=0,trail=[],lastP=0;const calm=()=>{miss=homes=step=0;told=-9;trail=[];lastP=0;};
+let miss=0,homes=0,told=-9,step=0,trail=[],lastP=0,tells=0,shown=0,demo=null;const calm=()=>{miss=homes=step=tells=shown=0;demo=null;told=-9;trail=[];lastP=0;};
 function coach(b,p){const was=b-1;if(was<0||b>=BARS)return;const novice=!(S.best[S.room+(S.two?'2':'')]>=12);
-  if(landed[was]>=1){miss=0;homes++;}else if(!talk[was]){miss++;homes=0;}
+  if(landed[was]>=1){miss=0;if(++homes>1)tells=0;}else if(!talk[was]){miss++;homes=0;}
   const say=t=>{PK.hint(t);told=b;};
   if(ear&&(b===7||b===23)){miss=0;say('Lights out next. Same chords as the start: listen, and land.');return;}
   if(ear&&b===16){miss=0;say('Lights on. New chords for eight bars.');return;}
   if(dark(b)){miss=0;return;}
-  if(miss>=2&&b-told>=2){miss=0;step=Math.max(step,1);const h=[...on.values()][0],same=trail.length>3&&trail.every(x=>x.d===trail[0].d);
+  // 言葉で2回伝わらなければ、バンドが手本を見せる: いまの灯りを1つ鳴らし、変わり目ちょうどに次の灯りへ移る。1曲に3回まで
+  if(demo&&b>=demo.b+2){demo=null;tells=miss=0;say('Now you. When the light moves, press it.');return;}
+  if(demo)return;
+  if(miss>=2&&tells>=2&&shown<3&&novice&&!S.two&&!along()&&b<BARS-3){shown++;demo={b,i:0};say('Watch the lit stone. It moves when the chord does.');return;}
+  if(miss>=2&&b-told>=2){miss=0;tells++;step=Math.max(step,1);const h=[...on.values()][0],same=trail.length>3&&trail.every(x=>x.d===trail[0].d);
     say(h&&b-h.b0>=2?'The chord moved on. Let go, and press a lit stone.':!on.size&&p-lastP>20?'The band is waiting. Press a lit stone.':same?'Same stone, new chord. Follow the light to the next one.':'Any stone sings, but the lit ones wake the band.');return;}
   if(S.two&&b-told>=4&&b>5&&[1,2,3].every(i=>both[b-i]===1||both[b-i]===2)){say('Listen for each other, and land on the same change.');return;}
   if(!miss&&step<2&&homes>=2&&(novice||step===1)){step=2;homes=0;say('Yes, like that. Each landing adds a player to the band.');return;}
   if(!miss&&step===2&&novice&&homes>=3&&!chats&&!S.two&&!along()){step=3;say('Now leave a gap after a few notes. The bells will answer.');return;}
   if(step===3&&chats){step=4;say('The bells sang your phrase back. Answer them.');}}
+function show(p){if(tgt.length>1)tgt=[tgt.find(d=>![...on.values()].some(h=>h.d===d))??tgt[0]];      // 手本の間、灯りは1つだけ
+  const n=(demo.b+demo.i)*16+(demo.i?0:4);if(demo.i>1||p<n-.9)return;demo.i++;      // 灯りは1拍前に次へ移っているので、鳴らす直前に選ぶ
+  const d=tgt.find(d=>![...on.values()].some(h=>h.d===d));if(d===undefined)return;const t=now()+Math.max(0,n-p)*ms();
+  PK.note(PK.keyOf(d),'glass',pitch(d,prog[bar(n)])+12,{at:t,vel:.55,color:[255,255,250]});said.push([n,d]);}
 function tick(){                              // 50ms ごと: 変わり目を見はる
   if(st!=='run'&&st!=='play')return;const p=pos(),b=bar(p),f=p-(b<<4);
   if(play){const v=b;if(tgtBar!==v){tgt=[];tgtBar=v;}warm=play.cur;if(b!==lastBar){lastBar=b;landed[b]=play.l[b]||0;paintForm();}return;}
@@ -277,6 +285,7 @@ function tick(){                              // 50ms ごと: 変わり目を見
       for(const h of on.values()){if(h.b===b)continue;const c=prog[b];if(isTone(h.d,c)&&pitch(h.d,c)===h.p){if(prog[b]===prog[lastBar]&&landed[lastBar]>=1&&!landed[b]&&b-h.b0<2){landed[b]=1;warm=Math.min(1,warm+.08);}
         else if(!late[b]&&b-h.b0<3){late[b]=1;warm=Math.min(1,warm+.05);flash=.5;}h.b=b;}else tens=Math.min(1,tens+.5);}}
     lastBar=b;paintForm();coach(b,p);}
+  if(demo&&st==='run')show(p);
   tens*=.985;
   if(ans)sayReply(p);else if(!on.size&&phr.length>=3&&p-quiet>=5&&!along())reply(p);
   if(f>16-ahead()&&b<BARS)for(const h of on.values())if(!keeps(h,b+1))PK.shiver(140,62);
