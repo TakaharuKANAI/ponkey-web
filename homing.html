@@ -80,7 +80,8 @@ const hush=p=>{const f=V.get(p);if(f){V.delete(p);f();}else gone.add(p);};
 let st='idle',marks=[],warm=0,tens=0,tgt=[],tgtBar=-9,last=6,lastOut=null,landed=new Array(BARS+1).fill(0),late=[],ev=[],play=null,doneT=0,flash=0,presses=[];
 const on=new Map();                         // src → {k,d,c (鳴らした時の和音の小節), p, t0 (16分)}
 const ms=()=>15000/rm.bpm;
-function pos(t=now()){let m=null;for(let i=marks.length-1;i>=0;i--)if(marks[i].at<=t){m=marks[i];break;}return m?m.n+Math.min(4,(t-m.at)/ms()):0;}
+let tail=0;      // 伴奏が終わった時刻。最後の音は、離すまで (4秒まで) 弾いた人のもの
+function pos(t=now()){let m=null;for(let i=marks.length-1;i>=0;i--)if(marks[i].at<=t){m=marks[i];break;}return m?m.n+Math.min(tail?64:4,(t-m.at)/ms()):0;}
 const bar=p=>Math.min(BARS,p>>4);
 // 変わり目の1拍前からは、次の和音のほうを見せる
 const win=()=>Math.max(5,900/ms());      // 和音が変わってから着いてもよい歩数。速い曲でも 0.9 秒は待つ
@@ -103,6 +104,7 @@ function down(k,src){
   if(play){finish();return;}
   if(guest&&st==='idle'){listen(guest);return;}
   if(st!=='run'){if(st==='done'&&now()-doneT<700)return;start();}
+  if(tail&&pos()>BARS*16+22)return;      // 余韻の間の新しい音は、リンクに入る長さまで
   const t=now(),p=pos(t),b=bar(p),f=p-(b<<4),nb=Math.min(BARS,b+1),soon=f>=16-ahead()-.3;        // 灯りが移ったあとに次の音を弾いた = 先取り
   const ok=soon&&isTone(d,prog[nb]),cb=ok?nb:b,c=prog[cb],n=pitch(d,c);
   presses=presses.filter(x=>t-x<500);presses.push(t);trail.push({d});if(trail.length>6)trail.shift();lastP=p;
@@ -196,13 +198,15 @@ const clk=PK.clock(ms,(n,at)=>{
     for(;play.j<play.r.length&&play.r[play.j][0]<n+1;play.j++){const [q,d]=play.r[play.j],t=at+(q-n)*ms(),x=pitch(d,prog[bar(q)]);PK.note(PK.keyOf(d),'glass',x+12,{at:t,vel:.5,color:[255,250,235]});PK.sound('mallet',x,{at:t,vel:.3});}}
   else if(n%16===0&&n>>4<=BARS)wlog[n>>4]=+warm.toFixed(2);
   band(n,at,play?play.cur:warm);
-  if(n>=BARS*16+14){clk.stop();const id=sess;setTimeout(()=>{if(id===sess)play?finish():done();},Math.max(0,at-now())+400);}
+  if(n>=BARS*16+14){clk.stop();const id=sess,end=Math.max(0,at-now())+400;
+    if(play){let z=end;for(;play.i<play.ev.length;play.i++)replay(play.ev[play.i],n,at);for(const e of play.ev)if(e[0]+e[2]>n-8)z=Math.max(z,at-now()+(e[0]+e[2]-n)*ms()+300);setTimeout(()=>{if(id===sess)finish();},Math.min(z,8000));return;}
+    tail=at;const wait=()=>{if(id!==sess)return;if(on.size&&now()-tail<4000)setTimeout(wait,60);else done();};setTimeout(wait,end);}
 });
 let sess=0,wlog=[];
-function start(){peak=null;before[0]=before[1]=null;sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;calm();clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);va=S.va=nextVa();PK.hint(S.two?'When the light moves, move with it. Land together and the band swells.':'When the light moves, move with it.');ui();paintForm();}
+function start(){peak=null;tail=0;before[0]=before[1]=null;sess++;PK.audio();PK.cut();V.clear();gone.clear();build();st='run';play=null;warm=.05;tens=0;ev=[];wlog=[];marks=[];landed.fill(0);late=[];talk=[];said=[];chats=0;phr=[];ans=null;quiet=0;both.length=0;lastH[0]=4;lastH[1]=11;presses=[];lastBar=-1;calm();clk.start(0);marks=[{n:0,at:now()}];PK.listen(true);va=S.va=nextVa();PK.hint(S.two?'When the light moves, move with it. Land together and the band swells.':'When the light moves, move with it.');ui();paintForm();}
 function halt(){sess++;clk.stop();letAll();PK.cut();V.clear();play=null;st='idle';last=6;idleTargets();PK.listen(false);PK.hint(hi());paintForm();ui();}
 const count=()=>landed.slice(0,BARS).filter(x=>x>=1).length;
-function done(){letAll();st='done';doneT=now();PK.listen(false);const h=count(),sw=landed.slice(0,BARS).filter(x=>x===2).length,bk=S.room+(S.two?'2':''),b=S.best[bk]||0;
+function done(){letAll();tail=0;st='done';doneT=now();PK.listen(false);const h=count(),sw=landed.slice(0,BARS).filter(x=>x===2).length,bk=S.room+(S.two?'2':''),b=S.best[bk]||0;
   if(ev.length){ev.sort((a,b)=>a[0]-b[0]);S.take[S.room]={ev,w:wlog,l:landed.map((x,i)=>x||(talk[i]?.5:0)),r:said,two:S.two,v:va};}
   peak=ev.length?bestOf(S.take[S.room]):null;S.va=va;if(h>b)S.best[bk]=h;db.set(S);last=6;idleTargets();PK.hint(`Home in ${h} of ${BARS} bars${sw?`, ${sw} ${S.two?'together':'sweetly'}`:''}. ${chats&&!peak?`The bells replied ${chats===1?'once':chats+' times'}. `:''}${h>b&&b?'Your warmest yet.':peak?'':'Listen, or play again.'}${peak?(h>b&&b?' ':'')+'Touch the line to hear your best four.':''}`);paintForm();ui();}
 // いちばん良かった4小節: 着いた小節 (Sweet・Together は2倍) と、その間の伴奏の温かさで選ぶ。弾き終わったあとに帯へ印を付け、触るとそこだけ鳴る
