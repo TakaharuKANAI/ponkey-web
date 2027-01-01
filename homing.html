@@ -26,7 +26,7 @@
 #form{position:relative}#form.can{cursor:pointer}#form.can::after{content:'';position:absolute;inset:-11px 0}#form.top::before{content:'';position:absolute;bottom:-6px;left:var(--l);width:var(--w);height:2px;border-radius:1px;background:currentColor}
 #form i{flex:1;height:5px;border-radius:3px;background:currentColor;opacity:.2;transition:height .25s,opacity .25s}
 #form i:nth-child(8n+9){margin-left:5px}
-#form.up i:nth-child(n+25):not(.h1):not(.h2):not(.ht){height:11px;opacity:.6;background:none;box-shadow:inset 0 0 0 1.5px currentColor}#form i.now{opacity:.55}#form i.ht{height:8px;opacity:.45}#form i.h1{height:11px;opacity:.75}#form i.h2{height:20px;opacity:1}
+#form i.op{height:7px;opacity:.5;background:none;box-shadow:inset 0 0 0 1.5px currentColor}#form.up i.op{height:11px;opacity:.6}#form i.now{opacity:.55}#form i.ht{height:8px;opacity:.45}#form i.h1{height:11px;opacity:.75}#form i.h2{height:20px;opacity:1}
 #board.two::after{content:'';position:absolute;left:3%;right:3%;top:50%;border-top:2px dotted var(--ink);opacity:.45;pointer-events:none}
 </style>
 <script>
@@ -173,7 +173,7 @@ const fifth=c=>near(rm.R+STEPS[c[1][2]]+((c[2]&&c[2][c[1][2]])||0),33);      // 
 // 伴奏の型 0〜7: 刻み (1)・太鼓 (2)・飾り (4) が2通りずつ。弾くたびに変わり (前回と同じものは続けない)、ソロと一緒に記録する。0 = はじめの型。**型の中身を変えると、贈ったソロの伴奏が変わる**
 let va=0;const nextVa=()=>S.va===undefined?0:(S.va+1+Math.floor(Math.random()*7))%8;
 // 静かな B (17〜24小節) で6つ以上着いたら、最後の8小節がもう一段高まる。着いた小節は記録とリンクに入るので、聴き直しても同じ
-const rise=(l=play?play.l:landed)=>{let n=0;for(let i=16;i<24;i++)if(l[i]>=1)n++;return n>=6;};
+const quietHomes=l=>{let n=0;for(let i=16;i<24;i++)if(l[i]>=1)n++;return n;},rise=(l=play?play.l:landed)=>quietHomes(l)>=6;
 const aloft=p=>(st==='run'||st==='play')&&p>=384&&p<BARS*16+8&&rise();      // いま高まっているか。画面の光と鍵の光が使う
 function band(n,at,w){const v1=va&1,v2=va&2,v4=va&4;
   const b=n>>4,s=n&15,c=prog[Math.min(b,BARS)],nx=prog[Math.min(b+1,BARS)],sp=ms(),x=at+(s%2?rm.sw*sp:0),sec=b>>3,air=sec===2&&b<20,P=(t,p,v,o)=>air&&(t==='kick'||t==='snare')?0:PK.sound(t,p,{at:x,vel:v,...o}),vo=voic(c),last4=b%8===7&&s>=12;
@@ -289,6 +289,7 @@ function coach(b,p){const was=b-1;if(was<0||b>=BARS)return;const novice=!(S.best
     say(h&&b-h.b0>=2?'The chord moved on. Let go, and press a lit stone.':!on.size&&p-lastP>20?'The band is waiting. Press a lit stone.':same?'Same stone, new chord. Follow the light to the next one.':'Any stone sings, but the lit ones wake the band.');return;}
   if(b===16&&b-told>=2&&homes>1){say('A quiet stretch. Stay with the changes, and the last chorus will lift.');return;}
   if(b===24&&rise()){say('You carried it. Here comes the last chorus.');return;}
+  if(b===24&&quietHomes(landed)>=4){say(quietHomes(landed)===5?'So close. One more landing would have lifted this chorus.':'Close. Two more landings would have lifted this chorus.');return;}
   if(S.two&&b-told>=4&&b>5&&[1,2,3].every(i=>both[b-i]===1||both[b-i]===2)){say('Listen for each other, and land on the same change.');return;}
   if(!miss&&step<2&&homes>=2&&(novice||step===1)){step=2;homes=0;say('Yes, like that. Each landing adds a player to the band.');return;}
   if(!miss&&step===2&&novice&&homes>=3&&!chats&&!S.two&&!along()){step=3;say('Now leave a gap after a few notes. The bells will answer.');return;}
@@ -343,7 +344,8 @@ PK.mount({title:'HOMING',palette:rm.p,hint:hi(),
   down,up,lift,stop(){if(st==='run'||st==='play')halt();},part(n){if(st==='run')return;if(n===0)play?finish():listen();if(n===1)play?finish():best();if(n===2&&!play)pal?alongSet():earSet();},
   led(k){const d=PK.degOf(k),h=rm.hue[k>>2];if(play)return h.map(v=>v*(.05+glow()));let a=.05+glow();if(tgt.includes(d))a=.42;for(const q of on.values())if(q.k===k)a=.9;return h.map(v=>v*a);}});
 const fi=[...$('form').children||[]];
-function paintForm(){const b=st==='run'||st==='play'?Math.max(0,lastBar):-1;fi.forEach((e,i)=>{e.className=(landed[i]===2?'h2':landed[i]>=1?'h1':talk[i]||play&&landed[i]?'ht':'')+(i===b?' now':'');});const f=$('form'),o=!!peak&&st==='done';f.classList.toggle('up',b>=16&&rise(landed));f.classList.toggle('can',o);const m=!!peak&&(o||!!play);f.classList.toggle('top',m);if(m&&fi[peak.b]&&fi[peak.b+3]){const a=fi[peak.b],z=fi[peak.b+3];f.style.setProperty('--l',a.offsetLeft+'px');f.style.setProperty('--w',z.offsetLeft+z.offsetWidth-a.offsetLeft+'px');}f.tabIndex=o?0:-1;f.setAttribute('aria-hidden',!o);}
+function paintForm(){const b=st==='run'||st==='play'?Math.max(0,lastBar):-1,qh=quietHomes(landed),open=b<16||b>=24&&qh<6?0:Math.min(8,Math.round(qh*8/6));      // 静かな8小節で着くたびに最後の枠が開き、6つで全部開く
+  fi.forEach((e,i)=>{e.className=(landed[i]===2?'h2':landed[i]>=1?'h1':talk[i]||play&&landed[i]?'ht':i>=24&&i<24+open?'op':'')+(i===b?' now':'');});const f=$('form'),o=!!peak&&st==='done';f.classList.toggle('up',b>=16&&rise(landed));f.classList.toggle('can',o);const m=!!peak&&(o||!!play);f.classList.toggle('top',m);if(m&&fi[peak.b]&&fi[peak.b+3]){const a=fi[peak.b],z=fi[peak.b+3];f.style.setProperty('--l',a.offsetLeft+'px');f.style.setProperty('--w',z.offsetLeft+z.offsetWidth-a.offsetLeft+'px');}f.tabIndex=o?0:-1;f.setAttribute('aria-hidden',!o);}
 function ui(){$('left').style.visibility=st==='run'||st==='play'?'hidden':'';$('ear').hidden=S.two||!opened()||!!pal||!!guest;$('along').hidden=!pal||S.two;$('along').querySelector('button').setAttribute('aria-pressed',along());const mix=(S.take[S.room]||{ev:[]}).ev.some(e=>e[4]);$('share').textContent=mix?'Share together':'Share this solo';$('ear').querySelector('button').setAttribute('aria-pressed',!!S.ear);const g=$('go'),r=st==='run'||st==='play';g.textContent=r?'Stop':'Listen';g.hidden=!r&&!guest&&!S.take[S.room];$('share').hidden=r||!!guest||!S.take[S.room];}
 $('form').onclick=best;$('form').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();best();$('go').focus({preventScroll:true});}};
 $('go').onclick=()=>{PK.audio();st==='run'||st==='play'?halt():listen();};
