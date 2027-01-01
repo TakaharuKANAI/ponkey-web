@@ -236,7 +236,7 @@ const near=(x,lo)=>{while(x<lo)x+=12;while(x>=lo+12)x-=12;return x;};
 const bn=c=>near(rm.R+c[0],33),voic=c=>c[1].map(i=>near(rm.R+STEPS[i]+((c[2]&&c[2][i])||0),rm.R-9)).sort((a,b)=>a-b);
 const fifth=c=>near(rm.R+STEPS[c[1][2]]+((c[2]&&c[2][c[1][2]])||0),33);      // 和音の5番目の音 (半音低い和音もあるので、根音+7 と決めつけない)
 // 伴奏の型 0〜7: 刻み (1)・太鼓 (2)・飾り (4) が2通りずつ。弾くたびに変わり (前回と同じものは続けない)、ソロと一緒に記録する。0 = はじめの型。**型の中身を変えると、贈ったソロの伴奏が変わる**
-let va=0;const nextVa=()=>S.va===undefined?0:(S.va+1+Math.floor(Math.random()*7))%8;
+let va=0;const nextVa=()=>S.va===undefined?0:S.va^[3,5,7][Math.floor(Math.random()*3)];      // 1 のビット (刻みの形) は必ず裏返す。2 と 4 だけだと、ほとんど同じ伴奏に聞こえる
 // 静かな B (17〜24小節) で6つ以上着いたら、最後の8小節がもう一段高まる。着いた小節は記録とリンクに入るので、聴き直しても同じ
 const quietHomes=l=>{let n=0;for(let i=16;i<24;i++)if(l[i]>=1)n++;return n;},rise=(l=play?play.l:landed)=>quietHomes(l)>=6;
 const aloft=p=>(st==='run'||st==='play')&&p>=384&&p<BARS*16+8&&rise();      // いま高まっているか。画面の光と鍵の光が使う
