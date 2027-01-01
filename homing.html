@@ -272,11 +272,15 @@ function band(n,at,w){const v1=va&1,v2=va&2,v4=va&4;
     if(w>.6&&s%4===0)P('hat',0,.25);if(w>.8&&(v4?s===2||s===10:s===4||s===12))P('glass',vo[s===(v4?2:4)?3:2]+12,.18);}
   if(last4&&w>.5&&b!==23)P(v2&&s%2===0?'kick':'snare',0,.1+.05*(s-11));
 }
+// 聴き直しの温かさ。記録は小節の頭の値だけなので、そのままだとバンドの応えが1小節遅れる。頭で少し冷め (run と同じ)、灯りに着いた音のところで次の小節の値になる、と読み直す (リンクの形は同じ)。65 = 時計が先に予約する分
+function landAt(q){if(!play.at){play.at=[];for(const e of play.ev){const b=e[3]===undefined?bar(e[0]):e[3];if(!e[4]&&play.at[b]===undefined&&b<BARS&&isTone(e[1],prog[b]))play.at[b]=e[0];}}return play.at[q];}
+function warmAt(n){const q=n>>4,w=play.w,a=w[q],z=w[q+1];if(!a||!(n&15)||z===undefined)return a;const L=play.l[q]>=1?landAt(q):undefined,pre=Math.max(0,a-(q?play.l[q-1]?.06:.12:0));
+  return L===undefined?z&&z<a?z:pre:n>L+65/ms()?z||a:pre;}
 const clk=PK.clock(ms,(n,at)=>{
   n+=play?play.off:base;
   if(play&&play.end<BARS*16&&n>=play.end){clk.stop();voic(prog[n>>4]).forEach((p,i)=>PK.sound('soft',p,{at:at+i*40,vel:.45,dur:2.6}));PK.sound('bass',bn(prog[n>>4]),{at,vel:.5});const id=sess;setTimeout(()=>{if(id===sess)finish();},Math.max(0,at-now())+2200);return;}
   marks.push({n,at});if(marks.length>200)marks.splice(0,80);
-  if(play){if(n%16===0&&n>>4<play.w.length)play.cur=play.w[n>>4];for(;play.i<play.ev.length&&play.ev[play.i][0]<n+1;play.i++)replay(play.ev[play.i],n,at);
+  if(play){if(n>>4<play.w.length)play.cur=warmAt(n);for(;play.i<play.ev.length&&play.ev[play.i][0]<n+1;play.i++)replay(play.ev[play.i],n,at);
     for(;play.j<play.r.length&&play.r[play.j][0]<n+1;play.j++){const [q,d]=play.r[play.j],t=at+(q-n)*ms(),x=pitch(d,prog[bar(q)]);PK.note(PK.keyOf(d),'glass',x+12,{at:t,vel:.5,color:[255,250,235]});PK.sound('mallet',x,{at:t,vel:.3});}}
   else{if(n%16===0&&n>>4<=BARS){const q=n>>4;wlog[q]=hush0(q)?0:q===won&&q?1:+(wlog[q-1]===0&&q%16===8?Math.min(.93,warm):warm).toFixed(2);}if(along())for(;pal.i<pal.ev.length&&pal.ev[pal.i][0]<n+1;pal.i++)replay(pal.ev[pal.i],n,at);}
   band(n,at,play?play.cur:hush0(n>>4)?0:warm);
