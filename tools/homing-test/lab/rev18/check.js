@@ -1,0 +1,8 @@
+// node check.js app1 app2 …  本体の鍵だけで乱打し、こわれないか・鍵の動きの決まりを守るかを見る (1本 1秒ほど)
+const F=require('../rev8/fake.js');const _l=console.log;
+for(const app of process.argv.slice(2)){const o=[];let mx=0,L=0,S=0,T=0,ks=new Set(),lk=new Set(),lit=new Set(),stopUp=0,hidUp=0,stopHit=0,same=0,sing=0,err='';
+ for(let seed=1;seed<=3;seed++){try{console.log=()=>{};const H=F(app,{seed,draw:seed===3?1:0});let r=seed*7919;const rnd=n=>(r=(r*1103515245+12345)&0x7fffffff)/0x7fffffff*n|0;const held=[];
+  H.run(.5);H.touch();for(let i=0;i<220;i++){const k=rnd(16);H.dev('keydown',{key:k});held.push(k);H.run(.05+rnd(20)/100);while(held.length>rnd(4))H.dev('keyup',{key:held.shift()});const up=H.raised();mx=Math.max(mx,up.length);if(up.length)L++;T++;up.forEach(k=>lk.add(k));(H.led||[]).forEach((c,k)=>{if(c[0]+c[1]+c[2]>40)lit.add(k);});if(i%60===59)H.run(4);}
+  while(held.length)H.dev('keyup',{key:held.shift()});H.hits.forEach(h=>ks.add(h[1]));S+=H.hits.length;for(let k=0;k<16;k++){const a=H.hits.filter(h=>h[1]===k).map(h=>h[0]);let j=0;for(let i=0;i<a.length;i++){while(a[i]-a[j]>30000)j++;same=Math.max(same,i-j+1);}}
+  sing+=H.sing.length;H.dev('partdown',{key:7});H.run(1.2);stopUp+=H.raised().length;const h=H.hits.length;H.run(3);stopHit+=H.hits.length-h;H.dev('keydown',{key:5});H.dev('keyup',{key:5});H.run(2);H.hide(true);H.run(1.2);hidUp+=H.raised().length;if(H.bad)err+=' NaN:'+H.errs[0];}catch(e){err+=' '+String(e.stack).slice(0,260);}finally{console.log=_l;}}
+ _l((err||mx>4||stopUp||hidUp||stopHit?'NG ':'ok ')+app,'浮く時間',(L/T*100).toFixed(0)+'%','浮いた鍵',lk.size,'光った鍵',lit.size,'打った鍵',ks.size,'打鍵/分',(S/3/1.3|0),'同じ鍵30秒',same,'最大同時',mx,'震え',sing,stopUp||hidUp||stopHit?`停止後 浮き${stopUp} 裏で浮き${hidUp} 打鍵${stopHit}`:'',err);}

@@ -1,0 +1,2 @@
+const F=require('./rev8/fake.js');const H=F('homing',{seed:1,ls:{ponkey_homing_v01:JSON.stringify({room:'dusk',best:{},take:{}})}});H.run(.5);H.touch();
+console.log('初めは開いていない',!H.e('opened()'),'P3を押しても',(H.e('earSet()'),H.e('!S.ear')));H.e('start();for(let i=0;i<32;i++)landed[i]=i<25?1:0;ev.push([1,5,4,0]);done()');console.log(H.hint(),H.e('opened()'));H.e('earSet()');console.log(H.hint(),H.e('S.ear'));H.e('start()');console.log('ear',H.e('ear'));H.e('done();listen()');console.log('聴く時は消えない',!H.e('ear'),H.errs.length);

@@ -1,0 +1,4 @@
+// 終わりの案内: 腕前ごとに続けて3曲 (2秒後に次)
+const F=require('./rev8/fake.js');const room=process.argv[2],pct=+process.argv[3];let x=977;const R=n=>(x=(x*1103515245+12345)&0x7fffffff)%9973%n;const H=F('homing',{seed:3,ls:{ponkey_homing_v01:JSON.stringify({room})}});H.run(.5);H.touch();H.run(.3);let h=null,n=0,prev='';const out=[];
+for(let g=0;g<3;g++){if(g){const k=H.e('PK.keyOf(tgt[0])');H.dev('keydown',{key:k});H.run(.2);H.dev('keyup',{key:k});}H.run(150,()=>{const s=H.e('st');if(s==='done')return false;if(H.now<n)return;if(h!=null)H.dev('keyup',{key:h});const u=H.e('tgt.map(d=>PK.keyOf(d))');h=R(100)<pct&&u.length?u[R(u.length)]:R(16);H.dev('keydown',{key:h});n=H.now+500+R(900);});if(h!=null)H.dev('keyup',{key:h});h=null;H.run(.3);out.push(`   ${g+1}曲目 静か ${H.e('quietHomes(landed)')} 「${H.hint()}」`);let t=H.hint();H.run(8,()=>{if(H.hint()!==t){t=H.hint();out.push('        → '+t);}});n=H.now+10;}
+console.log(room,pct+'%\n'+out.join('\n'),'err',H.errs.length);

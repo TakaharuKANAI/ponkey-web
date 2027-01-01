@@ -1,0 +1,583 @@
+. oldlink2 ember
+. oldlink2 dusk
+. ear76 ember 上手 409
+. ear76 ember ふつう 408
+. duet ember
+. hold dusk
+. oldlink2 noon
+. mask78 dusk 上手 502
+. hold ember
+. hold noon
+. ear76 noon 上手 412
+. slow ember 1600 1
+. same80 noon 14
+. brk dusk ゆるい 6
+. touch noon 1人
+. end noon
+. drift coast 音楽家 8 7
+. when81 dusk ear 3
+. ear76 dusk 初めて 401
+. ear76 dusk ふつう 402
+. devmonkey ember solo 8
+. devmonkey coast duet 5
+. when81 dusk solo 3
+. when81 dusk nest 3
+. touch ember 1人
+. frames dusk
+. ear76 ember 初めて 407
+. career ember 初めて 2
+. whose ember
+. when81 dusk duet 3
+. same80 ember 13
+. oldlink2 coast
+. mask78 noon ふつう 507
+. fair dusk 0 12
+. eartip79 dusk 耳 643
+. earladder ember .55 11
+. earladder dusk .95 1
+. duet noon
+. drift ember ふつう 8 8
+. drift dusk 初めて 8 7
+. chain ember busy
+. career2 ember nest ふつう 333
+. whose noon
+. whose dusk
+. whose coast
+. same80 dusk 11
+. reach coast
+. hold coast
+. fun ember 自由
+. first ember 見て分かる
+. find ember まねる
+. find dusk 読む
+. earslow ember 1600 45
+. ear76 noon 初めて 410
+. ear76 dusk 上手 403
+. ear76 coast 上手 406
+. ear76 coast ふつう 405
+. duet dusk
+. duet coast
+. demo ember
+. chain dusk busy
+. brk ember 灯りを追う 6
+. brk coast 灯りを追う 6
+. alt ember
+. touch ember 2人
+. touch dusk 2人
+. touch dusk 1人
+. touch coast 2人
+. touch coast 1人
+. tip70 ember wrong 50
+. tip70 coast wrong 46
+. style81 ember duet 歌う 4
+. slow noon 2000 1
+. slow ember 1600 2
+. slow dusk 1600 2
+. slow dusk 1600 1
+. slow coast 2000 1
+. slow coast 1600 1
+. sim ember follow
+. sim dusk follow
+. say72t noon nest 0.95 0.3x 46
+. same80 coast 12
+. recut75 noon 1 1
+. recut75 ember 1 1
+. recut75 dusk 1 1
+. palslide dusk solo 4
+. palslide dusk duet 3
+. palslide coast duet 3
+. nest ember 守る 静か
+. nest dusk 守る 帰る 交代
+. mix ember alongpalm
+. mix dusk alongpalm
+. long ember 追う
+. long ember でたらめ
+. lit73 noon nest .8 20
+. lit73 noon ear .15 7
+. lit73 dusk solo .8 2
+. lit73 dusk solo .15 1
+. lit73 dusk nest .8 18
+. lit73 dusk ear .8 6
+. lit73 dusk duet .8 14
+. lit73 dusk duet .15 13
+. lit73 dusk deep .8 10
+. lit73 dusk deep .15 9
+. lag noon 40 40
+. lag noon 200 200
+. lag dusk 40 40
+. lag coast 40 40
+. hints dusk 上手
+. heat82 ember 1
+. heat82 dusk 3
+. heat noon
+. heat ember
+. heat dusk
+. heat coast
+. fun noon 遠出
+. fun noon 自由
+. fun noon 柔らかく
+. fun noon 最小
+. fun noon 冒険
+. fun noon きつく
+. fun ember 遠出
+. fun ember 柔らかく
+. fun ember 冒険
+. fun ember でたらめ
+. fun ember きつく
+. fun dusk 柔らかく
+. fun dusk 冒険
+. fun dusk でたらめ
+. fun dusk きつく
+. fun coast 自由
+. fun coast 冒険
+. fun coast でたらめ
+. first dusk 見て分かる
+. fin ember 25
+. eartip79 noon 半分 651
+. eartip79 ember 耳 649 切
+. eartip79 ember 耳 649
+. eartip79 ember 半分 648
+. eartip79 ember 勘 647
+. eartip79 dusk 半分 642
+. eartip79 dusk 勘 641
+. eartip79 coast 耳 646
+. earslow noon 1600 45
+. earslow noon 1100 100
+. earslow ember 1100 100
+. earslow dusk 1600 45
+. earslow dusk 1100 100
+. earslow coast 1100 100
+. earladder noon .8 8
+. earladder ember .95 3
+. earladder dusk .55 9
+. earladder coast .8 6
+. ear76 noon ふつう 411
+. ear76 coast 初めて 404
+. devmonkey noon solo 3
+. devmonkey ember duet 4
+. devmonkey dusk nest 6
+. devmonkey coast solo 2
+. demo dusk
+. chain noon normal
+. career2 noon nest 初めて 1012 - 3
+. career2 noon duet 上手 703
+. career2 dusk duet 初めて 507
+. career2 coast nest 上手 1054 - 3
+. career dusk 上手 1
+. career dusk ふつう 1
+. brklag dusk 灯りを追う 4 120
+. brklag dusk 数える 4 200
+. brklag coast 数える 4 160
+. brk noon 灯りを追う 6
+. brk noon 数える
+. brk ember 数える
+. brk dusk 灯りを追う 6
+. brk dusk 数える
+. brk coast 数える
+. brk coast ゆるい 6
+. banddiff noon でたらめ 3
+. banddiff ember ゆるい 3
+. banddiff coast 数える 3
+. alt dusk duet
+. along dusk
+. va ember
+. va coast
+. ui 8 6
+. ui 8 5
+. travel noon x
+. travel ember x
+. tourlog noon x
+. tourlog dusk x
+. touch noon 2人
+. tip70 noon wrong 54
+. tip70 noon quiet 53
+. tip70 noon good 55
+. tip70 noon few 56
+. tip70 ember quiet 49
+. tip70 ember good 51
+. tip70 ember few 52
+. tip70 dusk wrong 42
+. tip70 dusk quiet 41
+. tip70 dusk good 43
+. tip70 dusk few 44
+. tip70 coast quiet 45
+. tip70 coast good 47
+. tip70 coast few 48
+. swap dusk
+. style81 noon duet 歌う 4
+. style81 noon duet 和音3 4
+. style81 noon duet 和音 4
+. style81 ember duet 和音3 4
+. style81 ember duet 和音 4
+. style81 dusk nest 和音3 4
+. style81 dusk nest 刻む 4
+. style81 dusk ear 和音3 4
+. style81 dusk ear 刻む 4
+. style81 dusk duet 歌う 4
+. style81 dusk duet 和音3 4
+. style81 dusk duet 和音 4
+. style81 coast duet 歌う 4
+. style81 coast duet 和音 4
+. slow noon 1600 2
+. slow noon 1600 1
+. slow coast 1600 2
+. sim noon follow
+. sim coast random
+. sim coast follow
+. say72t noon nest 0.3 0.95 45
+. say72t noon duet 0.95 0.95 37
+. say72t noon duet 0.95 0.3 38
+. say72t noon duet 0.5x 0.5x 42
+. say72t ember nest 0.95 0.3x 34
+. say72t ember duet 0.95 0.3 26
+. say72t ember duet 0.5x 0.5x 30
+. say72t ember duet 0.5 0.5 29
+. say72t dusk nest 0.95 0.3x 10
+. say72t dusk duet 0.95 0.3 2
+. say72t dusk duet 0.5x 0.5x 6
+. say72t dusk duet 0.5 0.5 5
+. say72t coast nest 0.95 0.3x 22
+. say72t coast nest 0.3 0.95 21
+. say72t coast duet 0.5x 0.5x 18
+. risen noon
+. risen ember
+. risen dusk
+. risen coast
+. rev18/check homing
+. replay coast
+. relay noon すぐやめる
+. relay dusk
+. relay coast
+. recut75 noon 8 1
+. recut75 noon 5 2
+. recut75 noon 10 2
+. recut75 ember 8 1
+. recut75 ember 5 2
+. recut75 ember 10 2
+. recut75 dusk 8 1
+. recut75 dusk 5 2
+. recut75 dusk 10 2
+. recut75 coast 8 1
+. recut75 coast 5 2
+. recut75 coast 10 2
+. recut75 coast 1 1
+. park ember 20 30 along
+. park dusk 3 20 solo
+. park dusk 14 700 solo
+. park coast 27 90 duet
+. palslide noon solo 4
+. palslide noon duet 3
+. palslide ember solo 4
+. palslide ember duet 3
+. palslide coast solo 4
+. next77 noon 7
+. next77 ember 7
+. next77 dusk 7
+. nest noon 離す 帰る 交代
+. nest noon 離す 帰る
+. nest ember 守る 静か 交代
+. nest dusk 守る 帰る
+. nest dusk 守る でたらめ 交代
+. nest dusk 守る でたらめ
+. nest coast 守る すぐ 交代
+. nest coast 守る すぐ
+. mix noon alongpalm
+. mix ember along
+. mix coast alongpalm
+. long2 noon 手ざわり
+. long2 ember 手ざわり
+. long2 dusk 手ざわり
+. long2 coast 手ざわり
+. long noon 追う
+. long noon 押し続け
+. long dusk 追う
+. long coast 追う
+. lit73 noon solo .8 4
+. lit73 noon solo .15 3
+. lit73 noon nest .8 57
+. lit73 noon nest .8 55
+. lit73 noon nest .8 51
+. lit73 noon nest .15 19
+. lit73 noon ear .8 8
+. lit73 noon duet .8 16
+. lit73 noon duet .15 15
+. lit73 noon deep .8 12
+. lit73 noon deep .15 11
+. lit73 dusk nest .8 51
+. lit73 dusk nest .15 17
+. lit73 dusk ear .15 5
+. listen dusk 和音 聴き直し
+. link ember
+. lag dusk 200 200
+. lag coast 200 200
+. hot ember 遠出
+. hot dusk 遠出
+. hot dusk Nest
+. hot coast 遠出
+. hints dusk 苦手
+. hints coast 上手
+. hints coast はじめて
+. heat82 noon 3
+. heat82 noon 2
+. heat82 noon 1
+. heat82 ember 3
+. heat82 ember 2
+. heat82 dusk 2
+. heat82 dusk 1
+. heat82 coast 3
+. heat82 coast 2
+. heat82 coast 1
+. harm ember
+. harm dusk
+. harm coast
+. half coast duet 1
+. glow noon
+. glow dusk
+. glow coast
+. giftkeep noon 有
+. giftkeep ember 無
+. giftkeep dusk 無
+. giftkeep coast 有
+. gang73 dusk solo
+. gang73 dusk mixed
+. gang73 dusk duet
+. gang73 coast duet
+. fun noon でたらめ
+. fun ember 最小
+. fun dusk 遠出
+. fun dusk 自由
+. fun dusk 最小
+. fun coast 遠出
+. fun coast 最小
+. full ember
+. full dusk
+. first69 noon second 12
+. first69 noon play 10
+. first69 ember quit 8
+. first69 ember play 7
+. first69 dusk second 3
+. first69 dusk quit 2
+. first69 dusk play 1
+. first69 coast quit 5
+. first noon 見て分かる
+. first dusk true
+. first coast 見て分かる
+. find coast まねる
+. fin ember 95
+. fin ember 50
+. fin ember 0
+. eartip79 noon 耳 652 切
+. eartip79 noon 耳 652
+. eartip79 noon 勘 650
+. eartip79 dusk 耳 643 切
+. eartip79 coast 耳 646 切
+. eartip79 coast 半分 645
+. eartip79 coast 勘 644
+. earslow coast 1600 45
+. earladder noon .95 4
+. earladder noon .55 12
+. earladder ember .8 7
+. earladder dusk .8 5
+. earladder coast .95 2
+. earladder coast .55 10
+. ear noon 耳
+. duo71 noon nest 0.95 0.3 44
+. duo71 noon nest 0.5 0.5 47
+. duo71 noon duet 0.95 0.3 38
+. duo71 noon duet 0.5 0.5 41
+. duo71 ember nest 0.95 0.3 32
+. duo71 ember nest 0.5 0.5 35
+. duo71 ember duet 0.5 0.5 29
+. duo71 dusk nest 0.95 0.3 8
+. duo71 dusk nest 0.5 0.5 11
+. duo71 dusk duet 0.95 0.3 2
+. duo71 dusk duet 0.5 0.5 5
+. duo71 coast nest 0.95 0.3 20
+. duo71 coast duet 0.95 0.3 14
+. duo71 coast duet 0.5 0.5 17
+. drop2 x
+. drop coast 12 2
+. devmonkey noon nest 7
+. devmonkey dusk solo 1
+. demo noon
+. demo coast
+. cut74 noon tip 25 1
+. cut74 noon break 8 2
+. cut74 noon break 3 1
+. cut74 noon break 12 1
+. cut74 ember tip 25 1
+. cut74 ember break 12 1
+. cut74 dusk tip 25 1
+. cut74 dusk break 8 2
+. cut74 dusk break 12 1
+. cut74 coast break 8 2
+. cut74 coast break 3 1
+. cut74 coast break 12 1
+. career2 coast duet ふつう 598
+. broken noon
+. broken ember
+. broken dusk
+. broken coast
+. brklag coast 聞いて押す 4 0
+. brk coast でたらめ
+. best1 coast
+. bell noon
+. bass79 coast
+. away noon nest
+. away ember duet
+. again noon 1
+. again ember 2
+. again dusk 0
+. again coast 3
+. va noon
+. va dusk
+. travel dusk x
+. travel coast x
+. swap noon
+. swap ember
+. swap coast
+. style81 coast duet 和音3 4
+. share2 noon solo
+. share2 noon nest
+. share2 noon duet
+. share2 dusk solo
+. share2 dusk nest
+. share2 dusk duet
+. say72t coast duet 0.95 0.95 13
+. say72t coast duet 0.95 0.3 14
+. park noon 12 20 ear
+. park dusk 14 20 solo
+. open
+. next77 coast 7
+. mash noon 16 0
+. mash dusk 8 7
+. mash coast 4 11
+. listen dusk 長押し 贈り物
+. listen dusk ふつう 重ねる
+. listen coast 連打 聴き直し
+. hot ember Nest
+. hot coast Nest
+. hints dusk はじめて
+. hints coast 苦手
+. harm2 noon
+. harm2 dusk
+. harm noon
+. half ember duet 1
+. half ember duet 0
+. half dusk duet 0
+. glow ember
+. gang73 coast solo
+. gang73 coast mixed
+. full noon
+. first69 noon quit 11
+. first69 ember second 9
+. first69 coast second 6
+. first69 coast play 4
+. duo71 ember duet 0.95 0.3 26
+. duo71 coast nest 0.5 0.5 23
+. drop dusk 3 1
+. cut74 ember break 8 2
+. cut74 ember break 3 1
+. cut74 dusk break 3 1
+. cut74 coast tip 25 1
+. cold x
+. bass79 noon
+. bass79 ember
+. bass79 dusk
+. away dusk solo
+. away coast solo
+. end83 dusk
+. end83 coast
+. end83 ember
+. end83 noon
+. count84 dusk
+. count84 coast
+. count84 ember
+. count84 noon
+. two85 dusk nest 二人 5 8
+. two85 dusk nest 旅 5 8
+. two85 dusk nest 片方 5 8
+. two85 coast nest 二人 5 8
+. two85 coast nest 旅 5 8
+. two85 coast nest 片方 5 8
+. two85 ember nest 二人 5 8
+. two85 ember nest 旅 5 8
+. two85 ember nest 片方 5 8
+. two85 noon nest 二人 5 8
+. two85 noon nest 旅 5 8
+. two85 noon nest 片方 5 8
+. two85 dusk duet 二人 5 8
+. way86 dusk
+. way86 coast
+. way86 ember
+. way86 noon
+. rep87 dusk
+. rep87 coast
+. rep87 ember
+. rep87 noon
+. far87 dusk なし
+. far87 noon なし
+. far87 dusk 距離1
+. far87 noon 距離1
+. far87 dusk 長5
+. far87 noon 長5
+. far87 dusk 乱
+. far87 noon 乱
+. kid88 dusk duet 気まぐれ 6 10
+. kid88 dusk nest 気まぐれ 6 10
+. kid88 coast duet 気まぐれ 6 10
+. kid88 coast nest 気まぐれ 6 10
+. kid88 ember duet 気まぐれ 6 10
+. kid88 ember nest 気まぐれ 6 10
+. kid88 noon duet 気まぐれ 6 10
+. kid88 noon nest 気まぐれ 6 10
+. kid88 dusk duet 叩く 5 10
+. kid88 dusk duet 灯り好き 5 10
+. kid88 dusk nest 叩く 5 10
+. hand89 dusk solo 引き継ぎ 子 5
+. hand89 dusk solo 引き継ぎ 迷う 5
+. hand89 coast solo 引き継ぎ 子 5
+. hand89 coast solo 引き継ぎ 迷う 5
+. hand89 ember solo 引き継ぎ 子 5
+. hand89 ember solo 引き継ぎ 迷う 5
+. hand89 noon solo 引き継ぎ 子 5
+. hand89 noon solo 引き継ぎ 迷う 5
+. hand89 dusk solo 新品 子 5
+. hand89 dusk ear 引き継ぎ 子 5
+. hand89 dusk duet 引き継ぎ 子 5
+. hand89 dusk solo 引き継ぎ 同じ 5
+. room90 dusk 上 solo 3 -
+. room90 dusk 上 solo 4 Coast
+. room90 dusk 下 solo 4 Ember
+. room90 dusk 上 solo 5 -
+. room90 dusk,coast 上 solo 10 Ember
+. room90 dusk,coast,ember 上 solo 10 Noon
+. room90 dusk,coast,ember,noon 上 solo 10 -
+. room90 dusk 上 duet 4 Coast
+. room90 dusk 上 nest 4 Coast
+. room90 ember,dusk 下 solo 16 Noon
+. room90 dusk 上 ear 10 Coast
+. self91 dusk 8
+. self91 coast 8
+. self91 ember 11
+. self91 noon 20
+. self91 dusk 2
+. own91
+. layer92 dusk 9
+. layer92 dusk 23
+. layer92 coast 9
+. layer92 coast 23
+. layer92 ember 9
+. layer92 ember 23
+. layer92 noon 9
+. layer92 noon 23
+. gift92 solo 0 3
+. gift92 solo .4 3
+. gift92 solo 1 3
+. gift92 duet 0 3
+. gift92 duet .4 3
+. gift92 duet 1 3
+. undo93 dusk
+. undo93 coast
+. undo93 ember
+. undo93 noon

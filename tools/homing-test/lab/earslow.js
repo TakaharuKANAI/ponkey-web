@@ -1,0 +1,8 @@
+// By ear: 明るい間は灯りが移って rt ミリ秒後に灯った石、暗い間は「和音が変わったのを聴いて」rt ミリ秒後に和音の石を1つ (正解率 acc%)。
+const F=require('./rev8/fake.js');const room=process.argv[2],rt=+process.argv[3],acc=+(process.argv[4]||100),N=6;let lt=0,lit=0,dk=0,dt=0,bad=0;const hints={};
+for(let seed=1;seed<=N;seed++){let x=seed*977+rt;const R=()=>{x=(x*1103515245+12345)&0x7fffffff;return x/0x80000000;};const H=F('homing',{seed,ls:{ponkey_homing_v01:JSON.stringify({room,ear:true,best:{[room]:30}})}});H.run(.5);H.touch();H.run(.3);if(!H.e('!!S.ear&&opened()'))throw Error('耳が開いていない');let h=null,seen=null,due=0,last='';
+ const first=H.e('PK.keyOf(tgt[0]??6)');H.dev('keydown',{key:first});h=first;H.run(.05);
+ H.run(150,()=>{if(H.e('st')==='done')return false;const b=H.e('bar(pos())'),v=H.e('view(pos())'),d=H.e('dark('+b+')'),key=H.e('dark('+v+')')?(d?'d'+b:seen):'l'+v;if(key!==seen){seen=key;due=H.now+rt*(.8+.4*R());}const t=H.hint();if(t&&t!==last){last=t;hints[t.slice(0,44)]=(hints[t.slice(0,44)]||0)+1;}
+  if(due&&H.now>=due){due=0;let u;if(d){const good=R()*100<acc;u=H.e('[...Array(16).keys()].filter(d=>'+(good?'':'!')+'isTone(d,prog['+b+'])&&Math.abs(d-last)<5).map(d=>PK.keyOf(d))');}else u=H.e('tgt.map(d=>PK.keyOf(d))');if(!u.length)return;if(h!=null)H.dev('keyup',{key:h});h=u[Math.floor(R()*u.length)];H.dev('keydown',{key:h});}});
+ const l=H.e('landed.slice(0,32)');for(let b=0;b<32;b++){if((b>>3)%2===1){dt++;dk+=l[b]>=1;}else{lt++;lit+=l[b]>=1;}}bad+=H.errs.length;}
+console.log(room,rt+'ms','正解'+acc+'%','暗い',dk+'/'+dt,(100*dk/dt|0)+'%','明るい',(100*lit/lt|0)+'%','err',bad,'|',Object.entries(hints).sort((a,b)=>b[1]-a[1]).slice(0,6).map(e=>e[1]+'× '+e[0]).join(' / '));

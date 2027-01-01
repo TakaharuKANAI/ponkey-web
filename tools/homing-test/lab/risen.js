@@ -1,0 +1,13 @@
+// 最後の高まり: 和音の外の音が無いか / 条件の境目 (5=無し,6=有り) / 弾いた時・聴き直し・リンクで伴奏の音が同じか
+const F=require('./rev8/fake.js');const room=process.argv[2];const H=F('homing',{seed:4,ls:{ponkey_homing_v01:JSON.stringify({room,best:{[room]:30}})}});H.run(.3);H.w.btoa=btoa;H.w.atob=atob;
+let bad=0;const cnt={};for(const k of [5,6]){cnt[k]=0;for(const alt of [false,true])for(let v=0;v<8;v++){H.e(`alt=${alt};build();va=${v};landed.fill(0);for(let i=0;i<${k};i++)landed[16+i]=1`);for(let n=384;n<512;n++){const a=H.w.PK.log.length;H.e(`band(${n},${n*100+5000},1)`);const pc=c=>c[1].map(i=>(H.e('rm.R')+[0,2,4,5,7,9,11][i]+((c[2]||{})[i]||0))%12),c=H.e(`prog[${n>>4}]`),nx=H.e(`prog[${Math.min(32,(n>>4)+1)}]`);
+ for(const q of H.w.PK.log.slice(a)){cnt[k]++;if(['hat','open','kick','snare','wood'].includes(q.tone))continue;if(!pc(c).includes(q.pitch%12)&&!(n%16>=14&&(pc(nx).includes(q.pitch%12)||q.tone==='bass')))bad++;}}}}
+H.e('alt=false;build();landed.fill(0);va=0');
+const sig=from=>{const c={};for(const q of H.w.PK.log.slice(from))if(['soft','open','pluck','bass'].includes(q.tone))c[q.tone+q.pitch]=(c[q.tone+q.pitch]||0)+1;return JSON.stringify(Object.entries(c).sort());};
+H.e(`window.__seq=[];{const f=PK.sound;PK.sound=function(t,p,o){if(st==='run'||st==='play'){const b=Math.floor((lastBar));window.__seq.push([b,t,p]);}return f.apply(PK,arguments);}}`);const since=()=>H.w.__seq.length;H.touch();H.run(.3);let x=77,h=null,n=0,a0=0,hint=new Set();const R=m=>(x=(x*1103515245+12345)&0x7fffffff)%9973%m;
+H.run(150,()=>{const s=H.e('st');if(s==='done')return false;if(H.hint())hint.add(H.hint());if(s==='run'&&!a0&&H.e('bar(pos())')>=25)a0=since();if(H.now<n)return;if(h!=null)H.dev('keyup',{key:h});const u=H.e('tgt.map(d=>PK.keyOf(d))');h=u.length?u[R(u.length)]:R(16);H.dev('keydown',{key:h});n=H.now+400+R(700);});
+if(h!=null)H.dev('keyup',{key:h});const r0=H.e('landed.slice(16,24).filter(v=>v>=1).length');const part=a=>{const q=H.w.__seq.slice(a).filter(q=>['open','soft','bass','pluck'].includes(q[1])&&q[0]>=25);return q.filter(v=>v[1]==='open').length+'/'+q.length;};const live=part(a0);
+const again=t=>{H.run(2);H.e(t);const A=since(),tt=H.now,T=[];let lb=-9;H.run(170,()=>{const q=H.e('lastBar');if(q!==lb){lb=q;if(q%5===0||q>30)T.push(q+'@'+((H.now-tt)/1000).toFixed(1)+'/'+(since()-A));}if(H.e('st')!=='play')return false;});
+ console.log('  再生',H.e('st'),((H.now-tt)/1000).toFixed(1)+'秒',T.join(' '));return part(A);};
+const re=again('listen()'),ln=again('listen(dec(enc(S.room,S.take[S.room])).t)');
+console.log(room,'和音の外',bad,'| 音数 5つ着いた',cnt[5],'6つ',cnt[6],'| B で着いた',r0,'| 最後の open の数 弾いた時/聴き直し/リンク',live,re,ln,'| 案内',[...hint].filter(t=>/quiet|carried/.test(t)).join(' / '),'| err',H.errs.length);
