@@ -19,6 +19,9 @@
 <script src="play.js"></script>
 <style>
 #ear[hidden]{display:none}
+.cell b{font-size:11px;font-weight:700;opacity:0;transition:opacity .4s;pointer-events:none}.cell.lit b{color:var(--ink)}
+@media(min-width:701px) and (min-height:501px) and (max-height:799px){.phone{min-height:calc(100vh - 80px)}.stage{width:min(100%,calc(100vh - 361px));margin:auto}}
+@media(hover:hover) and (pointer:fine){#board.keys .cell b{opacity:.6}#board.keys .cell.lit b{opacity:.85}}
 #form{display:flex;gap:3px;height:22px;align-items:flex-end;margin-bottom:8px}
 #form{position:relative}#form.can{cursor:pointer}#form.can::after{content:'';position:absolute;inset:-11px 0}#form.top::before{content:'';position:absolute;bottom:-6px;left:var(--l);width:var(--w);height:2px;border-radius:1px;background:currentColor}
 #form i{flex:1;height:5px;border-radius:3px;background:currentColor;opacity:.2;transition:height .25s,opacity .25s}
@@ -114,7 +117,7 @@ function down(k,src){
   const ok=soon&&isTone(d,prog[nb]),cb=ok?nb:b,c=prog[cb],n=pitch(d,c);
   if(soon&&!ok&&dark(nb))early[nb]=1;
   presses=presses.filter(x=>t-x<500);presses.push(t);trail.push({d});if(trail.length>6)trail.shift();lastP=p;
-  on.set(src,{k,d,p:n,b:cb,b0:cb,at:p});sing(d,n,p,{len:Infinity,s:{dur:12}});
+  byKey=String(src)[0]==='c';on.set(src,{k,d,p:n,b:cb,b0:cb,at:p});sing(d,n,p,{len:Infinity,s:{dur:12}});
   const col=rm.hue[k>>2];PK.hit(k,col,{strike:false,glow:1});
   judge(d,cb,cb===b?f:f-16,tgt.includes(d)&&tgtBar===cb);
   if(ans){if(ans.end-p<4)warm=Math.min(1,warm+.08);ans=null;phr=[];}else if(p-quiet>10)phr=[];      // 返事のすぐあとに続けて弾くと、会話がつながる
@@ -275,6 +278,14 @@ function tick(){                              // 50ms ごと: 変わり目を見
 const keeps=(h,b)=>{const c=prog[Math.min(b,BARS)];return isTone(h.d,c)&&pitch(h.d,c)===h.p;};
 setInterval(tick,50);
 addEventListener('resize',()=>paintForm());
+// キーボードと読み上げ: 待っている間と、キーで弾いている間は石に文字を出す。石の名前に灯りを入れ、案内は読み上げる。Esc で止まる
+const CAP='1234QWERASDFZXCV',still=matchMedia('(prefers-reduced-motion:reduce)');let byKey=false;
+function label(){const run=st==='run'||st==='play';$('board').classList.toggle('keys',!play&&(!run||byKey));
+  PK.cells.forEach((c,k)=>{const l=!play&&tgt.includes(PK.degOf(k)),t=`Stone ${CAP[k]}${l?', lit':''}`;if(c.dataset.t===t)return;c.dataset.t=t;c.setAttribute('aria-label',t);c.classList.toggle('lit',l);});}
+function access(){$('hint').setAttribute('role','status');$('board').setAttribute('aria-label','16 stones');
+  PK.cells.forEach((c,k)=>{const b=document.createElement('b');b.textContent=CAP[k];b.setAttribute('aria-hidden','true');c.appendChild(b);
+    c.addEventListener('click',e=>{if(e.detail)return;PK.audio();down(k,'v'+k);setTimeout(()=>up(k,'v'+k),450);});});      // 読み上げソフトの「押す」は click だけが来る
+  addEventListener('keydown',e=>{if(e.key==='Escape'&&(st==='run'||st==='play'))halt();});setInterval(label,120);label();}
 // 弾いていない間は、灯った石を1本ずつ順に2秒浮かせて誘い、1分で休む (4本を上げたままだと、待つだけで熱がたまる)。lift は本体を動かせる間しか呼ばれないので、3秒空いたら「つなぎ直した・戻ってきた」とみて数え直す
 let waitT=0,liftT=-1e9;
 function lift(k){const d=PK.degOf(k),t=now();if(st==='run'||st==='play'||t-liftT>3000)waitT=t;liftT=t;
@@ -294,7 +305,7 @@ PK.mount({title:'HOMING',palette:rm.p,hint:hi(),
 const fi=[...$('form').children||[]];
 function paintForm(){const b=st==='run'||st==='play'?Math.max(0,lastBar):-1;fi.forEach((e,i)=>{e.className=(landed[i]===2?'h2':landed[i]>=1?'h1':talk[i]||play&&landed[i]?'ht':'')+(i===b?' now':'');});const f=$('form'),o=!!peak&&st==='done';f.classList.toggle('can',o);const m=!!peak&&(o||!!play);f.classList.toggle('top',m);if(m&&fi[peak.b]&&fi[peak.b+3]){const a=fi[peak.b],z=fi[peak.b+3];f.style.setProperty('--l',a.offsetLeft+'px');f.style.setProperty('--w',z.offsetLeft+z.offsetWidth-a.offsetLeft+'px');}f.tabIndex=o?0:-1;f.setAttribute('aria-hidden',!o);}
 function ui(){$('left').style.visibility=st==='run'||st==='play'?'hidden':'';$('ear').hidden=S.two||!opened();$('ear').querySelector('button').setAttribute('aria-pressed',!!S.ear);const g=$('go'),r=st==='run'||st==='play';g.textContent=r?'Stop':'Listen';g.hidden=!r&&!S.take[S.room];$('share').hidden=r||!!guest||!S.take[S.room];}
-$('form').onclick=best;$('form').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();best();}};
+$('form').onclick=best;$('form').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();best();$('go').focus({preventScroll:true});}};
 $('go').onclick=()=>{PK.audio();st==='run'||st==='play'?halt():listen();};
 const ink=()=>document.documentElement.style.setProperty('--ink','#'+rm.p[4]);
 $('share').onclick=share;
@@ -306,7 +317,7 @@ const paintRoom=PK.seg('room',S.room,v=>{if(guest){guest=null;history.replaceSta
 PK.ready=()=>{for(const h of on.values())if(!V.has(h.p)&&now()-pressAt(h)>450)PK.sound(voice(h.d),h.p,{dur:12,vel:.8});};
 const pressAt=h=>marks.length?marks[marks.length-1].at-(marks[marks.length-1].n-h.at)*ms():0;
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(st==='run'||st==='play'))halt();});
-PK.fall=.35;ink();ui();arrive();addEventListener('hashchange',arrive);
+PK.fall=.35;ink();ui();access();arrive();addEventListener('hashchange',arrive);
 const lv=new Float32Array(16),hl=new Float32Array(16);let beat=0,ring=0,wv=0;
 PK.art(`
 // X = (灯り 0-1, 押している 0-1, 変わり目までの残り 0-1, 沈む音) G = (温かさ, 拍, 張り, 帰り着いた光)
@@ -336,12 +347,12 @@ vec3 paint(vec2 uv,vec2 p){
  return col;
 }`,(dt,t,nw)=>{
   const p=st==='run'||st==='play'?pos():0,b=bar(p),f=p-(b<<4);beat=st==='run'||st==='play'?Math.exp(-(p%4)*.9):.5+.5*Math.sin(t*1.6);
-  flash*=Math.exp(-dt/.35);wv=PK.ease(wv,st==='idle'?.35:warm,dt,.5);
-  PK.g[0]=wv;PK.g[1]=beat;PK.g[2]=PK.ease(PK.g[2],tens,dt,.15);PK.g[3]=flash;
+  if(still.matches)beat=.5;flash*=Math.exp(-dt/.35);wv=PK.ease(wv,st==='idle'?.35:warm,dt,.5);
+  PK.g[0]=wv;PK.g[1]=beat;PK.g[2]=PK.ease(PK.g[2],tens,dt,.15);PK.g[3]=still.matches?flash*.4:flash;
   const left=st==='run'?1-((p+ahead())%16)/16:0;
   for(let k=0;k<16;k++){const d=PK.degOf(k);let h=0,s=0;for(const q of on.values())if(q.k===k){h=1;if(!keeps(q,bar(p+ahead()*.9))&&q.b<=b)s=1;}for(const q of ghost)if(q.k===k)h=1;
     const L=h||(tgt.includes(d)&&!play)?1:0;if(PK.env[k]<.05)PK.col[k]=rm.hue[k>>2];
-    lv[k]=PK.ease(lv[k],L*(st==='run'||h?1:.72+.28*Math.sin(t*2+d)),dt,.09,.16);hl[k]=PK.ease(hl[k],h,dt,.04,.12);
+    lv[k]=PK.ease(lv[k],L*(st==='run'||h?1:still.matches?.9:.72+.28*Math.sin(t*2+d)),dt,.09,.16);hl[k]=PK.ease(hl[k],h,dt,.04,.12);
     PK.x[k*4]=lv[k];PK.x[k*4+1]=hl[k];PK.x[k*4+2]=h?0:left;PK.x[k*4+3]=PK.ease(PK.x[k*4+3],s,dt,.12);}
   const P=rm.p.flatMap(h=>PK.rgb(h).map(v=>v/255));for(let i=0;i<15;i++)PK.pal[i]=PK.ease(PK.pal[i],P[i],dt,.5);});
 </script>
