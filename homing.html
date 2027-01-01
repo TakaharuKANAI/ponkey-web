@@ -95,6 +95,9 @@ function pos(t=now()){let m=null;for(let i=marks.length-1;i>=0;i--)if(marks[i].a
 const bar=p=>Math.min(BARS,p>>4);
 // 変わり目の1拍前からは、次の和音のほうを見せる
 const win=()=>Math.max(5,900/ms());      // 和音が変わってから着いてもよい歩数。速い曲でも 0.9 秒は待つ
+// ゆっくり押す人を待つ: 1つの和音に1回だけ灯った石を押し、それが遅れた、が2回あったら、次の灯りに移るまで着いてよい (あちこち弾く人には効かない)。Duet は左右別
+let slow=[0,0],taps=[0,0],tapBar=-1,waited=0;const patient=i=>slow[i]>=2&&taps[i]===1;
+const tap=(b,i)=>{if(b!==tapBar){tapBar=b;taps=[0,0];}taps[i]++;};
 const ahead=()=>Math.min(6,Math.max(4,650/ms()));
 const view=p=>bar(p+ahead());
 // Duet: 下2段 (段0-7) が低い声、上2段が高い声。それぞれに2つずつ灯る (押さえている人は残り1つ。浮く鍵は合わせて4本まで)
@@ -129,7 +132,7 @@ function down(k,src){
   presses=presses.filter(x=>t-x<500);presses.push(t);trail.push({d});if(trail.length>6)trail.shift();lastP=p;
   byKey=String(src)[0]==='c';on.set(src,{k,d,p:n,b:cb,b0:cb,at:p});sing(d,n,p,{len:Infinity,s:{dur:12}});
   const col=rm.hue[k>>2];PK.hit(k,col,{strike:false,glow:1});
-  judge(d,cb,cb===b?f:f-16,tgt.includes(d)&&tgtBar===cb);
+  tap(cb,S.two?half(d):0);judge(d,cb,cb===b?f:f-16,tgt.includes(d)&&tgtBar===cb);
   if(ans){if(ans.end-p<4)warm=Math.min(1,warm+.08);ans=null;phr=[];}else if(p-quiet>10)phr=[];      // 返事のすぐあとに続けて弾くと、会話がつながる
   phr.push({d,at:p});if(phr.length>24)phr.shift();quiet=p;
   lastOut=d%7;last=d;lastH[half(d)]=d;pick(view(p),d);}
@@ -154,11 +157,13 @@ function judge(d,b,f,lit){                    // f = その和音になってか
   const step=Math.abs(d-last),sweet=tens>.2&&step>0&&step<=2;
   if(landed[b]||mash||b>BARS){if(sweet&&!mash){warm=Math.min(1,warm+.03);}tens*=.3;return;}
   const stay=b>0&&prog[b]===prog[b-1];      // 和音が続く小節には変わり目の合図が無いので、小節のどこで灯りに着いてもよい
-  const g=lit&&(f<win()||stay)?(sweet?2:1):.5;if(g===.5&&late[b])return;      // 灯りに着けば Home。ほかの和音の音は少しだけ温まり、まだ灯りへ帰れる
+  if(lit&&!dark(b)&&!stay&&f>=win()&&taps[0]===1)slow[0]++;
+  const g=lit&&(f<win()||stay||!dark(b)&&patient(0))?(sweet?2:1):.5;if(g===.5&&late[b])return;      // 灯りに着けば Home。ほかの和音の音は少しだけ温まり、まだ灯りへ帰れる
   if(g===.5)late[b]=1;else landed[b]=g;warm=Math.min(1,warm+(g===2?.2:g===1?.14:.04));tens=0;flash=g;
   if(g>=1){bloom(d,c,g);const two=[...on.values()].some(h=>h.d!==d&&isTone(h.d,c)&&pitch(h.d,c)===h.p);if(two){warm=Math.min(1,warm+.06);PK.sound('soft',near(rm.R+c[0],rm.R-3),{vel:.3,dur:1.6});}}paintForm();}
 function judgeTwo(d,b,f,lit,c){tens*=.3;
-  const s=1<<half(d),stay=b>0&&prog[b]===prog[b-1];if(both[b]&s||b>BARS||presses.length>6||!lit||!(f<win()||stay))return;
+  const s=1<<half(d),stay=b>0&&prog[b]===prog[b-1];if(both[b]&s||b>BARS||presses.length>6||!lit)return;
+  if(!(f<win()||stay)){if(taps[half(d)]===1)slow[half(d)]++;if(!patient(half(d)))return;}
   const t=!!both[b];both[b]|=s;landed[b]=t?2:1;flash=t?2:.7;warm=Math.min(1,warm+(t?.15:.07));bloom(d,c,t?2:1);paintForm();}
 function bloom(d,c,g){                        // 帰り着いた音に、下から和音の音がそっと重なる
   let e=d-1;while(e>=0&&!isTone(e,c))e--;if(e>=0)PK.sound('glass',pitch(e,c),{vel:.16+.1*g});
@@ -277,7 +282,7 @@ async function share(){const t=S.take[S.room];if(!t)return;const u=location.href
 function arrive(){const g=dec(location.hash.slice(1));if(!g)return;halt();pal=null;guest=g.t;S.room=g.room;deal();landed.fill(0);talk=[];paintForm();ink();paintRoom(g.room);PK.hint(hi());ui();}
 let lastBar=-1;
 // 案内: 一度に1つだけ。2小節つづけて着けない時に、弾き方に合った一言を出す。うまくいったら次のこと (間をあけると鐘が返す) を教える。最後まで弾いたことのある人には、つまずいた時だけ
-let miss=0,homes=0,told=-9,step=0,trail=[],lastP=0,tells=0,shown=0,demo=null;const calm=()=>{miss=homes=step=tells=shown=0;demo=null;told=-9;trail=[];lastP=0;};
+let miss=0,homes=0,told=-9,step=0,trail=[],lastP=0,tells=0,shown=0,demo=null;const calm=()=>{slow=[0,0];tapBar=-1;waited=0;miss=homes=step=tells=shown=0;demo=null;told=-9;trail=[];lastP=0;};
 function coach(b,p){const was=b-1;if(was<0||b>=BARS)return;const novice=!(S.best[S.room+(S.two?'2':'')]>=12);
   if(landed[was]>=1){miss=0;if(++homes>1)tells=0;}else if(!talk[was]){miss++;homes=0;}
   const say=t=>{PK.hint(t);told=b;};
@@ -287,6 +292,8 @@ function coach(b,p){const was=b-1;if(was<0||b>=BARS)return;const novice=!(S.best
   // 言葉で2回伝わらなければ、バンドが手本を見せる: いまの灯りを1つ鳴らし、変わり目ちょうどに次の灯りへ移る。1曲に3回まで
   if(demo&&b>=demo.b+2){demo=null;tells=miss=0;say('Now you. When the light moves, press it.');return;}
   if(demo)return;
+  if(!waited&&Math.max(...slow)>=2){waited=1;miss=0;say('Take your time. The band will wait for you.');return;}
+  if(waited===1&&miss>=2&&rm.bpm>=100&&!along()){waited=2;miss=0;say('This one is quick. Ember moves at a slower pace.');return;}
   if(miss>=2&&tells>=2&&shown<3&&novice&&!S.two&&!along()&&b<BARS-3){shown++;demo={b,i:0};say('Watch the lit stone. It moves when the chord does.');return;}
   if(miss>=2&&b-told>=2){miss=0;tells++;step=Math.max(step,1);const h=[...on.values()][0],same=trail.length>3&&trail.every(x=>x.d===trail[0].d);
     say(h&&b-h.b0>=2?'The chord moved on. Let go, and press a lit stone.':!on.size&&p-lastP>20?'The band is waiting. Press a lit stone.':same?'Same stone, new chord. Follow the light to the next one.':'Any stone sings, but the lit ones wake the band.');return;}
