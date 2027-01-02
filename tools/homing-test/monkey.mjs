@@ -14,14 +14,14 @@ if(room!=='dusk'){await ev(`document.querySelector('[data-v=${room}]').click()`)
 const info=`(()=>{const h=$('hint').getBoundingClientRect(),c=PK.cells[0].getBoundingClientRect();return $('hint').textContent+' | 行 '+Math.round(h.height/19)+' 案内の下 '+Math.round(h.bottom)+' 石の上 '+Math.round(c.top)+' はみ出し '+(document.documentElement.scrollHeight-innerHeight)})()`;
 // でたらめに触る: 石・全ボタン・隠す/戻す・曲を終わらせる・リンクを開く。毎回、壊れていないかを見る。secs = 種
 let r=+secs*7919;const rnd=()=>(r=(r*16807)%2147483647)/2147483647,pick=a=>a[rnd()*a.length|0];const log=[];const bad=[];
-await ev(`globalThis.__chk=()=>{const e=[];if(!['idle','run','done','play'].includes(st))e.push('st '+st);if(!(warm>=0&&warm<=1))e.push('warm '+warm);if(tgt.some(d=>!(d>=0&&d<16)))e.push('tgt '+tgt);
+await ev(`globalThis.__chk=()=>{const e=[];if(!['idle','run','done','play','learn'].includes(st))e.push('st '+st);if(!(warm>=0&&warm<=1))e.push('warm '+warm);if(tgt.some(d=>!(d>=0&&d<16)))e.push('tgt '+tgt);
  if(st==='idle'&&!guest&&!parked&&(!tgt.length||tgt.some(d=>!isTone(d,prog[0]))))e.push('待ちの灯り '+tgt+' alt'+alt);if(nest()&&(st==='idle')&&tgt.some(d=>!atHome(d)))e.push('家でない灯り');
  if(prog.length!==33)e.push('prog '+prog.length);if(landed.some(x=>![0,.5,1,2].includes(x)))e.push('landed');if(st!=='run'&&on.size&&!__held)e.push('離れない音 '+on.size);
  if(document.documentElement.scrollWidth>innerWidth)e.push('横はみ出し');const t=S.take[S.room];if(t){const g=dec(enc(S.room,t));if(!g&&t.ev.length)e.push('リンク読めず '+t.ev.length);else if(g&&(g.room!==S.room||g.t.a!==t.a||g.t.v!==(t.v||0)||g.t.ev.length!==Math.min(600,t.ev.length)))e.push('リンク違い '+[g.t.ev.length,t.ev.length,g.t.a,t.a]);}
  if(/undefined|NaN|null|\\$\\{/.test($('hint').textContent))e.push('案内 '+$('hint').textContent);return e.join(';');};globalThis.__held=0;1`);
 const T=Date.now();let n=0;while(Date.now()-T<50000){const a=pick(['石','石','石','石','ボタン','ボタン','終わる','隠す','進む','リンク','Esc']);let d=a;
  if(a==='石'){const k=rnd()<.6?await ev('PK.keyOf(tgt[0]??6)'):rnd()*16|0;await ev(`__held=1;down(${k},'m');1`);await W(40+rnd()*260);await ev(`up(${k},'m');__held=0;1`);}
- if(a==='ボタン')d+=' '+await ev(`(()=>{const B=[...document.querySelectorAll('button')].filter(b=>b.offsetWidth&&/Solo|Duet|Nest|ear|Along|Dusk|Coast|Ember|Noon|Listen|Stop/.test(b.textContent)),b=B[${rnd()}*B.length|0];b.click();return b.textContent})()`);
+ if(a==='ボタン')d+=' '+await ev(`(()=>{const B=[...document.querySelectorAll('button')].filter(b=>b.offsetWidth&&/Solo|Duet|Nest|ear|Along|Dusk|Coast|Ember|Noon|Listen|Stop|Learn/.test(b.textContent)),b=B[${rnd()}*B.length|0];b.click();return b.textContent})()`);
  if(a==='終わる')await ev(`if(st==='run'){for(let i=0;i<32;i++)landed[i]=Math.random()<.8?(Math.random()<.4?2:1):0;done();}1`);
  if(a==='隠す')await ev(`if(st==='run'||st==='play')park();1`);
  if(a==='進む')await ev(`if(st==='run'){warm=Math.random();trips=3;}if(hot)hot.t-=7000;1`);
